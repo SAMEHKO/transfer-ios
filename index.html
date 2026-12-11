@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="تشييك الفروع" />
   <meta name="theme-color" content="#0e6b3a" />
   <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <title>تشييك الفروع والترحيل — iPhone</title>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
@@ -251,6 +252,87 @@
     .num-sold { color: var(--purple); }
     .num-bal-ok { color: #107c41; font-size: 13px; }
     .num-bal-zero { color: var(--danger); font-size: 13px; }
+    .search-box-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .search-box-wrap input {
+      margin-bottom: 0;
+      padding-left: 38px;
+      border-radius: 14px;
+      font-weight: 600;
+    }
+    .clear-btn {
+      position: absolute;
+      left: 8px;
+      border: 0;
+      background: transparent;
+      color: #5b6860;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      padding: 4px 8px;
+    }
+    .action-pills {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .pill-action {
+      flex: 1;
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 8px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .pill-search { background: #1565c0; }
+    .pill-cam { background: #1b5e20; }
+    .pill-gal { background: #0d6e8a; }
+    .recent-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 6px 2px 2px;
+      margin-top: 8px;
+      scrollbar-width: none;
+    }
+    .recent-wrap::-webkit-scrollbar { display: none; }
+    .recent-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .recent-chip {
+      border: 1px solid var(--border);
+      background: #f5f8f6;
+      color: var(--text);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .totals-row {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 800;
+    }
     .hidden { display: none !important; }
     .alert {
       padding: 10px 12px;
@@ -330,13 +412,17 @@
       <!-- تبويب تشييك الفروع -->
       <div id="checkTab">
         <div class="card">
-          <div class="row-flex">
+          <div class="search-box-wrap">
             <input id="searchInput" type="text" placeholder="ابحث بالباركود أو رقم الصنف أو الاسم..." oninput="onSearchInput()" onkeydown="if(event.key==='Enter') searchExact()" />
-            <button class="btn blue sm" onclick="searchExact()">بحث</button>
-            <button class="btn dark sm" id="camBtn" onclick="toggleCamera()" title="كاميرا">📷</button>
-            <button class="btn dark sm" onclick="document.getElementById('galleryInput').click()" title="صورة من المعرض">🖼️</button>
+            <button class="clear-btn hidden" id="clearSearchBtn" onclick="clearSearch()" title="مسح">✕</button>
+          </div>
+          <div class="action-pills">
+            <button class="pill-action pill-search" onclick="searchExact()">🔍 بحث</button>
+            <button class="pill-action pill-cam" id="camBtn" onclick="toggleCamera()">📷 كاميرا</button>
+            <button class="pill-action pill-gal" onclick="document.getElementById('galleryInput').click()">🖼️ المعرض</button>
             <input id="galleryInput" type="file" accept="image/*" class="hidden" onchange="scanFromGallery(event)" />
           </div>
+          <div id="recentWrap" class="recent-wrap hidden"></div>
 
           <div id="reader-wrap">
             <div id="reader"></div>
@@ -472,6 +558,7 @@ async function enterApp() {
   document.getElementById("tabsBar").classList.toggle("hidden", !canTransfer);
   document.getElementById("tabTransferBtn").classList.toggle("hidden", !canTransfer);
 
+  renderRecentSearches();
   await syncInventory(false);
 }
 
@@ -548,8 +635,72 @@ function buildIndex(raw) {
   }
 }
 
+function clearSearch() {
+  const inp = document.getElementById("searchInput");
+  inp.value = "";
+  document.getElementById("clearSearchBtn").classList.add("hidden");
+  document.getElementById("suggestions").classList.add("hidden");
+  inp.focus();
+}
+
+function playScanBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1040, ctx.currentTime);
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.09);
+  } catch (_) {}
+  try { if (navigator.vibrate) navigator.vibrate(45); } catch (_) {}
+}
+
+function saveRecentSearch(item) {
+  try {
+    let list = JSON.parse(localStorage.getItem("transfer_ios_recent") || "[]");
+    if (!Array.isArray(list)) list = [];
+    const code = item.barcode || item.itemNumber;
+    const label = item.name || code;
+    list = list.filter(x => x.code !== code);
+    list.unshift({ code, label });
+    list = list.slice(0, 8);
+    localStorage.setItem("transfer_ios_recent", JSON.stringify(list));
+    renderRecentSearches();
+  } catch (_) {}
+}
+
+function renderRecentSearches() {
+  const wrap = document.getElementById("recentWrap");
+  if (!wrap) return;
+  try {
+    const list = JSON.parse(localStorage.getItem("transfer_ios_recent") || "[]");
+    if (!Array.isArray(list) || !list.length) {
+      wrap.classList.add("hidden");
+      return;
+    }
+    wrap.innerHTML = '<span class="recent-label">الأخيرة:</span>' + list.map(x =>
+      `<button class="recent-chip" onclick="quickPickRecent('${escapeHtml(x.code)}')">${escapeHtml(x.label)}</button>`
+    ).join("");
+    wrap.classList.remove("hidden");
+  } catch (_) {
+    wrap.classList.add("hidden");
+  }
+}
+
+function quickPickRecent(code) {
+  document.getElementById("searchInput").value = code;
+  document.getElementById("clearSearchBtn").classList.remove("hidden");
+  searchExact();
+}
+
 function onSearchInput() {
-  const q = document.getElementById("searchInput").value.trim().toUpperCase();
+  const rawVal = document.getElementById("searchInput").value;
+  document.getElementById("clearSearchBtn").classList.toggle("hidden", !rawVal.length);
+  const q = rawVal.trim().toUpperCase();
   const sugEl = document.getElementById("suggestions");
   if (q.length < 2) {
     sugEl.classList.add("hidden");
@@ -634,9 +785,14 @@ function renderProduct(p) {
         </div>
       </div>
       ${branchesHtml || '<div class="alert">لا توجد بيانات فروع لهذا الصنف</div>'}
+      <div class="totals-row">
+        <span class="num-rec">إجمالي المستلم: ${escapeHtml(p.totalReceived || "0")}</span>
+        <span class="num-bal-ok">إجمالي الباقي: ${escapeHtml(p.totalBalance || "0")}</span>
+      </div>
     </div>
   `;
   document.getElementById("productResult").classList.remove("hidden");
+  saveRecentSearch(p);
 }
 
 async function toggleCamera() {
@@ -653,9 +809,11 @@ async function toggleCamera() {
       { fps: 14, qrbox: { width: 260, height: 70 } },
       async (decodedText) => {
         const clean = decodedText.trim();
+        playScanBeep();
         // إغلاق الكاميرا تلقائياً فور قراءة الصنف
         await stopCamera();
         document.getElementById("searchInput").value = clean;
+        document.getElementById("clearSearchBtn").classList.remove("hidden");
         searchExact();
       }
     );
@@ -686,7 +844,9 @@ async function scanFromGallery(event) {
     try { tmpScanner.clear(); } catch (_) {}
     const clean = String(decodedText || "").trim();
     if (clean) {
+      playScanBeep();
       document.getElementById("searchInput").value = clean;
+      document.getElementById("clearSearchBtn").classList.remove("hidden");
       searchExact();
     } else {
       alert("لم يتم العثور على باركود في الصورة");

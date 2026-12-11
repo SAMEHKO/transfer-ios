@@ -6,5 +6,12 @@
   "background_color": "#f3f6f4",
   "theme_color": "#0e6b3a",
   "dir": "rtl",
-  "lang": "ar"
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
 }
