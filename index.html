@@ -876,7 +876,11 @@ function buildIndex(raw) {
       const parts = barcode.split(",");
       for (let k = 0; k < parts.length; k++) {
         const bClean = parts[k].trim().toUpperCase();
-        if (bClean) state.byBarcode.set(bClean, item);
+        if (bClean) {
+          state.byBarcode.set(bClean, item);
+          const noZero = bClean.replace(/^0+/, "");
+          if (noZero && !state.byBarcode.has(noZero)) state.byBarcode.set(noZero, item);
+        }
       }
     }
     if (itemNumber) state.byModel.set(itemNumber.toUpperCase(), item);
@@ -1006,7 +1010,8 @@ function searchExact() {
     showMsg("syncBanner", "جاري تحميل بيانات المخزون، انتظر ثواني...", "");
     return;
   }
-  const exact = state.byBarcode.get(q) || state.byModel.get(q);
+  const qNoZero = q.replace(/^0+/, "");
+  const exact = state.byBarcode.get(q) || (qNoZero ? state.byBarcode.get(qNoZero) : null) || state.byModel.get(q);
   if (exact) {
     renderProduct(exact);
     document.getElementById("suggestions").classList.add("hidden");
@@ -1152,10 +1157,11 @@ function renderProduct(p) {
   `;
   if (validBarcode && typeof JsBarcode !== "undefined") {
     try {
-      JsBarcode("#itemBarcodeSvg", p.barcode, {
+      const firstBc = p.barcode.split(",")[0].trim();
+      JsBarcode("#itemBarcodeSvg", firstBc, {
         format: "CODE128",
         lineColor: "#000000",
-        width: 1.7,
+        width: firstBc.length > 12 ? 1.2 : 1.7,
         height: 36,
         displayValue: true,
         fontSize: 11,
@@ -1173,29 +1179,21 @@ async function toggleCamera() {
     return;
   }
   document.getElementById("reader-wrap").style.display = "flex";
-  const formats = (typeof Html5QrcodeSupportedFormats !== "undefined") ? [
-    Html5QrcodeSupportedFormats.CODE_128,
-    Html5QrcodeSupportedFormats.EAN_13,
-    Html5QrcodeSupportedFormats.EAN_8,
-    Html5QrcodeSupportedFormats.CODE_39,
-    Html5QrcodeSupportedFormats.UPC_A,
-    Html5QrcodeSupportedFormats.QR_CODE
-  ] : undefined;
   state.scanner = new Html5Qrcode("reader", {
     verbose: false,
-    experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-    ...(formats ? { formatsToSupport: formats } : {})
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true }
   });
   state.scanning = true;
   try {
     await state.scanner.start(
       { facingMode: "environment" },
       {
-        fps: 15,
+        fps: 20,
         videoConstraints: {
           facingMode: "environment",
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          advanced: [{ focusMode: "continuous" }]
         }
       },
       async (decodedText) => {
