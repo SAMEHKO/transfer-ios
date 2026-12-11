@@ -618,6 +618,15 @@ async function gunzipToText(arrayBuffer) {
   throw new Error("المتصفح قديم، يرجى تحديث iOS إلى 16.4 أو أحدث");
 }
 
+function getClientKey() {
+  let k = localStorage.getItem("transfer_ios_client_key");
+  if (!k) {
+    k = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ("ck_" + Date.now() + "_" + Math.random().toString(36).slice(2));
+    localStorage.setItem("transfer_ios_client_key", k);
+  }
+  return k;
+}
+
 const DEFAULT_WORKER_URL = "https://transfer-api.netflix737477.workers.dev";
 
 async function login() {
@@ -647,7 +656,7 @@ async function login() {
 async function verifyAccess(cfg) {
   if (cfg.mode === "worker") {
     const res = await fetch(`${cfg.workerUrl}/auth?deviceId=${encodeURIComponent(cfg.deviceId)}`, {
-      headers: { "X-Device-Id": cfg.deviceId }
+      headers: { "X-Device-Id": cfg.deviceId, "X-Client-Key": getClientKey() }
     });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.reason || "الجهاز غير مصرح له");
@@ -774,7 +783,7 @@ async function syncInventory(force) {
       state.device = await verifyAccess(cfg);
     } catch (authErr) {
       const msg = String(authErr && authErr.message || "");
-      if (msg.includes("غير مفعّل") || msg.includes("غير مصرح") || msg.includes("إيقاف") || msg.includes("تجميد") || msg.includes("موقوف")) {
+      if (msg.includes("غير مفعّل") || msg.includes("غير مصرح") || msg.includes("إيقاف") || msg.includes("تجميد") || msg.includes("موقوف") || msg.includes("مرتبط بجهاز آخر")) {
         state.inventory = [];
         state.byBarcode.clear();
         state.byModel.clear();
@@ -815,7 +824,7 @@ async function syncInventory(force) {
     let buf;
     if (cfg.mode === "worker") {
       const res = await fetch(`${cfg.workerUrl}/inventory`, {
-        headers: { "X-Device-Id": cfg.deviceId }
+        headers: { "X-Device-Id": cfg.deviceId, "X-Client-Key": getClientKey() }
       });
       if (!res.ok) throw new Error("فشل تحميل المخزون");
       buf = await res.arrayBuffer();
@@ -1314,7 +1323,7 @@ async function submitTransfer() {
     if (cfg.mode === "worker") {
       const res = await fetch(`${cfg.workerUrl}/transfer`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Device-Id": cfg.deviceId },
+        headers: { "Content-Type": "application/json", "X-Device-Id": cfg.deviceId, "X-Client-Key": getClientKey() },
         body: JSON.stringify(payload)
       });
       if (!res.ok) throw new Error("فشل الإرسال");
