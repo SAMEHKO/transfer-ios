@@ -149,17 +149,23 @@
     #reader-wrap {
       display: none;
       position: relative;
-      height: 78px;
+      height: 110px;
       margin-top: 6px;
       border-radius: 10px;
       overflow: hidden;
       border: 2px solid var(--primary);
       background: #000;
+      align-items: center;
+      justify-content: center;
     }
-    #reader, #reader > div { width: 100% !important; height: 78px !important; }
+    #reader {
+      width: 100% !important;
+      border: 0 !important;
+    }
     #reader video {
       width: 100% !important;
-      height: 78px !important;
+      height: auto !important;
+      max-height: none !important;
       object-fit: cover !important;
     }
     #qr-shaded-region { display: none !important; }
@@ -1057,13 +1063,32 @@ async function toggleCamera() {
     await stopCamera();
     return;
   }
-  document.getElementById("reader-wrap").style.display = "block";
-  state.scanner = new Html5Qrcode("reader");
+  document.getElementById("reader-wrap").style.display = "flex";
+  const formats = (typeof Html5QrcodeSupportedFormats !== "undefined") ? [
+    Html5QrcodeSupportedFormats.CODE_128,
+    Html5QrcodeSupportedFormats.EAN_13,
+    Html5QrcodeSupportedFormats.EAN_8,
+    Html5QrcodeSupportedFormats.CODE_39,
+    Html5QrcodeSupportedFormats.UPC_A,
+    Html5QrcodeSupportedFormats.QR_CODE
+  ] : undefined;
+  state.scanner = new Html5Qrcode("reader", {
+    verbose: false,
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+    ...(formats ? { formatsToSupport: formats } : {})
+  });
   state.scanning = true;
   try {
     await state.scanner.start(
       { facingMode: "environment" },
-      { fps: 14, qrbox: { width: 260, height: 70 } },
+      {
+        fps: 15,
+        videoConstraints: {
+          facingMode: "environment",
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      },
       async (decodedText) => {
         const clean = decodedText.trim();
         playScanBeep();
