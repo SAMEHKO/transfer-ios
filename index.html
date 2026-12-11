@@ -134,13 +134,59 @@
     .row-flex > input { margin-bottom: 0; flex: 1; }
     #reader-wrap {
       display: none;
+      position: relative;
+      height: 96px;
       margin-top: 10px;
-      border-radius: 14px;
+      border-radius: 12px;
       overflow: hidden;
       border: 2px solid var(--primary);
       background: #000;
     }
-    #reader { width: 100%; }
+    #reader, #reader > div { width: 100% !important; height: 96px !important; }
+    #reader video {
+      width: 100% !important;
+      height: 96px !important;
+      object-fit: cover !important;
+    }
+    #qr-shaded-region { display: none !important; }
+    .scan-laser {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      top: 50%;
+      height: 2px;
+      background: #00e676;
+      box-shadow: 0 0 8px #00e676;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .cam-overlay-close {
+      position: absolute;
+      left: 8px;
+      top: 8px;
+      z-index: 6;
+      border: 0;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(183, 28, 28, 0.88);
+      color: #fff;
+      cursor: pointer;
+    }
+    .cam-overlay-label {
+      position: absolute;
+      right: 8px;
+      top: 8px;
+      z-index: 6;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(0, 0, 0, 0.62);
+      color: #fff;
+      pointer-events: none;
+    }
     .suggestions {
       margin-top: 8px;
       display: flex;
@@ -262,12 +308,9 @@
 
     <!-- الشاشة الرئيسية -->
     <div id="appView" class="hidden">
-      <div class="card status-bar">
-        <div><span id="statusDot" class="dot"></span><span id="userLabel">متصل</span></div>
-        <div id="invMeta">جاري التحميل...</div>
-      </div>
+      <div id="syncBanner" class="alert hidden" style="margin-bottom:10px;"></div>
 
-      <div class="tabs">
+      <div id="tabsBar" class="tabs hidden">
         <button class="tab-btn active" id="tabCheckBtn" onclick="switchTab('check')">🔍 تشييك الفروع</button>
         <button class="tab-btn hidden" id="tabTransferBtn" onclick="switchTab('transfer')">📦 طلب ترحيل</button>
       </div>
@@ -278,15 +321,18 @@
           <div class="row-flex">
             <input id="searchInput" type="text" placeholder="ابحث بالباركود أو رقم الصنف أو الاسم..." oninput="onSearchInput()" onkeydown="if(event.key==='Enter') searchExact()" />
             <button class="btn blue sm" onclick="searchExact()">بحث</button>
-            <button class="btn dark sm" id="camBtn" onclick="toggleCamera()">📷</button>
+            <button class="btn dark sm" id="camBtn" onclick="toggleCamera()" title="كاميرا">📷</button>
+            <button class="btn dark sm" onclick="document.getElementById('galleryInput').click()" title="صورة من المعرض">🖼️</button>
+            <input id="galleryInput" type="file" accept="image/*" class="hidden" onchange="scanFromGallery(event)" />
           </div>
 
           <div id="reader-wrap">
             <div id="reader"></div>
-            <div style="padding:8px;background:#111;text-align:center;">
-              <button class="btn red sm" onclick="stopCamera()">إغلاق الكاميرا</button>
-            </div>
+            <div class="scan-laser"></div>
+            <div class="cam-overlay-label">📷 قارئ الباركود</div>
+            <button class="cam-overlay-close" onclick="stopCamera()">✕ إغلاق</button>
           </div>
+          <div id="gallery-reader-tmp" class="hidden"></div>
 
           <div id="suggestions" class="suggestions hidden"></div>
         </div>
@@ -411,22 +457,21 @@ async function enterApp() {
   document.getElementById("btnLogout").classList.remove("hidden");
 
   const d = state.device;
-  document.getElementById("userLabel").textContent = `${d.label || d.deviceId} (${d.deviceId})`;
   const canTransfer = !!(d.allowTransferTab && d.allowSubmissions);
+  document.getElementById("tabsBar").classList.toggle("hidden", !canTransfer);
   document.getElementById("tabTransferBtn").classList.toggle("hidden", !canTransfer);
 
   await syncInventory(false);
 }
 
 async function syncInventory(force) {
-  const metaEl = document.getElementById("invMeta");
-  metaEl.textContent = "جاري تحديث المخزون...";
+  const banner = document.getElementById("syncBanner");
+  if (force) showMsg("syncBanner", "جاري تحديث المخزون...", "");
   try {
     const cfg = state.config;
-    // إعادة التحقق من التجميد/الصلاحيات مع كل تحديث
     state.device = await verifyAccess(cfg);
     if (state.device.allowInventory === false) {
-      metaEl.textContent = "صلاحية المخزون موقوفة";
+      showMsg("syncBanner", "صلاحية المخزون موقوفة من الإدارة", "err");
       return;
     }
 
@@ -451,11 +496,9 @@ async function syncInventory(force) {
     const jsonText = await gunzipToText(buf);
     const raw = JSON.parse(jsonText);
     buildIndex(raw);
-    const nowStr = new Date().toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" });
-    metaEl.textContent = `${state.inventory.length} صنف • ${nowStr}`;
+    banner.classList.add("hidden");
   } catch (e) {
-    document.getElementById("statusDot").classList.add("off");
-    metaEl.textContent = e.message || "خطأ في التحديث";
+    showMsg("syncBanner", e.message || "خطأ في التحديث", "err");
   }
 }
 
@@ -591,7 +634,7 @@ async function toggleCamera() {
   try {
     await state.scanner.start(
       { facingMode: "environment" },
-      { fps: 12, qrbox: { width: 250, height: 140 } },
+      { fps: 14, qrbox: { width: 260, height: 70 } },
       async (decodedText) => {
         const clean = decodedText.trim();
         // إغلاق الكاميرا تلقائياً فور قراءة الصنف
@@ -613,6 +656,28 @@ async function stopCamera() {
     try { state.scanner.clear(); } catch (_) {}
   }
   state.scanning = false;
+}
+
+
+async function scanFromGallery(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  if (state.scanning) await stopCamera();
+  try {
+    const tmpScanner = new Html5Qrcode("gallery-reader-tmp");
+    const decodedText = await tmpScanner.scanFile(file, false);
+    try { tmpScanner.clear(); } catch (_) {}
+    const clean = String(decodedText || "").trim();
+    if (clean) {
+      document.getElementById("searchInput").value = clean;
+      searchExact();
+    } else {
+      alert("لم يتم العثور على باركود في الصورة");
+    }
+  } catch (_) {
+    alert("لم يتم العثور على باركود واضح في الصورة");
+  }
 }
 
 function switchTab(tab) {
