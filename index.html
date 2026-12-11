@@ -56,9 +56,21 @@
       background: rgba(255,255,255,0.18);
       color: #fff;
     }
-    .container { max-width: 680px; margin: 0 auto; padding: 12px; }
+    .bg-watermark {
+      position: fixed;
+      top: 52%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(76vw, 320px);
+      height: auto;
+      opacity: 0.22;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .container { position: relative; z-index: 1; max-width: 680px; margin: 0 auto; padding: 12px; }
     .card {
-      background: var(--card);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(2px);
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 14px;
@@ -214,7 +226,7 @@
     .prod-name { font-size: 16px; font-weight: 800; margin-bottom: 4px; }
     .prod-meta { font-size: 13px; color: var(--muted); line-height: 1.6; }
     .branch-card {
-      background: #fff;
+      background: rgba(255, 255, 255, 0.90);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px 12px;
@@ -264,11 +276,11 @@
   </style>
 </head>
 <body>
+  <img src="./bg_logo.png" alt="السعر المنافس" class="bg-watermark" />
   <header>
     <h1>🔍 تشييك الفروع</h1>
     <div class="hdr-actions">
       <button class="pill-btn hidden" id="btnRefresh" onclick="syncInventory(true)">🔄 تحديث</button>
-      <button class="pill-btn hidden" id="btnLogout" onclick="logout()">خروج</button>
     </div>
   </header>
 
@@ -454,7 +466,6 @@ async function enterApp() {
   document.getElementById("loginView").classList.add("hidden");
   document.getElementById("appView").classList.remove("hidden");
   document.getElementById("btnRefresh").classList.remove("hidden");
-  document.getElementById("btnLogout").classList.remove("hidden");
 
   const d = state.device;
   const canTransfer = !!(d.allowTransferTab && d.allowSubmissions);
@@ -471,9 +482,14 @@ async function syncInventory(force) {
     const cfg = state.config;
     state.device = await verifyAccess(cfg);
     if (state.device.allowInventory === false) {
+      state.inventory = [];
+      state.byBarcode.clear();
+      state.byModel.clear();
+      document.getElementById("checkTab").classList.add("hidden");
       showMsg("syncBanner", "صلاحية المخزون موقوفة من الإدارة", "err");
       return;
     }
+    document.getElementById("checkTab").classList.remove("hidden");
 
     let buf;
     if (cfg.mode === "worker") {
