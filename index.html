@@ -516,9 +516,6 @@
 
       <div id="loginMsg" class="alert hidden"></div>
 
-      <label>رمز الوصول</label>
-      <input id="ghToken" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security: disc;" placeholder="أدخل رمز الوصول" />
-
       <label>كود الموظف</label>
       <input id="deviceIdInput" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="أدخل كود الموظف" />
 
@@ -621,20 +618,18 @@ async function gunzipToText(arrayBuffer) {
   throw new Error("المتصفح قديم، يرجى تحديث iOS إلى 16.4 أو أحدث");
 }
 
-const DEFAULT_REPO = "SAMEHKO/TransferApp";
+const DEFAULT_WORKER_URL = "https://transfer-api.netflix737477.workers.dev";
 
 async function login() {
-  const ghToken = document.getElementById("ghToken").value.trim();
   const deviceId = document.getElementById("deviceIdInput").value.trim();
-  if (!ghToken) return showMsg("loginMsg", "أدخل رمز الوصول أولاً", "err");
   if (!deviceId) return showMsg("loginMsg", "أدخل كود الموظف أولاً", "err");
 
   const cfg = {
-    mode: "github",
+    mode: "worker",
     deviceId,
-    workerUrl: "",
-    ghRepo: DEFAULT_REPO,
-    ghToken
+    workerUrl: DEFAULT_WORKER_URL,
+    ghRepo: "",
+    ghToken: ""
   };
 
   showMsg("loginMsg", "جاري التحقق...", "");
@@ -775,7 +770,25 @@ async function syncInventory(force) {
     }
 
     if (force) showMsg("syncBanner", "جاري تحديث المخزون...", "");
-    state.device = await verifyAccess(cfg);
+    try {
+      state.device = await verifyAccess(cfg);
+    } catch (authErr) {
+      const msg = String(authErr && authErr.message || "");
+      if (msg.includes("غير مفعّل") || msg.includes("غير مصرح") || msg.includes("إيقاف") || msg.includes("تجميد") || msg.includes("موقوف")) {
+        state.inventory = [];
+        state.byBarcode.clear();
+        state.byModel.clear();
+        await idbSet("inv_raw", []);
+        localStorage.removeItem("transfer_ios_cfg");
+        document.getElementById("appView").classList.add("hidden");
+        document.getElementById("btnRefresh").classList.add("hidden");
+        document.getElementById("lastUpdateBadge").classList.add("hidden");
+        document.getElementById("loginView").classList.remove("hidden");
+        showMsg("loginMsg", msg, "err");
+        return;
+      }
+      throw authErr;
+    }
     if (state.device.allowInventory === false) {
       state.inventory = [];
       state.byBarcode.clear();
