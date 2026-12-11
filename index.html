@@ -313,18 +313,124 @@
       justify-content: center;
       gap: 4px;
     }
-    .sticker-box {
-      background: #fff;
-      border: 1.5px dashed #b9c7be;
-      border-radius: 12px;
-      padding: 10px 12px;
+    .prod-card-top {
+      background: #eef6eb;
+      border: 1px solid #d5e6d1;
+      border-radius: 14px;
+      padding: 12px;
       margin-bottom: 10px;
+    }
+    .prod-grid {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      justify-content: space-between;
+    }
+    .prod-info-col {
+      flex: 1;
+      min-width: 0;
+    }
+    .prod-title-green {
+      font-size: 17px;
+      font-weight: 800;
+      color: #1b5e20;
+      margin-bottom: 4px;
+      line-height: 1.3;
+    }
+    .prod-line {
+      font-size: 12px;
+      color: #2f3b33;
+      line-height: 1.55;
+    }
+    .prod-line.muted { color: #5b6860; }
+    .prod-price-blue {
+      font-size: 15px;
+      font-weight: 800;
+      color: #1565c0;
+      margin-top: 5px;
+    }
+    .mini-sticker-wrap {
+      width: 158px;
+      flex-shrink: 0;
+      background: #fff;
+      border: 1px solid #cfd8dc;
+      border-radius: 12px;
+      padding: 6px;
+      text-align: center;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+    .mini-sticker-inner {
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 5px 4px;
+    }
+    .ms-name {
+      font-size: 10px;
+      font-weight: 800;
+      color: #111;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ms-model { font-size: 10px; font-weight: 700; color: #222; }
+    #itemBarcodeSvg { width: 100%; height: 44px; display: block; margin: 2px auto; }
+    .ms-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 2px;
+      padding: 0 2px;
+    }
+    .ms-price {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 13px;
+      font-weight: 900;
+      color: #111;
+      direction: ltr;
+    }
+    .ms-logo { height: 15px; width: auto; object-fit: contain; }
+    .ms-hint { font-size: 10px; color: #5b6860; margin-top: 4px; }
+    .prod-stats {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #d5e6d1;
+      font-size: 12px;
+      line-height: 1.7;
+    }
+    .stat-dates {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-weight: 700;
+    }
+    .stat-sales {
+      color: #6a1b9a;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+    .zoom-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      z-index: 99;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .zoom-card {
+      background: #fff;
+      border-radius: 16px;
+      padding: 18px 14px;
+      width: 100%;
+      max-width: 340px;
       text-align: center;
     }
-    .sticker-name { font-size: 13px; font-weight: 800; color: #111; margin-bottom: 2px; }
-    .sticker-model { font-size: 12px; font-weight: 700; color: #333; margin-bottom: 2px; }
-    .sticker-price { font-size: 15px; font-weight: 900; color: #0e6b3a; margin-top: 2px; }
-    #itemBarcodeSvg { max-width: 100%; height: auto; }
+    #zoomBarcodeSvg { width: 100%; height: auto; }
     .pill-search { background: #1565c0; }
     .pill-cam { background: #1b5e20; }
     .pill-gal { background: #0d6e8a; }
@@ -405,10 +511,10 @@
       <div id="loginMsg" class="alert hidden"></div>
 
       <label>رمز الوصول</label>
-      <input id="ghToken" type="password" dir="ltr" placeholder="أدخل رمز الوصول" />
+      <input id="ghToken" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security: disc;" placeholder="أدخل رمز الوصول" />
 
       <label>كود الموظف</label>
-      <input id="deviceIdInput" type="text" dir="ltr" placeholder="أدخل كود الموظف" />
+      <input id="deviceIdInput" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="أدخل كود الموظف" />
 
       <button class="btn" onclick="login()">دخول</button>
     </div>
@@ -446,6 +552,7 @@
             <button class="cam-overlay-close" onclick="stopCamera()">✕ إغلاق</button>
           </div>
           <div id="gallery-reader-tmp" class="hidden"></div>
+  <div id="zoomModal" class="zoom-modal hidden" onclick="closeZoomModal()"><div class="zoom-card" onclick="event.stopPropagation()"><div id="zoomTitle" style="font-weight:800;font-size:15px;margin-bottom:4px;"></div><div id="zoomModel" style="font-size:13px;color:#444;margin-bottom:6px;"></div><svg id="zoomBarcodeSvg"></svg><div id="zoomPrice" style="font-size:18px;font-weight:900;color:#0e6b3a;margin-top:6px;"></div><button class="btn dark sm" style="margin-top:12px;" onclick="closeZoomModal()">إغلاق</button></div></div>
 
           <div id="suggestions" class="suggestions hidden"></div>
         </div>
@@ -766,10 +873,87 @@ function selectItemByIndex(idx) {
   }
 }
 
+const SAR_SVG = `<svg width="11" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 3v15M15 3v12M5 11l14-3M5 16l14-3M14 19l5-1.2"/></svg>`;
+
+function parseSaleDaysAgo(dateStr) {
+  if (!dateStr) return null;
+  const m = String(dateStr).trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  let dt = null;
+  if (m) {
+    dt = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  } else {
+    const parsed = Date.parse(dateStr);
+    if (!isNaN(parsed)) dt = new Date(parsed);
+  }
+  if (!dt || isNaN(dt.getTime())) return null;
+  return Math.max(0, Math.floor((Date.now() - dt.getTime()) / 86400000));
+}
+
+function openZoomBarcode(barcode, name, model, price) {
+  document.getElementById("zoomTitle").textContent = name || "";
+  document.getElementById("zoomModel").textContent = model || "";
+  document.getElementById("zoomPrice").textContent = price ? `${price} ريال` : "";
+  document.getElementById("zoomModal").classList.remove("hidden");
+  if (typeof JsBarcode !== "undefined") {
+    try {
+      JsBarcode("#zoomBarcodeSvg", barcode, {
+        format: "CODE128",
+        lineColor: "#000000",
+        width: 2.5,
+        height: 85,
+        displayValue: true,
+        fontSize: 16,
+        margin: 8
+      });
+    } catch (_) {}
+  }
+}
+
+function closeZoomModal() {
+  document.getElementById("zoomModal").classList.add("hidden");
+}
+
 function renderProduct(p) {
   const d = state.device || {};
   const showCost = !!d.allowCost;
   const showSupplier = !!d.allowSupplier;
+  const validBarcode = p.barcode && p.barcode !== "0";
+
+  const daysAgo = parseSaleDaysAgo(p.lastSaleDate);
+  let moveHtml = "";
+  if (daysAgo !== null) {
+    if (daysAgo <= 7) {
+      moveHtml = `<div style="color:#1b5e20;font-weight:800;">🟢 عليه حركة (بيع قبل ${daysAgo} يوم)</div>`;
+    } else if (daysAgo <= 30) {
+      moveHtml = `<div style="color:#b26a00;font-weight:800;">🟡 حركة متوسطة (بيع قبل ${daysAgo} يوم)</div>`;
+    } else {
+      moveHtml = `<div style="color:#b71c1c;font-weight:800;">🔴 بطيء الحركة (بيع قبل ${daysAgo} يوم)</div>`;
+    }
+  }
+
+  const totalBalNum = parseFloat(String(p.totalBalance || "0").replace(/,/g, "")) || 0;
+  const totalRecNum = parseFloat(String(p.totalReceived || "0").replace(/,/g, "")) || 0;
+  const estSold = Math.max(0, totalRecNum - totalBalNum);
+  const estSoldStr = Number.isInteger(estSold) ? String(estSold) : estSold.toFixed(1);
+
+  const packLine = [
+    p.unit ? `العبوة: ${escapeHtml(p.unit)}${p.packSize ? ` (شد ${escapeHtml(p.packSize)})` : ""}` : "",
+    showSupplier && p.supplier ? escapeHtml(p.supplier) : ""
+  ].filter(Boolean).join(" • ");
+
+  const stickerHtml = validBarcode ? `
+      <div class="mini-sticker-wrap" onclick="openZoomBarcode('${escapeHtml(p.barcode)}','${escapeHtml(p.name)}','${escapeHtml(p.itemNumber)}','${escapeHtml(p.sellingPrice)}')">
+        <div class="mini-sticker-inner">
+          <div class="ms-name">${escapeHtml(p.name || "-")}</div>
+          ${p.itemNumber ? `<div class="ms-model">${escapeHtml(p.itemNumber)}</div>` : ""}
+          <svg id="itemBarcodeSvg"></svg>
+          <div class="ms-bottom">
+            <span class="ms-price">${p.sellingPrice ? `${SAR_SVG}${escapeHtml(p.sellingPrice)}` : ""}</span>
+            <img src="./bg_logo.png" class="ms-logo" alt="" />
+          </div>
+        </div>
+        <div class="ms-hint">🔍 اضغط للتكبير والمسح</div>
+      </div>` : "";
 
   const branchesHtml = p.branches.map(b => {
     const bal = parseFloat(b.balance.replace(/,/g, "")) || 0;
@@ -788,25 +972,25 @@ function renderProduct(p) {
     `;
   }).join("");
 
-  const validBarcode = p.barcode && p.barcode !== "0";
-  const stickerHtml = validBarcode ? `
-      <div class="sticker-box">
-        <div class="sticker-name">${escapeHtml(p.name || "-")}</div>
-        ${p.itemNumber ? `<div class="sticker-model">${escapeHtml(p.itemNumber)}</div>` : ""}
-        <svg id="itemBarcodeSvg"></svg>
-        ${p.sellingPrice ? `<div class="sticker-price">${escapeHtml(p.sellingPrice)} ريال</div>` : ""}
-      </div>` : "";
-
   document.getElementById("productResult").innerHTML = `
     <div class="card">
-      ${stickerHtml}
-      <div class="prod-header">
-        <div class="prod-name">${escapeHtml(p.name || "-")}</div>
-        <div class="prod-meta">
-          الباركود: <b>${escapeHtml(p.barcode)}</b> • الموديل: <b>${escapeHtml(p.itemNumber)}</b><br/>
-          السعر: <b>${escapeHtml(p.sellingPrice || "-")}</b> • الإجمالي: <b>${escapeHtml(p.totalBalance || "0")}</b>
-          ${showCost ? ` • التكلفة: <b>${escapeHtml(p.cost || "-")}</b>` : ""}
-          ${showSupplier && p.supplier ? `<br/>المورد: <b>${escapeHtml(p.supplier)}</b>` : ""}
+      <div class="prod-card-top">
+        <div class="prod-grid">
+          <div class="prod-info-col">
+            <div class="prod-title-green">${escapeHtml(p.name || "-")}</div>
+            <div class="prod-line">رقم الصنف: <b>${escapeHtml(p.itemNumber || "-")}</b> • الباركود: <b>${escapeHtml(p.barcode || "-")}</b></div>
+            ${packLine ? `<div class="prod-line muted">${packLine}</div>` : ""}
+            <div class="prod-price-blue">سعر البيع: ${escapeHtml(p.sellingPrice || "-")} ${showCost ? `<span style="color:#455a64;font-size:12px;"> • التكلفة: ${escapeHtml(p.cost || "-")}</span>` : ""}</div>
+          </div>
+          ${stickerHtml}
+        </div>
+        <div class="prod-stats">
+          ${moveHtml}
+          <div class="stat-dates">
+            ${p.lastPurchaseDate ? `<span style="color:#1565c0;">📅 آخر شراء: ${escapeHtml(p.lastPurchaseDate)}</span>` : ""}
+            ${p.lastSaleDate ? `<span style="color:#1b5e20;">📅 آخر بيع: ${escapeHtml(p.lastSaleDate)}</span>` : ""}
+          </div>
+          ${(p.totalReceived || p.totalBalance) ? `<div class="stat-sales">🛒 كمية المبيعات المقدّرة: ${estSoldStr} (من إجمالي مستلم: ${escapeHtml(p.totalReceived || "0")})</div>` : ""}
         </div>
       </div>
       ${branchesHtml || '<div class="alert">لا توجد بيانات فروع لهذا الصنف</div>'}
@@ -821,11 +1005,11 @@ function renderProduct(p) {
       JsBarcode("#itemBarcodeSvg", p.barcode, {
         format: "CODE128",
         lineColor: "#000000",
-        width: 2,
-        height: 48,
+        width: 1.7,
+        height: 36,
         displayValue: true,
-        fontSize: 13,
-        margin: 4
+        fontSize: 11,
+        margin: 2
       });
     } catch (_) {}
   }
