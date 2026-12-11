@@ -400,35 +400,17 @@
   <div class="container">
     <!-- شاشة تسجيل الدخول -->
     <div id="loginView" class="card">
-      <h2 style="margin:0 0 8px;font-size:17px;">دخول الموظف (آيفون)</h2>
-      <p style="margin:0 0 12px;font-size:13px;color:var(--muted);">
-        مربوط بنفس بيانات المخزون والصلاحيات (<code dir="ltr">devices.json</code>).
-      </p>
+      <h2 style="margin:0 0 12px;font-size:17px;">تسجيل الدخول</h2>
 
       <div id="loginMsg" class="alert hidden"></div>
 
-      <label>طريقة الاتصال</label>
-      <select id="authMode" onchange="toggleAuthMode()">
-        <option value="github" selected>ربط مباشر بـ GitHub (بالتوكن — الأسهل)</option>
-        <option value="worker">وسيط آمن (Cloudflare Worker)</option>
-      </select>
+      <label>رمز الوصول</label>
+      <input id="ghToken" type="password" dir="ltr" placeholder="أدخل رمز الوصول" />
 
-      <div id="workerFields" class="hidden">
-        <label>رابط الوسيط (Worker URL)</label>
-        <input id="workerUrl" type="url" dir="ltr" placeholder="https://transfer-proxy.yourname.workers.dev" />
-      </div>
+      <label>كود الموظف</label>
+      <input id="deviceIdInput" type="text" dir="ltr" placeholder="أدخل كود الموظف" />
 
-      <div id="githubFields">
-        <label>المستودع (Owner/Repo)</label>
-        <input id="ghRepo" type="text" dir="ltr" value="SAMEHKO/TransferApp" />
-        <label>رمز الوصول (GitHub Token)</label>
-        <input id="ghToken" type="password" dir="ltr" placeholder="ghp_..." />
-      </div>
-
-      <label>كود الجهاز / الموظف (المسجل في devices.json)</label>
-      <input id="deviceIdInput" type="text" dir="ltr" placeholder="مثال: DEV-A1B2C3D4 أو IOS-01" />
-
-      <button class="btn" onclick="login()">دخول والتحقق من الصلاحية</button>
+      <button class="btn" onclick="login()">دخول</button>
     </div>
 
     <!-- الشاشة الرئيسية -->
@@ -527,23 +509,23 @@ async function gunzipToText(arrayBuffer) {
   throw new Error("المتصفح قديم، يرجى تحديث iOS إلى 16.4 أو أحدث");
 }
 
+const DEFAULT_REPO = "SAMEHKO/TransferApp";
+
 async function login() {
-  const mode = document.getElementById("authMode").value;
+  const ghToken = document.getElementById("ghToken").value.trim();
   const deviceId = document.getElementById("deviceIdInput").value.trim();
-  if (!deviceId) return showMsg("loginMsg", "أدخل كود الجهاز / الموظف أولاً", "err");
+  if (!ghToken) return showMsg("loginMsg", "أدخل رمز الوصول أولاً", "err");
+  if (!deviceId) return showMsg("loginMsg", "أدخل كود الموظف أولاً", "err");
 
   const cfg = {
-    mode,
+    mode: "github",
     deviceId,
-    workerUrl: document.getElementById("workerUrl").value.trim().replace(/\/+$/, ""),
-    ghRepo: document.getElementById("ghRepo").value.trim(),
-    ghToken: document.getElementById("ghToken").value.trim()
+    workerUrl: "",
+    ghRepo: DEFAULT_REPO,
+    ghToken
   };
 
-  if (mode === "worker" && !cfg.workerUrl) return showMsg("loginMsg", "أدخل رابط الـ Worker", "err");
-  if (mode === "github" && (!cfg.ghRepo || !cfg.ghToken)) return showMsg("loginMsg", "أدخل المستودع والتوكن", "err");
-
-  showMsg("loginMsg", "جاري التحقق من الصلاحيات...", "");
+  showMsg("loginMsg", "جاري التحقق...", "");
   try {
     const device = await verifyAccess(cfg);
     state.config = cfg;
@@ -570,12 +552,12 @@ async function verifyAccess(cfg) {
         "Accept": "application/vnd.github.raw"
       }
     });
-    if (!res.ok) throw new Error("تعذر الاتصال بالمستودع (تأكد من التوكن)");
+    if (!res.ok) throw new Error("تعذر التحقق من رمز الوصول");
     const list = await res.json();
     const found = Array.isArray(list)
       ? list.find(d => (d.deviceId || "").trim().toUpperCase() === cfg.deviceId.toUpperCase())
       : null;
-    if (!found) throw new Error(`الكود ${cfg.deviceId} غير موجود في devices.json — اطلب من الإدارة إضافته`);
+    if (!found) throw new Error("كود الموظف غير مفعّل — تواصل مع الإدارة");
     if (found.isFrozen) throw new Error("تم تجميد صلاحية هذا الجهاز من الإدارة");
     return found;
   }
@@ -625,7 +607,7 @@ async function syncInventory(force) {
           "Accept": "application/vnd.github.raw"
         }
       });
-      if (!res.ok) throw new Error("فشل تحميل inventory_fast.json.gz");
+      if (!res.ok) throw new Error("تعذر تحميل بيانات المخزون");
       buf = await res.arrayBuffer();
     }
 
@@ -1009,7 +991,7 @@ async function submitTransfer() {
           ...(sha ? { sha } : {})
         })
       });
-      if (!putRes.ok) throw new Error("فشل إرسال الترحيل إلى GitHub");
+      if (!putRes.ok) throw new Error("تعذر إرسال الترحيل، حاول مرة أخرى");
     }
     state.transferRows = [];
     renderTransferRows();
