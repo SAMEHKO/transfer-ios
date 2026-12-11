@@ -412,6 +412,38 @@
       gap: 6px;
       font-weight: 700;
     }
+    .prod-actions-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .mini-act-btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-sticker-share { background: #0f2942; }
+    .btn-photo-up { background: #00796b; }
+    .item-photo-box {
+      margin-top: 8px;
+      text-align: center;
+    }
+    .item-photo-box img {
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 12px;
+      border: 1px solid #d5e6d1;
+      object-fit: contain;
+      background: #fff;
+    }
     .stat-sales {
       color: #6a1b9a;
       font-weight: 800;
@@ -1091,11 +1123,162 @@ function closeZoomModal() {
   document.getElementById("zoomModal").classList.add("hidden");
 }
 
+
+let currentRenderedProduct = null;
+function productPhotoKey(itemNumber, barcode) {
+  const raw = String(itemNumber || "").trim() || String(barcode || "").split(",")[0].trim();
+  return raw.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40);
+}
+
+async function loadItemImage(key) {
+  const box = document.getElementById("itemPhotoBox");
+  if (!box || !key || !state.config || state.config.mode !== "worker") return;
+  try {
+    const res = await fetch(`${state.config.workerUrl}/item-image?key=${encodeURIComponent(key)}`, {
+      headers: { "X-Device-Id": state.config.deviceId, "X-Client-Key": getClientKey() }
+    });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    box.innerHTML = `<img src="${url}" alt="صورة الصنف" />`;
+    box.classList.remove("hidden");
+  } catch (_) {}
+}
+
+function triggerPhotoUpload() {
+  document.getElementById("itemPhotoInput").click();
+}
+
+async function handleItemPhotoUpload(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file || !currentRenderedProduct) return;
+  const key = productPhotoKey(currentRenderedProduct.itemNumber, currentRenderedProduct.barcode);
+  if (!key) return alert("لا يوجد رقم صنف أو باركود لهذا المنتج");
+
+  const statusEl = document.getElementById("photoUploadStatus");
+  if (statusEl) { statusEl.textContent = "جاري ضغط ورفع الصورة..."; statusEl.classList.remove("hidden"); }
+
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d").drawImage(bmp, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+    const b64 = dataUrl.split(",")[1];
+
+    const res = await fetch(`${state.config.workerUrl}/upload-image`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": state.config.deviceId, "X-Client-Key": getClientKey() },
+      body: JSON.stringify({ key, imageBase64: b64 })
+    });
+    const out = await res.json();
+    if (!res.ok || !out.ok) throw new Error(out.error || "فشل رفع الصورة");
+    if (statusEl) statusEl.classList.add("hidden");
+    const box = document.getElementById("itemPhotoBox");
+    if (box) {
+      box.innerHTML = `<img src="${dataUrl}" alt="صورة الصنف" />`;
+      box.classList.remove("hidden");
+    }
+    alert("تم رفع صورة الصنف بنجاح ✅");
+  } catch (e) {
+    if (statusEl) statusEl.classList.add("hidden");
+    alert(e.message || "تعذر رفع الصورة");
+  }
+}
+
+async function shareStickerPng() {
+  const p = currentRenderedProduct;
+  if (!p) return;
+  const firstBc = (p.barcode || "").split(",")[0].trim();
+  if (!firstBc || firstBc === "0") return alert("لا يوجد باركود لهذا الصنف");
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 460;
+  canvas.height = 320;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#cfd8dc";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+
+  ctx.fillStyle = "#111111";
+  ctx.textAlign = "center";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText((p.name || "").slice(0, 32), 230, 44);
+  if (p.itemNumber) {
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText(p.itemNumber, 230, 74);
+  }
+
+  // رسم الباركود داخل canvas مؤقت
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  JsBarcode(svg, firstBc, {
+    format: "CODE128",
+    lineColor: "#000000",
+    width: firstBc.length > 12 ? 1.8 : 2.5,
+    height: 100,
+    displayValue: true,
+    fontSize: 20,
+    margin: 6
+  });
+  const svgStr = new XMLSerializer().serializeToString(svg);
+  const img = new Image();
+  const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+  const svgUrl = URL.createObjectURL(svgBlob);
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = svgUrl; });
+  const bw = Math.min(400, img.width || 360);
+  const bh = 140;
+  ctx.drawImage(img, (460 - bw) / 2, 92, bw, bh);
+  URL.revokeObjectURL(svgUrl);
+
+  if (p.sellingPrice) {
+    ctx.fillStyle = "#0e6b3a";
+    ctx.font = "bold 28px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`${p.sellingPrice} ريال`, 28, 286);
+  }
+
+  // رسم شعار السعر المنافس إن وُجد
+  try {
+    const logoImg = document.querySelector(".bg-watermark");
+    if (logoImg && logoImg.complete) {
+      ctx.drawImage(logoImg, 320, 242, 110, 56);
+    }
+  } catch (_) {}
+
+  canvas.toBlob(async (blob) => {
+    if (!blob) return;
+    const fileName = `sticker_${firstBc}.png`;
+    const file = new File([blob], fileName, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: p.name || firstBc });
+        return;
+      } catch (_) {}
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    a.click();
+  }, "image/png");
+}
+
 function renderProduct(p) {
+  currentRenderedProduct = p;
   const d = state.device || {};
   const showCost = !!d.allowCost;
   const showSupplier = !!d.allowSupplier;
+  const canShowImg = d.allowShowItemImages !== false;
+  const canUploadImg = !!d.allowPhotoUpload;
+  const canSticker = d.allowBarcodeSticker !== false;
   const validBarcode = p.barcode && p.barcode !== "0";
+  const photoKey = productPhotoKey(p.itemNumber, p.barcode);
 
   const daysAgo = parseSaleDaysAgo(p.lastSaleDate);
   let moveHtml = "";
@@ -1168,6 +1351,12 @@ function renderProduct(p) {
             ${p.lastSaleDate ? `<span style="color:#1b5e20;">📅 آخر بيع: ${escapeHtml(p.lastSaleDate)}</span>` : ""}
           </div>
           ${(p.totalReceived || p.totalBalance) ? `<div class="stat-sales">🛒 كمية المبيعات المقدّرة: ${estSoldStr} (من إجمالي مستلم: ${escapeHtml(p.totalReceived || "0")})</div>` : ""}
+          <div class="prod-actions-row">
+            ${(validBarcode && canSticker) ? `<button class="mini-act-btn btn-sticker-share" onclick="shareStickerPng()">🏷️ إرسال ملصق</button>` : ""}
+            ${canUploadImg ? `<button class="mini-act-btn btn-photo-up" onclick="triggerPhotoUpload()">📷 إضافة صورة</button><input id="itemPhotoInput" type="file" accept="image/*" class="hidden" onchange="handleItemPhotoUpload(event)" />` : ""}
+          </div>
+          <div id="photoUploadStatus" class="alert hidden" style="margin-top:6px;"></div>
+          <div id="itemPhotoBox" class="item-photo-box hidden"></div>
         </div>
       </div>
       ${branchesHtml || '<div class="alert">لا توجد بيانات فروع لهذا الصنف</div>'}
@@ -1193,6 +1382,7 @@ function renderProduct(p) {
   }
   document.getElementById("productResult").classList.remove("hidden");
   saveRecentSearch(p);
+  if (canShowImg && photoKey) loadItemImage(photoKey);
 }
 
 async function toggleCamera() {
