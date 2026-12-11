@@ -1197,58 +1197,78 @@ async function shareStickerPng() {
   const firstBc = (p.barcode || "").split(",")[0].trim();
   if (!firstBc || firstBc === "0") return alert("لا يوجد باركود لهذا الصنف");
 
+  const W = 920, H = 640;
   const canvas = document.createElement("canvas");
-  canvas.width = 460;
-  canvas.height = 320;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = "#cfd8dc";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
 
+  // خلفية بيضاء صافية وإطار
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#cfd8dc";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(16, 16, W - 32, H - 32);
+
+  // اسم الصنف ورقمه
   ctx.fillStyle = "#111111";
   ctx.textAlign = "center";
-  ctx.font = "bold 22px sans-serif";
-  ctx.fillText((p.name || "").slice(0, 32), 230, 44);
+  ctx.direction = "rtl";
+  ctx.font = "bold 42px sans-serif";
+  ctx.fillText((p.name || "").slice(0, 34), W / 2, 86);
   if (p.itemNumber) {
-    ctx.font = "bold 18px sans-serif";
-    ctx.fillText(p.itemNumber, 230, 74);
+    ctx.direction = "ltr";
+    ctx.font = "bold 34px sans-serif";
+    ctx.fillStyle = "#333333";
+    ctx.fillText(p.itemNumber, W / 2, 142);
   }
 
-  // رسم الباركود داخل canvas مؤقت
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  JsBarcode(svg, firstBc, {
+  // رسم الباركود مباشرة على Canvas لتجنب انعكاس الوضع الليلي وضمان وضوح تام
+  const bcCanvas = document.createElement("canvas");
+  JsBarcode(bcCanvas, firstBc, {
     format: "CODE128",
+    background: "#ffffff",
     lineColor: "#000000",
-    width: firstBc.length > 12 ? 1.8 : 2.5,
-    height: 100,
+    width: firstBc.length > 14 ? 3.2 : 4.2,
+    height: 185,
     displayValue: true,
-    fontSize: 20,
-    margin: 6
+    fontOptions: "bold",
+    fontSize: 34,
+    textMargin: 8,
+    margin: 16
   });
-  const svgStr = new XMLSerializer().serializeToString(svg);
-  const img = new Image();
-  const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
-  const svgUrl = URL.createObjectURL(svgBlob);
-  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = svgUrl; });
-  const bw = Math.min(400, img.width || 360);
-  const bh = 140;
-  ctx.drawImage(img, (460 - bw) / 2, 92, bw, bh);
-  URL.revokeObjectURL(svgUrl);
+  const maxBw = W - 96;
+  const drawBw = Math.min(maxBw, bcCanvas.width);
+  const drawBh = Math.round(bcCanvas.height * (drawBw / bcCanvas.width));
+  ctx.drawImage(bcCanvas, (W - drawBw) / 2, 172, drawBw, drawBh);
 
+  // السعر
   if (p.sellingPrice) {
     ctx.fillStyle = "#0e6b3a";
-    ctx.font = "bold 28px sans-serif";
+    ctx.font = "bold 52px sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(`${p.sellingPrice} ريال`, 28, 286);
+    ctx.direction = "rtl";
+    ctx.fillText(`${p.sellingPrice} ريال`, 56, 568);
   }
 
-  // رسم شعار السعر المنافس إن وُجد
+  // رسم الشعار بدون الخلفية السوداء
   try {
     const logoImg = document.querySelector(".bg-watermark");
-    if (logoImg && logoImg.complete) {
-      ctx.drawImage(logoImg, 320, 242, 110, 56);
+    if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
+      const lc = document.createElement("canvas");
+      lc.width = logoImg.naturalWidth;
+      lc.height = logoImg.naturalHeight;
+      const lctx = lc.getContext("2d");
+      lctx.drawImage(logoImg, 0, 0);
+      const imgData = lctx.getImageData(0, 0, lc.width, lc.height);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i] < 38 && d[i + 1] < 38 && d[i + 2] < 38) {
+          d[i + 3] = 0;
+        }
+      }
+      lctx.putImageData(imgData, 0, 0);
+      ctx.drawImage(lc, W - 260, 445, 200, 150);
     }
   } catch (_) {}
 
