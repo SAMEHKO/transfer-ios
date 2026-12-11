@@ -724,21 +724,80 @@ function startAutoRefresh24h() {
   });
 }
 
+// تخزين المخزون محلياً في IndexedDB لفتح فوري بدون إعادة تحميل في كل مرة
+function openInvDb() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) return reject(new Error("no idb"));
+    const req = indexedDB.open("transfer_ios_db", 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv");
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbGet(key) {
+  try {
+    const db = await openInvDb();
+    return await new Promise((res, rej) => {
+      const tx = db.transaction("kv", "readonly");
+      const r = tx.objectStore("kv").get(key);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  } catch (_) { return null; }
+}
+
+async function idbSet(key, val) {
+  try {
+    const db = await openInvDb();
+    await new Promise((res, rej) => {
+      const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").put(val, key);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    });
+  } catch (_) {}
+}
+
 async function syncInventory(force) {
   const banner = document.getElementById("syncBanner");
-  if (force) showMsg("syncBanner", "جاري تحديث المخزون...", "");
   try {
     const cfg = state.config;
+    // تحميل الكاش المحلي فوراً إن وجد ولم يكن التحديث إجبارياً
+    if (!force && state.inventory.length === 0) {
+      const cachedRaw = await idbGet("inv_raw");
+      if (Array.isArray(cachedRaw) && cachedRaw.length > 0) {
+        buildIndex(cachedRaw);
+        updateLastSyncBadge();
+      }
+    }
+
+    if (force) showMsg("syncBanner", "جاري تحديث المخزون...", "");
     state.device = await verifyAccess(cfg);
     if (state.device.allowInventory === false) {
       state.inventory = [];
       state.byBarcode.clear();
       state.byModel.clear();
+      await idbSet("inv_raw", []);
       document.getElementById("checkTab").classList.add("hidden");
       showMsg("syncBanner", "صلاحية المخزون موقوفة من الإدارة", "err");
       return;
     }
     document.getElementById("checkTab").classList.remove("hidden");
+
+    // إذا كان الكاش محملاً ولم تمر 24 ساعة ولم يضغط المستخدم تحديث، نكتفي بالتحقق من الصلاحية
+    const lastSync = Number(localStorage.getItem("transfer_ios_last_sync") || "0");
+    const isFresh = lastSync && (Date.now() - lastSync < 24 * 60 * 60 * 1000);
+    if (!force && state.inventory.length > 0 && isFresh) {
+      banner.classList.add("hidden");
+      return;
+    }
+
+    if (!force && state.inventory.length === 0) {
+      showMsg("syncBanner", "جاري تحميل بيانات المخزون...", "");
+    }
 
     let buf;
     if (cfg.mode === "worker") {
@@ -761,23 +820,41 @@ async function syncInventory(force) {
     const jsonText = await gunzipToText(buf);
     const raw = JSON.parse(jsonText);
     buildIndex(raw);
+    await idbSet("inv_raw", raw);
     localStorage.setItem("transfer_ios_last_sync", String(Date.now()));
     updateLastSyncBadge();
     banner.classList.add("hidden");
   } catch (e) {
-    showMsg("syncBanner", e.message || "خطأ في التحديث", "err");
+    if (state.inventory.length === 0) {
+      showMsg("syncBanner", e.message || "خطأ في التحديث", "err");
+    } else {
+      banner.classList.add("hidden");
+    }
   }
 }
 
+function normAr(s) {
+  return String(s || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي");
+}
+
 function buildIndex(raw) {
-  state.inventory = [];
+  state.inventory = new Array(raw.length);
   state.byBarcode.clear();
   state.byModel.clear();
-  for (const row of raw) {
+  for (let i = 0; i < raw.length; i++) {
+    const row = raw[i];
+    const barcode = String(row[0] || "").trim();
+    const itemNumber = String(row[1] || "").trim();
+    const name = String(row[2] || "").trim();
     const item = {
-      barcode: String(row[0] || "").trim(),
-      itemNumber: String(row[1] || "").trim(),
-      name: String(row[2] || "").trim(),
+      barcode,
+      itemNumber,
+      name,
       supplier: String(row[3] || "").trim(),
       unit: String(row[4] || "").trim(),
       packSize: String(row[5] || "").trim(),
@@ -791,11 +868,18 @@ function buildIndex(raw) {
         branchName: String(b[0] || "").trim(),
         balance: String(b[1] || "0").trim(),
         received: String(b[2] || "0").trim()
-      })) : []
+      })) : [],
+      _q: normAr(barcode + " " + itemNumber + " " + name)
     };
-    state.inventory.push(item);
-    if (item.barcode) state.byBarcode.set(item.barcode.toUpperCase(), item);
-    if (item.itemNumber) state.byModel.set(item.itemNumber.toUpperCase(), item);
+    state.inventory[i] = item;
+    if (barcode) {
+      const parts = barcode.split(",");
+      for (let k = 0; k < parts.length; k++) {
+        const bClean = parts[k].trim().toUpperCase();
+        if (bClean) state.byBarcode.set(bClean, item);
+      }
+    }
+    if (itemNumber) state.byModel.set(itemNumber.toUpperCase(), item);
   }
 }
 
@@ -827,7 +911,8 @@ function saveRecentSearch(item) {
   try {
     let list = JSON.parse(localStorage.getItem("transfer_ios_recent") || "[]");
     if (!Array.isArray(list)) list = [];
-    const code = item.barcode || item.itemNumber;
+    const firstBc = (item.barcode || "").split(",")[0].trim();
+    const code = firstBc || item.itemNumber;
     const label = item.name || code;
     list = list.filter(x => x.code !== code);
     list.unshift({ code, label });
@@ -861,48 +946,72 @@ function quickPickRecent(code) {
   searchExact();
 }
 
+let searchDebounceTimer = null;
 function onSearchInput() {
   const rawVal = document.getElementById("searchInput").value;
   document.getElementById("clearSearchBtn").classList.toggle("hidden", !rawVal.length);
-  const q = rawVal.trim().toUpperCase();
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(runSuggestionsSearch, 120);
+}
+
+function runSuggestionsSearch() {
+  const rawVal = document.getElementById("searchInput").value;
+  const qNorm = normAr(rawVal);
   const sugEl = document.getElementById("suggestions");
-  if (q.length < 2) {
+  if (qNorm.length < 2) {
     sugEl.classList.add("hidden");
     return;
   }
+  if (state.inventory.length === 0) {
+    sugEl.innerHTML = '<div class="sug-item"><div class="sug-sub">جاري تحميل المخزون...</div></div>';
+    sugEl.classList.remove("hidden");
+    return;
+  }
+  const tokens = qNorm.split(/\s+/).filter(Boolean);
   const matches = [];
-  for (const it of state.inventory) {
-    if (
-      it.barcode.toUpperCase().includes(q) ||
-      it.itemNumber.toUpperCase().includes(q) ||
-      it.name.toUpperCase().includes(q)
-    ) {
-      matches.push(it);
+  const inv = state.inventory;
+  for (let i = 0; i < inv.length; i++) {
+    const it = inv[i];
+    let ok = true;
+    for (let t = 0; t < tokens.length; t++) {
+      if (!it._q.includes(tokens[t])) { ok = false; break; }
+    }
+    if (ok) {
+      matches.push(i);
       if (matches.length >= 50) break;
     }
   }
   if (!matches.length) {
-    sugEl.classList.add("hidden");
+    sugEl.innerHTML = '<div class="sug-item"><div class="sug-sub">لا توجد نتائج مطابقة</div></div>';
+    sugEl.classList.remove("hidden");
     return;
   }
-  sugEl.innerHTML = matches.map((it, idx) => `
-    <div class="sug-item" onclick="selectItemByIndex(${state.inventory.indexOf(it)})">
-      <div class="sug-title">${escapeHtml(it.name || it.itemNumber)}</div>
-      <div class="sug-sub">باركود: ${escapeHtml(it.barcode)} • موديل: ${escapeHtml(it.itemNumber)} • الرصيد: ${escapeHtml(it.totalBalance)}</div>
-    </div>
-  `).join("");
+  sugEl.innerHTML = matches.map(idx => {
+    const it = inv[idx];
+    return `
+      <div class="sug-item" onclick="selectItemByIndex(${idx})">
+        <div class="sug-title">${escapeHtml(it.name || it.itemNumber)}</div>
+        <div class="sug-sub">باركود: ${escapeHtml(it.barcode)} • موديل: ${escapeHtml(it.itemNumber)} • الرصيد: ${escapeHtml(it.totalBalance)}</div>
+      </div>
+    `;
+  }).join("");
   sugEl.classList.remove("hidden");
 }
 
 function searchExact() {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
   const q = document.getElementById("searchInput").value.trim().toUpperCase();
   if (!q) return;
+  if (state.inventory.length === 0) {
+    showMsg("syncBanner", "جاري تحميل بيانات المخزون، انتظر ثواني...", "");
+    return;
+  }
   const exact = state.byBarcode.get(q) || state.byModel.get(q);
   if (exact) {
     renderProduct(exact);
     document.getElementById("suggestions").classList.add("hidden");
   } else {
-    onSearchInput();
+    runSuggestionsSearch();
   }
 }
 
