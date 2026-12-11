@@ -498,6 +498,7 @@
   <header>
     <h1>🔍 تشييك الفروع</h1>
     <div class="hdr-actions">
+      <span id="lastUpdateBadge" class="hidden" style="font-size:11px;color:rgba(255,255,255,0.92);font-weight:600;white-space:nowrap;"></span>
       <button class="pill-btn hidden" id="btnRefresh" onclick="syncInventory(true)">🔄 تحديث</button>
     </div>
   </header>
@@ -678,8 +679,43 @@ async function enterApp() {
   document.getElementById("tabsBar").classList.toggle("hidden", !canTransfer);
   document.getElementById("tabTransferBtn").classList.toggle("hidden", !canTransfer);
 
+  document.getElementById("lastUpdateBadge").classList.remove("hidden");
+  updateLastSyncBadge();
   renderRecentSearches();
   await syncInventory(false);
+  startAutoRefresh24h();
+}
+
+
+function updateLastSyncBadge() {
+  const el = document.getElementById("lastUpdateBadge");
+  if (!el) return;
+  const ts = Number(localStorage.getItem("transfer_ios_last_sync") || "0");
+  if (!ts) {
+    el.textContent = "";
+    return;
+  }
+  const dt = new Date(ts);
+  const d = String(dt.getDate()).padStart(2, "0");
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const t = dt.toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" });
+  el.textContent = `آخر تحديث: ${d}/${m} ${t}`;
+}
+
+let autoRefreshTimer = null;
+function startAutoRefresh24h() {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const checkAndRefresh = () => {
+    const last = Number(localStorage.getItem("transfer_ios_last_sync") || "0");
+    if (last && (Date.now() - last >= DAY_MS)) {
+      syncInventory(true);
+    }
+  };
+  if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+  autoRefreshTimer = setInterval(checkAndRefresh, 5 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkAndRefresh();
+  });
 }
 
 async function syncInventory(force) {
@@ -719,6 +755,8 @@ async function syncInventory(force) {
     const jsonText = await gunzipToText(buf);
     const raw = JSON.parse(jsonText);
     buildIndex(raw);
+    localStorage.setItem("transfer_ios_last_sync", String(Date.now()));
+    updateLastSyncBadge();
     banner.classList.add("hidden");
   } catch (e) {
     showMsg("syncBanner", e.message || "خطأ في التحديث", "err");
