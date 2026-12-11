@@ -65,18 +65,19 @@
       transform: translate(-50%, -50%);
       width: min(76vw, 320px);
       height: auto;
-      opacity: 0.22;
+      opacity: 0.20;
+      mix-blend-mode: multiply;
       pointer-events: none;
       z-index: 0;
     }
-    .container { position: relative; z-index: 1; max-width: 680px; margin: 0 auto; padding: 12px; }
+    .container { position: relative; z-index: 1; max-width: 680px; margin: 0 auto; padding: 8px 10px; }
     .card {
       background: rgba(255, 255, 255, 0.88);
       backdrop-filter: blur(2px);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 12px;
+      padding: 10px;
+      margin-bottom: 8px;
       box-shadow: 0 1px 4px rgba(0,0,0,0.04);
     }
     .status-bar {
@@ -149,17 +150,17 @@
     #reader-wrap {
       display: none;
       position: relative;
-      height: 96px;
-      margin-top: 10px;
-      border-radius: 12px;
+      height: 78px;
+      margin-top: 6px;
+      border-radius: 10px;
       overflow: hidden;
       border: 2px solid var(--primary);
       background: #000;
     }
-    #reader, #reader > div { width: 100% !important; height: 96px !important; }
+    #reader, #reader > div { width: 100% !important; height: 78px !important; }
     #reader video {
       width: 100% !important;
-      height: 96px !important;
+      height: 78px !important;
       object-fit: cover !important;
     }
     #qr-shaded-region { display: none !important; }
@@ -255,9 +256,9 @@
     .num-bal-zero { color: var(--danger); font-size: 13px; }
     .search-row {
       display: flex;
-      gap: 7px;
+      gap: 6px;
       align-items: center;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
     .search-box-wrap {
       position: relative;
@@ -267,8 +268,9 @@
     }
     .search-box-wrap input {
       margin-bottom: 0;
-      padding-left: 34px;
-      border-radius: 14px;
+      padding: 8px 10px 8px 30px;
+      font-size: 14px;
+      border-radius: 12px;
       font-weight: 600;
     }
     .clear-btn {
@@ -284,9 +286,9 @@
     }
     .btn-search-start {
       border: 0;
-      border-radius: 14px;
-      padding: 11px 14px;
-      font-size: 14px;
+      border-radius: 12px;
+      padding: 8px 11px;
+      font-size: 12px;
       font-weight: 800;
       color: #fff;
       background: #1565c0;
@@ -295,14 +297,14 @@
     }
     .action-pills {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       align-items: center;
     }
     .pill-action {
       border: 0;
       border-radius: 999px;
-      padding: 7px 14px;
-      font-size: 12px;
+      padding: 5px 11px;
+      font-size: 11px;
       font-weight: 800;
       color: #fff;
       cursor: pointer;
