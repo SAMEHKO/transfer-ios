@@ -54,8 +54,7 @@
       padding: 6px 11px;
       font-size: 12px;
       font-weight: 700;
-      cursor: pointer;
-      background: rgba(255,255,255,0.18);
+            background: rgba(255,255,255,0.18);
       color: #fff;
     }
     .bg-watermark {
@@ -552,7 +551,6 @@
             <button class="cam-overlay-close" onclick="stopCamera()">✕ إغلاق</button>
           </div>
           <div id="gallery-reader-tmp" class="hidden"></div>
-  <div id="zoomModal" class="zoom-modal hidden" onclick="closeZoomModal()"><div class="zoom-card" onclick="event.stopPropagation()"><div id="zoomTitle" style="font-weight:800;font-size:15px;margin-bottom:4px;"></div><div id="zoomModel" style="font-size:13px;color:#444;margin-bottom:6px;"></div><svg id="zoomBarcodeSvg"></svg><div id="zoomPrice" style="font-size:18px;font-weight:900;color:#0e6b3a;margin-top:6px;"></div><button class="btn dark sm" style="margin-top:12px;" onclick="closeZoomModal()">إغلاق</button></div></div>
 
           <div id="suggestions" class="suggestions hidden"></div>
         </div>
@@ -942,7 +940,7 @@ function renderProduct(p) {
   ].filter(Boolean).join(" • ");
 
   const stickerHtml = validBarcode ? `
-      <div class="mini-sticker-wrap" onclick="openZoomBarcode('${escapeHtml(p.barcode)}','${escapeHtml(p.name)}','${escapeHtml(p.itemNumber)}','${escapeHtml(p.sellingPrice)}')">
+      <div class="mini-sticker-wrap">
         <div class="mini-sticker-inner">
           <div class="ms-name">${escapeHtml(p.name || "-")}</div>
           ${p.itemNumber ? `<div class="ms-model">${escapeHtml(p.itemNumber)}</div>` : ""}
@@ -952,7 +950,6 @@ function renderProduct(p) {
             <img src="./bg_logo.png" class="ms-logo" alt="" />
           </div>
         </div>
-        <div class="ms-hint">🔍 اضغط للتكبير والمسح</div>
       </div>` : "";
 
   const branchesHtml = p.branches.map(b => {
