@@ -1,0 +1,10 @@
+{
+  "name": "تشييك الفروع والترحيل",
+  "short_name": "تشييك الفروع",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3f6f4",
+  "theme_color": "#0e6b3a",
+  "dir": "rtl",
+  "lang": "ar"
+}

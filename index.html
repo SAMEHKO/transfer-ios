@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="تشييك الفروع" />
+  <meta name="theme-color" content="#0e6b3a" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>تشييك الفروع والترحيل — iPhone</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --primary: #0e6b3a;
+      --primary-dark: #094d29;
+      --accent: #1565c0;
+      --bg: #f3f6f4;
+      --card: #ffffff;
+      --text: #161d19;
+      --muted: #5b6860;
+      --border: #dde5e0;
+      --danger: #b71c1c;
+      --purple: #6a1b9a;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: env(safe-area-inset-bottom, 16px);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--primary);
+      color: #fff;
+      padding: calc(env(safe-area-inset-top, 10px) + 10px) 14px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    header h1 { margin: 0; font-size: 17px; font-weight: 700; }
+    .hdr-actions { display: flex; gap: 6px; align-items: center; }
+    .pill-btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      background: rgba(255,255,255,0.18);
+      color: #fff;
+    }
+    .container { max-width: 680px; margin: 0 auto; padding: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    }
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 9px 12px;
+    }
+    .dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #2e7d32;
+      margin-left: 6px;
+    }
+    .dot.off { background: #c62828; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 10px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 15px;
+      font-family: inherit;
+      background: #fafcfb;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .btn {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      background: var(--primary);
+    }
+    .btn.blue { background: var(--accent); }
+    .btn.dark { background: #263238; }
+    .btn.red { background: var(--danger); }
+    .btn.sm { padding: 9px 12px; font-size: 13px; width: auto; }
+    .row-flex { display: flex; gap: 8px; align-items: center; }
+    .row-flex > input { margin-bottom: 0; flex: 1; }
+    #reader-wrap {
+      display: none;
+      margin-top: 10px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid var(--primary);
+      background: #000;
+    }
+    #reader { width: 100%; }
+    .suggestions {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .sug-item {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #f9fbfa;
+      cursor: pointer;
+    }
+    .sug-title { font-weight: 700; font-size: 14px; }
+    .sug-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .prod-header {
+      background: #eef6f1;
+      border: 1px solid #cce3d4;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .prod-name { font-size: 16px; font-weight: 800; margin-bottom: 4px; }
+    .prod-meta { font-size: 13px; color: var(--muted); line-height: 1.6; }
+    .branch-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 6px;
+    }
+    .branch-name {
+      font-size: 14px;
+      font-weight: 800;
+      margin-bottom: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .branch-nums {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .num-rec { color: var(--accent); }
+    .num-sold { color: var(--purple); }
+    .num-bal-ok { color: #107c41; font-size: 13px; }
+    .num-bal-zero { color: var(--danger); font-size: 13px; }
+    .hidden { display: none !important; }
+    .alert {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      background: #fff3e0;
+      color: #8d4b00;
+      border: 1px solid #ffe0b2;
+    }
+    .alert.err { background: #ffebee; color: #b71c1c; border-color: #ffcdd2; }
+    .alert.ok { background: #e8f5e9; color: #1b5e20; border-color: #c8e6c9; }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e3f2fd;
+      color: #0d47a1;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🔍 تشييك الفروع</h1>
+    <div class="hdr-actions">
+      <button class="pill-btn hidden" id="btnRefresh" onclick="syncInventory(true)">🔄 تحديث</button>
+      <button class="pill-btn hidden" id="btnLogout" onclick="logout()">خروج</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- شاشة تسجيل الدخول -->
+    <div id="loginView" class="card">
+      <h2 style="margin:0 0 8px;font-size:17px;">دخول الموظف (آيفون)</h2>
+      <p style="margin:0 0 12px;font-size:13px;color:var(--muted);">
+        مربوط بنفس بيانات المخزون والصلاحيات (<code dir="ltr">devices.json</code>).
+      </p>
+
+      <div id="loginMsg" class="alert hidden"></div>
+
+      <label>طريقة الاتصال</label>
+      <select id="authMode" onchange="toggleAuthMode()">
+        <option value="github" selected>ربط مباشر بـ GitHub (بالتوكن — الأسهل)</option>
+        <option value="worker">وسيط آمن (Cloudflare Worker)</option>
+      </select>
+
+      <div id="workerFields" class="hidden">
+        <label>رابط الوسيط (Worker URL)</label>
+        <input id="workerUrl" type="url" dir="ltr" placeholder="https://transfer-proxy.yourname.workers.dev" />
+      </div>
+
+      <div id="githubFields">
+        <label>المستودع (Owner/Repo)</label>
+        <input id="ghRepo" type="text" dir="ltr" value="SAMEHKO/TransferApp" />
+        <label>رمز الوصول (GitHub Token)</label>
+        <input id="ghToken" type="password" dir="ltr" placeholder="ghp_..." />
+      </div>
+
+      <label>كود الجهاز / الموظف (المسجل في devices.json)</label>
+      <input id="deviceIdInput" type="text" dir="ltr" placeholder="مثال: DEV-A1B2C3D4 أو IOS-01" />
+
+      <button class="btn" onclick="login()">دخول والتحقق من الصلاحية</button>
+    </div>
+
+    <!-- الشاشة الرئيسية -->
+    <div id="appView" class="hidden">
+      <div class="card status-bar">
+        <div><span id="statusDot" class="dot"></span><span id="userLabel">متصل</span></div>
+        <div id="invMeta">جاري التحميل...</div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" id="tabCheckBtn" onclick="switchTab('check')">🔍 تشييك الفروع</button>
+        <button class="tab-btn hidden" id="tabTransferBtn" onclick="switchTab('transfer')">📦 طلب ترحيل</button>
+      </div>
+
+      <!-- تبويب تشييك الفروع -->
+      <div id="checkTab">
+        <div class="card">
+          <div class="row-flex">
+            <input id="searchInput" type="text" placeholder="ابحث بالباركود أو رقم الصنف أو الاسم..." oninput="onSearchInput()" onkeydown="if(event.key==='Enter') searchExact()" />
+            <button class="btn blue sm" onclick="searchExact()">بحث</button>
+            <button class="btn dark sm" id="camBtn" onclick="toggleCamera()">📷</button>
+          </div>
+
+          <div id="reader-wrap">
+            <div id="reader"></div>
+            <div style="padding:8px;background:#111;text-align:center;">
+              <button class="btn red sm" onclick="stopCamera()">إغلاق الكاميرا</button>
+            </div>
+          </div>
+
+          <div id="suggestions" class="suggestions hidden"></div>
+        </div>
+
+        <div id="productResult" class="hidden"></div>
+      </div>
+
+      <!-- تبويب الترحيل -->
+      <div id="transferTab" class="hidden">
+        <div class="card">
+          <h3 style="margin:0 0 10px;font-size:15px;">إرسال طلب ترحيل للإدارة</h3>
+          <div id="transferMsg" class="alert hidden"></div>
+          <label>الباركود أو رقم الصنف</label>
+          <input id="trCode" type="text" placeholder="امسح أو اكتب الباركود" />
+          <label>الكمية المطلوبة</label>
+          <input id="trQty" type="number" inputmode="numeric" placeholder="الكمية" />
+          <label>ملاحظة (اختياري)</label>
+          <input id="trNote" type="text" placeholder="اسم الفرع أو ملاحظة" />
+          <button class="btn" onclick="addTransferRow()">➕ إضافة للقائمة</button>
+        </div>
+
+        <div id="transferListCard" class="card hidden">
+          <div id="transferRows"></div>
+          <button class="btn blue" style="margin-top:10px;" onclick="submitTransfer()">📤 إرسال الترحيل الآن</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let state = {
+  config: null,
+  device: null,
+  inventory: [],
+  byBarcode: new Map(),
+  byModel: new Map(),
+  scanner: null,
+  scanning: false,
+  transferRows: []
+};
+
+function toggleAuthMode() {
+  const mode = document.getElementById("authMode").value;
+  document.getElementById("workerFields").classList.toggle("hidden", mode !== "worker");
+  document.getElementById("githubFields").classList.toggle("hidden", mode !== "github");
+}
+
+function showMsg(elId, text, type = "") {
+  const el = document.getElementById(elId);
+  el.textContent = text;
+  el.className = "alert " + type;
+  el.classList.remove("hidden");
+}
+
+async function gunzipToText(arrayBuffer) {
+  if ("DecompressionStream" in window) {
+    const ds = new DecompressionStream("gzip");
+    const stream = new Blob([arrayBuffer]).stream().pipeThrough(ds);
+    return await new Response(stream).text();
+  }
+  throw new Error("المتصفح قديم، يرجى تحديث iOS إلى 16.4 أو أحدث");
+}
+
+async function login() {
+  const mode = document.getElementById("authMode").value;
+  const deviceId = document.getElementById("deviceIdInput").value.trim();
+  if (!deviceId) return showMsg("loginMsg", "أدخل كود الجهاز / الموظف أولاً", "err");
+
+  const cfg = {
+    mode,
+    deviceId,
+    workerUrl: document.getElementById("workerUrl").value.trim().replace(/\/+$/, ""),
+    ghRepo: document.getElementById("ghRepo").value.trim(),
+    ghToken: document.getElementById("ghToken").value.trim()
+  };
+
+  if (mode === "worker" && !cfg.workerUrl) return showMsg("loginMsg", "أدخل رابط الـ Worker", "err");
+  if (mode === "github" && (!cfg.ghRepo || !cfg.ghToken)) return showMsg("loginMsg", "أدخل المستودع والتوكن", "err");
+
+  showMsg("loginMsg", "جاري التحقق من الصلاحيات...", "");
+  try {
+    const device = await verifyAccess(cfg);
+    state.config = cfg;
+    state.device = device;
+    localStorage.setItem("transfer_ios_cfg", JSON.stringify(cfg));
+    enterApp();
+  } catch (e) {
+    showMsg("loginMsg", e.message || "فشل تسجيل الدخول", "err");
+  }
+}
+
+async function verifyAccess(cfg) {
+  if (cfg.mode === "worker") {
+    const res = await fetch(`${cfg.workerUrl}/auth?deviceId=${encodeURIComponent(cfg.deviceId)}`, {
+      headers: { "X-Device-Id": cfg.deviceId }
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.reason || "الجهاز غير مصرح له");
+    return data.device;
+  } else {
+    const res = await fetch(`https://api.github.com/repos/${cfg.ghRepo}/contents/devices.json?t=${Date.now()}`, {
+      headers: {
+        "Authorization": `Bearer ${cfg.ghToken}`,
+        "Accept": "application/vnd.github.raw"
+      }
+    });
+    if (!res.ok) throw new Error("تعذر الاتصال بالمستودع (تأكد من التوكن)");
+    const list = await res.json();
+    const found = Array.isArray(list)
+      ? list.find(d => (d.deviceId || "").trim().toUpperCase() === cfg.deviceId.toUpperCase())
+      : null;
+    if (!found) throw new Error(`الكود ${cfg.deviceId} غير موجود في devices.json — اطلب من الإدارة إضافته`);
+    if (found.isFrozen) throw new Error("تم تجميد صلاحية هذا الجهاز من الإدارة");
+    return found;
+  }
+}
+
+async function enterApp() {
+  document.getElementById("loginView").classList.add("hidden");
+  document.getElementById("appView").classList.remove("hidden");
+  document.getElementById("btnRefresh").classList.remove("hidden");
+  document.getElementById("btnLogout").classList.remove("hidden");
+
+  const d = state.device;
+  document.getElementById("userLabel").textContent = `${d.label || d.deviceId} (${d.deviceId})`;
+  const canTransfer = !!(d.allowTransferTab && d.allowSubmissions);
+  document.getElementById("tabTransferBtn").classList.toggle("hidden", !canTransfer);
+
+  await syncInventory(false);
+}
+
+async function syncInventory(force) {
+  const metaEl = document.getElementById("invMeta");
+  metaEl.textContent = "جاري تحديث المخزون...";
+  try {
+    const cfg = state.config;
+    // إعادة التحقق من التجميد/الصلاحيات مع كل تحديث
+    state.device = await verifyAccess(cfg);
+    if (state.device.allowInventory === false) {
+      metaEl.textContent = "صلاحية المخزون موقوفة";
+      return;
+    }
+
+    let buf;
+    if (cfg.mode === "worker") {
+      const res = await fetch(`${cfg.workerUrl}/inventory`, {
+        headers: { "X-Device-Id": cfg.deviceId }
+      });
+      if (!res.ok) throw new Error("فشل تحميل المخزون");
+      buf = await res.arrayBuffer();
+    } else {
+      const res = await fetch(`https://api.github.com/repos/${cfg.ghRepo}/contents/inventory_fast.json.gz?t=${Date.now()}`, {
+        headers: {
+          "Authorization": `Bearer ${cfg.ghToken}`,
+          "Accept": "application/vnd.github.raw"
+        }
+      });
+      if (!res.ok) throw new Error("فشل تحميل inventory_fast.json.gz");
+      buf = await res.arrayBuffer();
+    }
+
+    const jsonText = await gunzipToText(buf);
+    const raw = JSON.parse(jsonText);
+    buildIndex(raw);
+    const nowStr = new Date().toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" });
+    metaEl.textContent = `${state.inventory.length} صنف • ${nowStr}`;
+  } catch (e) {
+    document.getElementById("statusDot").classList.add("off");
+    metaEl.textContent = e.message || "خطأ في التحديث";
+  }
+}
+
+function buildIndex(raw) {
+  state.inventory = [];
+  state.byBarcode.clear();
+  state.byModel.clear();
+  for (const row of raw) {
+    const item = {
+      barcode: String(row[0] || "").trim(),
+      itemNumber: String(row[1] || "").trim(),
+      name: String(row[2] || "").trim(),
+      supplier: String(row[3] || "").trim(),
+      unit: String(row[4] || "").trim(),
+      packSize: String(row[5] || "").trim(),
+      cost: String(row[6] || "").trim(),
+      sellingPrice: String(row[7] || "").trim(),
+      totalBalance: String(row[8] || "").trim(),
+      totalReceived: String(row[9] || "").trim(),
+      lastPurchaseDate: String(row[10] || "").trim(),
+      lastSaleDate: String(row[11] || "").trim(),
+      branches: Array.isArray(row[12]) ? row[12].map(b => ({
+        branchName: String(b[0] || "").trim(),
+        balance: String(b[1] || "0").trim(),
+        received: String(b[2] || "0").trim()
+      })) : []
+    };
+    state.inventory.push(item);
+    if (item.barcode) state.byBarcode.set(item.barcode.toUpperCase(), item);
+    if (item.itemNumber) state.byModel.set(item.itemNumber.toUpperCase(), item);
+  }
+}
+
+function onSearchInput() {
+  const q = document.getElementById("searchInput").value.trim().toUpperCase();
+  const sugEl = document.getElementById("suggestions");
+  if (q.length < 2) {
+    sugEl.classList.add("hidden");
+    return;
+  }
+  const matches = [];
+  for (const it of state.inventory) {
+    if (
+      it.barcode.toUpperCase().includes(q) ||
+      it.itemNumber.toUpperCase().includes(q) ||
+      it.name.toUpperCase().includes(q)
+    ) {
+      matches.push(it);
+      if (matches.length >= 15) break;
+    }
+  }
+  if (!matches.length) {
+    sugEl.classList.add("hidden");
+    return;
+  }
+  sugEl.innerHTML = matches.map((it, idx) => `
+    <div class="sug-item" onclick="selectItemByIndex(${state.inventory.indexOf(it)})">
+      <div class="sug-title">${escapeHtml(it.name || it.itemNumber)}</div>
+      <div class="sug-sub">باركود: ${escapeHtml(it.barcode)} • موديل: ${escapeHtml(it.itemNumber)} • الرصيد: ${escapeHtml(it.totalBalance)}</div>
+    </div>
+  `).join("");
+  sugEl.classList.remove("hidden");
+}
+
+function searchExact() {
+  const q = document.getElementById("searchInput").value.trim().toUpperCase();
+  if (!q) return;
+  const exact = state.byBarcode.get(q) || state.byModel.get(q);
+  if (exact) {
+    renderProduct(exact);
+    document.getElementById("suggestions").classList.add("hidden");
+  } else {
+    onSearchInput();
+  }
+}
+
+function selectItemByIndex(idx) {
+  const item = state.inventory[idx];
+  if (item) {
+    document.getElementById("searchInput").value = item.barcode || item.itemNumber;
+    document.getElementById("suggestions").classList.add("hidden");
+    renderProduct(item);
+  }
+}
+
+function renderProduct(p) {
+  const d = state.device || {};
+  const showCost = !!d.allowCost;
+  const showSupplier = !!d.allowSupplier;
+
+  const branchesHtml = p.branches.map(b => {
+    const bal = parseFloat(b.balance.replace(/,/g, "")) || 0;
+    const rec = parseFloat(b.received.replace(/,/g, "")) || 0;
+    const sold = Math.max(0, rec - bal);
+    const soldStr = Number.isInteger(sold) ? String(sold) : sold.toFixed(1);
+    return `
+      <div class="branch-card">
+        <div class="branch-name">${escapeHtml(b.branchName)}</div>
+        <div class="branch-nums">
+          <span class="num-rec">المستلم: ${escapeHtml(b.received || "0")}</span>
+          <span class="num-sold">المبيعات: ${soldStr}</span>
+          <span class="${bal > 0 ? "num-bal-ok" : "num-bal-zero"}">الباقي: ${escapeHtml(b.balance)}</span>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  document.getElementById("productResult").innerHTML = `
+    <div class="card">
+      <div class="prod-header">
+        <div class="prod-name">${escapeHtml(p.name || "-")}</div>
+        <div class="prod-meta">
+          الباركود: <b>${escapeHtml(p.barcode)}</b> • الموديل: <b>${escapeHtml(p.itemNumber)}</b><br/>
+          السعر: <b>${escapeHtml(p.sellingPrice || "-")}</b> • الإجمالي: <b>${escapeHtml(p.totalBalance || "0")}</b>
+          ${showCost ? ` • التكلفة: <b>${escapeHtml(p.cost || "-")}</b>` : ""}
+          ${showSupplier && p.supplier ? `<br/>المورد: <b>${escapeHtml(p.supplier)}</b>` : ""}
+        </div>
+      </div>
+      ${branchesHtml || '<div class="alert">لا توجد بيانات فروع لهذا الصنف</div>'}
+    </div>
+  `;
+  document.getElementById("productResult").classList.remove("hidden");
+}
+
+async function toggleCamera() {
+  if (state.scanning) {
+    await stopCamera();
+    return;
+  }
+  document.getElementById("reader-wrap").style.display = "block";
+  state.scanner = new Html5Qrcode("reader");
+  state.scanning = true;
+  try {
+    await state.scanner.start(
+      { facingMode: "environment" },
+      { fps: 12, qrbox: { width: 250, height: 140 } },
+      async (decodedText) => {
+        const clean = decodedText.trim();
+        // إغلاق الكاميرا تلقائياً فور قراءة الصنف
+        await stopCamera();
+        document.getElementById("searchInput").value = clean;
+        searchExact();
+      }
+    );
+  } catch (e) {
+    await stopCamera();
+    alert("تعذر فتح الكاميرا: تأكد من السماح للمتصفح باستخدام الكاميرا وفتح الصفحة عبر HTTPS");
+  }
+}
+
+async function stopCamera() {
+  document.getElementById("reader-wrap").style.display = "none";
+  if (state.scanner && state.scanning) {
+    try { await state.scanner.stop(); } catch (_) {}
+    try { state.scanner.clear(); } catch (_) {}
+  }
+  state.scanning = false;
+}
+
+function switchTab(tab) {
+  document.getElementById("checkTab").classList.toggle("hidden", tab !== "check");
+  document.getElementById("transferTab").classList.toggle("hidden", tab !== "transfer");
+  document.getElementById("tabCheckBtn").classList.toggle("active", tab === "check");
+  document.getElementById("tabTransferBtn").classList.toggle("active", tab === "transfer");
+}
+
+function addTransferRow() {
+  const code = document.getElementById("trCode").value.trim();
+  const qty = document.getElementById("trQty").value.trim();
+  const note = document.getElementById("trNote").value.trim();
+  if (!code || !qty) return showMsg("transferMsg", "أدخل الباركود والكمية", "err");
+  const found = state.byBarcode.get(code.toUpperCase()) || state.byModel.get(code.toUpperCase());
+  state.transferRows.push({
+    barcode: found ? found.barcode : code,
+    itemNumber: found ? found.itemNumber : "",
+    name: found ? found.name : "",
+    qty,
+    note
+  });
+  document.getElementById("trCode").value = "";
+  document.getElementById("trQty").value = "";
+  renderTransferRows();
+}
+
+function renderTransferRows() {
+  const card = document.getElementById("transferListCard");
+  if (!state.transferRows.length) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  document.getElementById("transferRows").innerHTML = state.transferRows.map((r, i) => `
+    <div class="branch-card" style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div class="sug-title">${escapeHtml(r.name || r.barcode)}</div>
+        <div class="sug-sub">الكمية: ${escapeHtml(r.qty)} ${r.note ? "• " + escapeHtml(r.note) : ""}</div>
+      </div>
+      <button class="btn red sm" onclick="state.transferRows.splice(${i},1);renderTransferRows();">حذف</button>
+    </div>
+  `).join("");
+}
+
+async function submitTransfer() {
+  if (!state.transferRows.length) return;
+  const d = state.device;
+  const payload = {
+    id: "ios_" + Date.now(),
+    deviceId: d.deviceId,
+    deviceLabel: d.label || d.deviceId,
+    submittedAt: Date.now(),
+    rows: state.transferRows
+  };
+  showMsg("transferMsg", "جاري إرسال الطلب...", "");
+  try {
+    const cfg = state.config;
+    if (cfg.mode === "worker") {
+      const res = await fetch(`${cfg.workerUrl}/transfer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-Id": cfg.deviceId },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error("فشل الإرسال");
+    } else {
+      const apiUrl = `https://api.github.com/repos/${cfg.ghRepo}/contents/inbox_sheets.json`;
+      const getRes = await fetch(`${apiUrl}?t=${Date.now()}`, {
+        headers: {
+          "Authorization": `Bearer ${cfg.ghToken}`,
+          "Accept": "application/vnd.github+json"
+        }
+      });
+      let existing = [];
+      let sha = "";
+      if (getRes.ok) {
+        const meta = await getRes.json();
+        sha = meta.sha || "";
+        const rawText = atob((meta.content || "").replace(/\n/g, ""));
+        const bytes = Uint8Array.from(rawText, c => c.charCodeAt(0));
+        existing = JSON.parse(new TextDecoder().decode(bytes));
+      }
+      if (!Array.isArray(existing)) existing = [];
+      existing.unshift(payload);
+
+      const newBytes = new TextEncoder().encode(JSON.stringify(existing, null, 2));
+      let bin = "";
+      for (let i = 0; i < newBytes.length; i++) bin += String.fromCharCode(newBytes[i]);
+
+      const putRes = await fetch(apiUrl, {
+        method: "PUT",
+        headers: {
+          "Authorization": `Bearer ${cfg.ghToken}`,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        body: JSON.stringify({
+          message: `iPhone transfer from ${d.label || d.deviceId}`,
+          content: btoa(bin),
+          ...(sha ? { sha } : {})
+        })
+      });
+      if (!putRes.ok) throw new Error("فشل إرسال الترحيل إلى GitHub");
+    }
+    state.transferRows = [];
+    renderTransferRows();
+    showMsg("transferMsg", "تم إرسال الترحيل بنجاح ✅", "ok");
+  } catch (e) {
+    showMsg("transferMsg", e.message, "err");
+  }
+}
+
+function logout() {
+  stopCamera();
+  localStorage.removeItem("transfer_ios_cfg");
+  location.reload();
+}
+
+function escapeHtml(s) {
+  return String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+}
+
+// استعادة الجلسة تلقائياً عند فتح الصفحة
+window.addEventListener("DOMContentLoaded", async () => {
+  const saved = localStorage.getItem("transfer_ios_cfg");
+  if (saved) {
+    try {
+      const cfg = JSON.parse(saved);
+      state.config = cfg;
+      state.device = await verifyAccess(cfg);
+      enterApp();
+    } catch (_) {
+      localStorage.removeItem("transfer_ios_cfg");
+    }
+  }
+});
+</script>
+</body>
+</html>
