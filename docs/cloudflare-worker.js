@@ -1,0 +1,256 @@
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, X-Device-Id, X-Client-Key"
+};
+
+async function ghFetch(env, path, accept = "application/vnd.github.raw") {
+  const url = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}?t=${Date.now()}`;
+  return fetch(url, {
+    headers: {
+      "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
+      "Accept": accept,
+      "User-Agent": "TransferApp-iPhone-Worker"
+    }
+  });
+}
+
+async function ghPutFile(env, path, base64Content, message) {
+  const metaRes = await ghFetch(env, path, "application/vnd.github+json");
+  let sha = "";
+  if (metaRes.ok) {
+    const meta = await metaRes.json();
+    sha = meta.sha || "";
+  }
+  return fetch(`https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}`, {
+    method: "PUT",
+    headers: {
+      "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
+      "Accept": "application/vnd.github+json",
+      "Content-Type": "application/json; charset=utf-8",
+      "User-Agent": "TransferApp-iPhone-Worker"
+    },
+    body: JSON.stringify({
+      message,
+      content: base64Content,
+      ...(sha ? { sha } : {})
+    })
+  });
+}
+
+async function verifyDevice(env, deviceId, clientKey) {
+  if (!deviceId) return { ok: false, reason: "كود الموظف مطلوب" };
+  const normId = deviceId.trim().toUpperCase();
+  const res = await ghFetch(env, "devices.json");
+  if (!res.ok) return { ok: false, reason: "تعذر التحقق من الصلاحيات" };
+  const devices = await res.json();
+  const found = Array.isArray(devices)
+    ? devices.find(d => (d.deviceId || "").trim().toUpperCase() === normId)
+    : null;
+  if (!found) return { ok: false, reason: "كود الموظف غير مفعّل — تواصل مع الإدارة" };
+  if (found.isFrozen) return { ok: false, reason: "تم إيقاف صلاحية هذا الحساب من الإدارة" };
+
+  if (env.LOCKS) {
+    if (!clientKey) return { ok: false, reason: "معرّف الجلسة مطلوب" };
+    const savedKey = await env.LOCKS.get(normId);
+    if (!savedKey) {
+      await env.LOCKS.put(normId, clientKey);
+    } else if (savedKey !== clientKey) {
+      return { ok: false, reason: "هذا الكود مرتبط بجهاز آخر — تواصل مع الإدارة" };
+    }
+  }
+  return { ok: true, device: found };
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { headers: corsHeaders });
+    }
+
+    const url = new URL(request.url);
+    const deviceId = request.headers.get("X-Device-Id") || url.searchParams.get("deviceId") || "";
+    const clientKey = request.headers.get("X-Client-Key") || "";
+    const auth = await verifyDevice(env, deviceId, clientKey);
+
+    if (url.pathname === "/auth") {
+      return new Response(JSON.stringify(auth), {
+        status: auth.ok ? 200 : 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (!auth.ok) {
+      return new Response(JSON.stringify({ error: auth.reason }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (url.pathname === "/inventory") {
+      if (auth.device.allowInventory === false) {
+        return new Response(JSON.stringify({ error: "صلاحية المخزون موقوفة من الإدارة" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const invRes = await ghFetch(env, "inventory_fast.json.gz");
+      if (!invRes.ok) {
+        return new Response(JSON.stringify({ error: "تعذر تحميل المخزون" }), {
+          status: invRes.status,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const buf = await invRes.arrayBuffer();
+      return new Response(buf, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "application/gzip",
+          "Cache-Control": "no-store"
+        }
+      });
+    }
+
+    if (url.pathname === "/item-image") {
+      if (auth.device.allowShowItemImages === false) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية عرض الصور" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const key = (url.searchParams.get("key") || "").trim();
+      if (!key) return new Response(null, { status: 404, headers: corsHeaders });
+      const idxRes = await ghFetch(env, "item_images_index.json");
+      if (!idxRes.ok) return new Response(null, { status: 404, headers: corsHeaders });
+      const idx = await idxRes.json();
+      const path = idx[key];
+      if (!path) return new Response(null, { status: 404, headers: corsHeaders });
+      const imgRes = await ghFetch(env, path);
+      if (!imgRes.ok) return new Response(null, { status: 404, headers: corsHeaders });
+      const buf = await imgRes.arrayBuffer();
+      return new Response(buf, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "private, max-age=3600"
+        }
+      });
+    }
+
+    if (url.pathname === "/upload-image" && request.method === "POST") {
+      if (!auth.device.allowPhotoUpload) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية إضافة صور" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const { key, imageBase64 } = await request.json();
+      if (!key || !imageBase64) {
+        return new Response(JSON.stringify({ error: "بيانات الصورة غير مكتملة" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const remotePath = `item_images/${key}.jpg`;
+      const upImg = await ghPutFile(env, remotePath, imageBase64, `Upload item image ${key} from iPhone`);
+      if (!upImg.ok) {
+        return new Response(JSON.stringify({ error: "تأكد أن التوكن يملك صلاحية الكتابة (Read & write)" }), {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      let idx = {};
+      const idxRes = await ghFetch(env, "item_images_index.json");
+      if (idxRes.ok) {
+        try { idx = await idxRes.json(); } catch (_) { idx = {}; }
+      }
+      idx[key] = remotePath;
+      const newBytes = new TextEncoder().encode(JSON.stringify(idx, null, 2));
+      let bin = "";
+      for (let i = 0; i < newBytes.length; i++) bin += String.fromCharCode(newBytes[i]);
+      const upIdx = await ghPutFile(env, "item_images_index.json", btoa(bin), `Update item_images_index for ${key}`);
+      return new Response(JSON.stringify({ ok: upIdx.ok, path: remotePath }), {
+        status: upIdx.ok ? 200 : 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (url.pathname === "/transfer" && request.method === "POST") {
+      if (!auth.device.allowTransferTab || !auth.device.allowSubmissions) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية إرسال الترحيل" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const submission = await request.json();
+      const getMeta = await ghFetch(env, "inbox_sheets.json", "application/vnd.github+json");
+      let existing = [];
+      let sha = "";
+      if (getMeta.ok) {
+        const meta = await getMeta.json();
+        sha = meta.sha || "";
+        const rawText = atob((meta.content || "").replace(/\n/g, ""));
+        const bytes = Uint8Array.from(rawText, c => c.charCodeAt(0));
+        existing = JSON.parse(new TextDecoder().decode(bytes));
+      }
+      if (!Array.isArray(existing)) existing = [];
+      existing.unshift(submission);
+
+      const newBytes = new TextEncoder().encode(JSON.stringify(existing, null, 2));
+      let bin = "";
+      for (let i = 0; i < newBytes.length; i++) bin += String.fromCharCode(newBytes[i]);
+
+      const putRes = await fetch(`https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/inbox_sheets.json`, {
+        method: "PUT",
+        headers: {
+          "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json; charset=utf-8",
+          "User-Agent": "TransferApp-iPhone-Worker"
+        },
+        body: JSON.stringify({
+          message: `iPhone transfer from ${auth.device.label || auth.device.deviceId}`,
+          content: btoa(bin),
+          ...(sha ? { sha } : {})
+        })
+      });
+      return new Response(JSON.stringify({ ok: putRes.ok }), {
+        status: putRes.ok ? 200 : 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (url.pathname === "/vouchers" && request.method === "GET") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      if (!auth.device.allowBranchVouchers && !devId.startsWith("ADM-")) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية سندات إنفوسوفت" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const vRes = await ghFetch(env, "branch_vouchers.json");
+      if (vRes.status === 404) {
+        return new Response(JSON.stringify({ vouchers: [] }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      if (!vRes.ok) {
+        return new Response(JSON.stringify({ error: "تعذر جلب السندات" }), {
+          status: vRes.status,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      let list = [];
+      try { list = await vRes.json(); } catch (_) { list = []; }
+      return new Response(JSON.stringify({ vouchers: Array.isArray(list) ? list : [] }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: corsHeaders });
+  }
+};

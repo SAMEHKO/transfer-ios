@@ -1,0 +1,1613 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="تشييك الفروع" />
+  <meta name="theme-color" content="#0e6b3a" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <title>تشييك الفروع والترحيل — iPhone</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <style>
+    :root {
+      --primary: #0e6b3a;
+      --primary-dark: #094d29;
+      --accent: #1565c0;
+      --bg: #f3f6f4;
+      --card: #ffffff;
+      --text: #161d19;
+      --muted: #5b6860;
+      --border: #dde5e0;
+      --danger: #b71c1c;
+      --purple: #6a1b9a;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: env(safe-area-inset-bottom, 16px);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--primary);
+      color: #fff;
+      padding: calc(env(safe-area-inset-top, 10px) + 10px) 14px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    header h1 { margin: 0; font-size: 17px; font-weight: 700; }
+    .hdr-actions { display: flex; gap: 6px; align-items: center; }
+    .pill-btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 700;
+            background: rgba(255,255,255,0.18);
+      color: #fff;
+    }
+    .bg-watermark {
+      position: fixed;
+      top: 52%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(76vw, 320px);
+      height: auto;
+      opacity: 0.20;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .container { position: relative; z-index: 1; max-width: 680px; margin: 0 auto; padding: 8px 10px; }
+    .card {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(2px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      margin-bottom: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    }
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 9px 12px;
+    }
+    .dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #2e7d32;
+      margin-left: 6px;
+    }
+    .dot.off { background: #c62828; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 10px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 15px;
+      font-family: inherit;
+      background: #fafcfb;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .btn {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      background: var(--primary);
+    }
+    .btn.blue { background: var(--accent); }
+    .btn.dark { background: #263238; }
+    .btn.red { background: var(--danger); }
+    .btn.sm { padding: 9px 12px; font-size: 13px; width: auto; }
+    .row-flex { display: flex; gap: 8px; align-items: center; }
+    .row-flex > input { margin-bottom: 0; flex: 1; }
+    #reader-wrap {
+      display: none;
+      position: relative;
+      height: 220px;
+      margin-top: 6px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 2px solid var(--primary);
+      background: #000;
+      align-items: center;
+      justify-content: center;
+    }
+    #reader {
+      width: 100% !important;
+      border: 0 !important;
+    }
+    #reader video {
+      width: 100% !important;
+      height: auto !important;
+      max-height: none !important;
+      object-fit: cover !important;
+    }
+    #qr-shaded-region { display: none !important; }
+    .scan-laser {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      top: 50%;
+      height: 2px;
+      background: #00e676;
+      box-shadow: 0 0 8px #00e676;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .cam-overlay-close {
+      position: absolute;
+      left: 8px;
+      top: 8px;
+      z-index: 6;
+      border: 0;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(183, 28, 28, 0.88);
+      color: #fff;
+      cursor: pointer;
+    }
+    .cam-overlay-label {
+      position: absolute;
+      right: 8px;
+      top: 8px;
+      z-index: 6;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(0, 0, 0, 0.62);
+      color: #fff;
+      pointer-events: none;
+    }
+    .suggestions {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 62vh;
+      overflow-y: auto;
+    }
+    .sug-item {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #f9fbfa;
+      cursor: pointer;
+    }
+    .sug-title { font-weight: 700; font-size: 14px; }
+    .sug-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .prod-header {
+      background: #eef6f1;
+      border: 1px solid #cce3d4;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .prod-name { font-size: 16px; font-weight: 800; margin-bottom: 4px; }
+    .prod-meta { font-size: 13px; color: var(--muted); line-height: 1.6; }
+    .branch-card {
+      background: rgba(255, 255, 255, 0.90);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 6px;
+    }
+    .branch-name {
+      font-size: 14px;
+      font-weight: 800;
+      margin-bottom: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .branch-nums {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .num-rec { color: var(--accent); }
+    .num-sold { color: var(--purple); }
+    .num-bal-ok { color: #107c41; font-size: 13px; }
+    .num-bal-zero { color: var(--danger); font-size: 13px; }
+    .search-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .search-box-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      flex: 1;
+    }
+    .search-box-wrap input {
+      margin-bottom: 0;
+      padding: 8px 10px 8px 30px;
+      font-size: 14px;
+      border-radius: 12px;
+      font-weight: 600;
+    }
+    .clear-btn {
+      position: absolute;
+      left: 6px;
+      border: 0;
+      background: transparent;
+      color: #5b6860;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      padding: 4px 7px;
+    }
+    .btn-search-start {
+      border: 0;
+      border-radius: 12px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #fff;
+      background: #1565c0;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .action-pills {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .pill-action {
+      border: 0;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .prod-card-top {
+      background: #eef6eb;
+      border: 1px solid #d5e6d1;
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .prod-grid {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      justify-content: space-between;
+    }
+    .prod-info-col {
+      flex: 1;
+      min-width: 0;
+    }
+    .prod-title-green {
+      font-size: 17px;
+      font-weight: 800;
+      color: #1b5e20;
+      margin-bottom: 4px;
+      line-height: 1.3;
+    }
+    .prod-line {
+      font-size: 12px;
+      color: #2f3b33;
+      line-height: 1.55;
+    }
+    .prod-line.muted { color: #5b6860; }
+    .prod-price-blue {
+      font-size: 15px;
+      font-weight: 800;
+      color: #1565c0;
+      margin-top: 5px;
+    }
+    .mini-sticker-wrap {
+      width: 158px;
+      flex-shrink: 0;
+      background: #fff;
+      border: 1px solid #cfd8dc;
+      border-radius: 12px;
+      padding: 6px;
+      text-align: center;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+    .mini-sticker-inner {
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 5px 4px;
+    }
+    .ms-name {
+      font-size: 10px;
+      font-weight: 800;
+      color: #111;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ms-model { font-size: 10px; font-weight: 700; color: #222; }
+    #itemBarcodeSvg { width: 100%; height: 44px; display: block; margin: 2px auto; }
+    .ms-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 2px;
+      padding: 0 2px;
+    }
+    .ms-price {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 13px;
+      font-weight: 900;
+      color: #111;
+      direction: ltr;
+    }
+    .ms-logo { height: 15px; width: auto; object-fit: contain; }
+    .ms-hint { font-size: 10px; color: #5b6860; margin-top: 4px; }
+    .prod-stats {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #d5e6d1;
+      font-size: 12px;
+      line-height: 1.7;
+    }
+    .stat-dates {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-weight: 700;
+    }
+    .prod-actions-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .mini-act-btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-sticker-share { background: #0f2942; }
+    .btn-photo-up { background: #00796b; }
+    .item-photo-box {
+      margin-top: 8px;
+      text-align: center;
+    }
+    .item-photo-box img {
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 12px;
+      border: 1px solid #d5e6d1;
+      object-fit: contain;
+      background: #fff;
+    }
+    .stat-sales {
+      color: #6a1b9a;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+    .zoom-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      z-index: 99;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .zoom-card {
+      background: #fff;
+      border-radius: 16px;
+      padding: 18px 14px;
+      width: 100%;
+      max-width: 340px;
+      text-align: center;
+    }
+    #zoomBarcodeSvg { width: 100%; height: auto; }
+    .pill-search { background: #1565c0; }
+    .pill-cam { background: #1b5e20; }
+    .pill-gal { background: #0d6e8a; }
+    .recent-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 6px 2px 2px;
+      margin-top: 8px;
+      scrollbar-width: none;
+    }
+    .recent-wrap::-webkit-scrollbar { display: none; }
+    .recent-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .recent-chip {
+      border: 1px solid var(--border);
+      background: #f5f8f6;
+      color: var(--text);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .totals-row {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .hidden { display: none !important; }
+    .alert {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      background: #fff3e0;
+      color: #8d4b00;
+      border: 1px solid #ffe0b2;
+    }
+    .alert.err { background: #ffebee; color: #b71c1c; border-color: #ffcdd2; }
+    .alert.ok { background: #e8f5e9; color: #1b5e20; border-color: #c8e6c9; }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e3f2fd;
+      color: #0d47a1;
+    }
+  </style>
+</head>
+<body>
+  <img src="./bg_logo.png" alt="السعر المنافس" class="bg-watermark" />
+  <header>
+    <h1>🔍 تشييك الفروع</h1>
+    <div class="hdr-actions">
+      <span id="lastUpdateBadge" class="hidden" style="font-size:11px;color:rgba(255,255,255,0.92);font-weight:600;white-space:nowrap;"></span>
+      <button class="pill-btn hidden" id="btnRefresh" onclick="syncInventory(true)">🔄 تحديث</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- شاشة تسجيل الدخول -->
+    <div id="loginView" class="card">
+      <h2 style="margin:0 0 12px;font-size:17px;">تسجيل الدخول</h2>
+
+      <div id="loginMsg" class="alert hidden"></div>
+
+      <label>كود الموظف</label>
+      <input id="deviceIdInput" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="أدخل كود الموظف" />
+
+      <button class="btn" onclick="login()">دخول</button>
+    </div>
+
+    <!-- الشاشة الرئيسية -->
+    <div id="appView" class="hidden">
+      <div id="syncBanner" class="alert hidden" style="margin-bottom:10px;"></div>
+
+      <div id="tabsBar" class="tabs hidden">
+        <button class="tab-btn active" id="tabCheckBtn" onclick="switchTab('check')">🔍 تشييك الفروع</button>
+        <button class="tab-btn hidden" id="tabTransferBtn" onclick="switchTab('transfer')">📦 طلب ترحيل</button>
+      </div>
+
+      <!-- تبويب تشييك الفروع -->
+      <div id="checkTab">
+        <div class="card">
+          <div class="search-row">
+            <button class="btn-search-start" onclick="searchExact()">🔍 بحث</button>
+            <div class="search-box-wrap">
+              <input id="searchInput" type="text" placeholder="ابحث بالباركود أو رقم الصنف..." oninput="onSearchInput()" onkeydown="if(event.key==='Enter') searchExact()" />
+              <button class="clear-btn hidden" id="clearSearchBtn" onclick="clearSearch()" title="مسح">✕</button>
+            </div>
+          </div>
+          <div class="action-pills">
+            <button class="pill-action pill-cam" id="camBtn" onclick="toggleCamera()">📷 كاميرا</button>
+            <button class="pill-action pill-gal" onclick="document.getElementById('galleryInput').click()">🖼️ المعرض</button>
+            <input id="galleryInput" type="file" accept="image/*" class="hidden" onchange="scanFromGallery(event)" />
+          </div>
+          <div id="recentWrap" class="recent-wrap hidden"></div>
+
+          <div id="reader-wrap">
+            <div id="reader"></div>
+            <div class="scan-laser"></div>
+            <div class="cam-overlay-label">📷 قارئ الباركود</div>
+            <button class="cam-overlay-close" onclick="stopCamera()">✕ إغلاق</button>
+          </div>
+          <div id="gallery-reader-tmp" class="hidden"></div>
+
+          <div id="suggestions" class="suggestions hidden"></div>
+        </div>
+
+        <div id="productResult" class="hidden"></div>
+      </div>
+
+      <!-- تبويب الترحيل -->
+      <div id="transferTab" class="hidden">
+        <div class="card">
+          <h3 style="margin:0 0 10px;font-size:15px;">إرسال طلب ترحيل للإدارة</h3>
+          <div id="transferMsg" class="alert hidden"></div>
+          <label>الباركود أو رقم الصنف</label>
+          <input id="trCode" type="text" placeholder="امسح أو اكتب الباركود" />
+          <label>الكمية المطلوبة</label>
+          <input id="trQty" type="number" inputmode="numeric" placeholder="الكمية" />
+          <label>ملاحظة (اختياري)</label>
+          <input id="trNote" type="text" placeholder="اسم الفرع أو ملاحظة" />
+          <button class="btn" onclick="addTransferRow()">➕ إضافة للقائمة</button>
+        </div>
+
+        <div id="transferListCard" class="card hidden">
+          <div id="transferRows"></div>
+          <button class="btn blue" style="margin-top:10px;" onclick="submitTransfer()">📤 إرسال الترحيل الآن</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let state = {
+  config: null,
+  device: null,
+  inventory: [],
+  byBarcode: new Map(),
+  byModel: new Map(),
+  scanner: null,
+  scanning: false,
+  transferRows: []
+};
+
+function toggleAuthMode() {
+  const mode = document.getElementById("authMode").value;
+  document.getElementById("workerFields").classList.toggle("hidden", mode !== "worker");
+  document.getElementById("githubFields").classList.toggle("hidden", mode !== "github");
+}
+
+function showMsg(elId, text, type = "") {
+  const el = document.getElementById(elId);
+  el.textContent = text;
+  el.className = "alert " + type;
+  el.classList.remove("hidden");
+}
+
+async function gunzipToText(arrayBuffer) {
+  if ("DecompressionStream" in window) {
+    const ds = new DecompressionStream("gzip");
+    const stream = new Blob([arrayBuffer]).stream().pipeThrough(ds);
+    return await new Response(stream).text();
+  }
+  throw new Error("المتصفح قديم، يرجى تحديث iOS إلى 16.4 أو أحدث");
+}
+
+function getClientKey() {
+  let k = localStorage.getItem("transfer_ios_client_key");
+  if (!k) {
+    k = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ("ck_" + Date.now() + "_" + Math.random().toString(36).slice(2));
+    localStorage.setItem("transfer_ios_client_key", k);
+  }
+  return k;
+}
+
+const DEFAULT_WORKER_URL = "https://transfer-api.netflix737477.workers.dev";
+
+async function login() {
+  const deviceId = document.getElementById("deviceIdInput").value.trim();
+  if (!deviceId) return showMsg("loginMsg", "أدخل كود الموظف أولاً", "err");
+
+  const cfg = {
+    mode: "worker",
+    deviceId,
+    workerUrl: DEFAULT_WORKER_URL,
+    ghRepo: "",
+    ghToken: ""
+  };
+
+  showMsg("loginMsg", "جاري التحقق...", "");
+  try {
+    const device = await verifyAccess(cfg);
+    state.config = cfg;
+    state.device = device;
+    localStorage.setItem("transfer_ios_cfg", JSON.stringify(cfg));
+    enterApp();
+  } catch (e) {
+    showMsg("loginMsg", e.message || "فشل تسجيل الدخول", "err");
+  }
+}
+
+async function verifyAccess(cfg) {
+  if (cfg.mode === "worker") {
+    const res = await fetch(`${cfg.workerUrl}/auth?deviceId=${encodeURIComponent(cfg.deviceId)}`, {
+      headers: { "X-Device-Id": cfg.deviceId, "X-Client-Key": getClientKey() }
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.reason || "الجهاز غير مصرح له");
+    return data.device;
+  } else {
+    const res = await fetch(`https://api.github.com/repos/${cfg.ghRepo}/contents/devices.json?t=${Date.now()}`, {
+      headers: {
+        "Authorization": `Bearer ${cfg.ghToken}`,
+        "Accept": "application/vnd.github.raw"
+      }
+    });
+    if (!res.ok) throw new Error("تعذر التحقق من رمز الوصول");
+    const list = await res.json();
+    const found = Array.isArray(list)
+      ? list.find(d => (d.deviceId || "").trim().toUpperCase() === cfg.deviceId.toUpperCase())
+      : null;
+    if (!found) throw new Error("كود الموظف غير مفعّل — تواصل مع الإدارة");
+    if (found.isFrozen) throw new Error("تم تجميد صلاحية هذا الجهاز من الإدارة");
+    return found;
+  }
+}
+
+async function enterApp() {
+  document.getElementById("loginView").classList.add("hidden");
+  document.getElementById("appView").classList.remove("hidden");
+  document.getElementById("btnRefresh").classList.remove("hidden");
+
+  const d = state.device;
+  const canTransfer = !!(d.allowTransferTab && d.allowSubmissions);
+  document.getElementById("tabsBar").classList.toggle("hidden", !canTransfer);
+  document.getElementById("tabTransferBtn").classList.toggle("hidden", !canTransfer);
+
+  document.getElementById("lastUpdateBadge").classList.remove("hidden");
+  updateLastSyncBadge();
+  renderRecentSearches();
+  await syncInventory(false);
+  startAutoRefresh24h();
+}
+
+
+function updateLastSyncBadge() {
+  const el = document.getElementById("lastUpdateBadge");
+  if (!el) return;
+  const ts = Number(localStorage.getItem("transfer_ios_last_sync") || "0");
+  if (!ts) {
+    el.textContent = "";
+    return;
+  }
+  const dt = new Date(ts);
+  const d = String(dt.getDate()).padStart(2, "0");
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const t = dt.toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" });
+  el.textContent = `آخر تحديث: ${d}/${m} ${t}`;
+}
+
+let autoRefreshTimer = null;
+function startAutoRefresh24h() {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const checkAndRefresh = () => {
+    const last = Number(localStorage.getItem("transfer_ios_last_sync") || "0");
+    if (last && (Date.now() - last >= DAY_MS)) {
+      syncInventory(true);
+    }
+  };
+  if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+  autoRefreshTimer = setInterval(checkAndRefresh, 5 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkAndRefresh();
+  });
+}
+
+// تخزين المخزون محلياً في IndexedDB لفتح فوري بدون إعادة تحميل في كل مرة
+function openInvDb() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) return reject(new Error("no idb"));
+    const req = indexedDB.open("transfer_ios_db", 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv");
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbGet(key) {
+  try {
+    const db = await openInvDb();
+    return await new Promise((res, rej) => {
+      const tx = db.transaction("kv", "readonly");
+      const r = tx.objectStore("kv").get(key);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  } catch (_) { return null; }
+}
+
+async function idbSet(key, val) {
+  try {
+    const db = await openInvDb();
+    await new Promise((res, rej) => {
+      const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").put(val, key);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    });
+  } catch (_) {}
+}
+
+async function syncInventory(force) {
+  const banner = document.getElementById("syncBanner");
+  try {
+    const cfg = state.config;
+    // تحميل الكاش المحلي فوراً إن وجد ولم يكن التحديث إجبارياً
+    if (!force && state.inventory.length === 0) {
+      const cachedRaw = await idbGet("inv_raw");
+      if (Array.isArray(cachedRaw) && cachedRaw.length > 0) {
+        buildIndex(cachedRaw);
+        updateLastSyncBadge();
+      }
+    }
+
+    if (force) showMsg("syncBanner", "جاري تحديث المخزون...", "");
+    try {
+      state.device = await verifyAccess(cfg);
+    } catch (authErr) {
+      const msg = String(authErr && authErr.message || "");
+      if (msg.includes("غير مفعّل") || msg.includes("غير مصرح") || msg.includes("إيقاف") || msg.includes("تجميد") || msg.includes("موقوف") || msg.includes("مرتبط بجهاز آخر")) {
+        state.inventory = [];
+        state.byBarcode.clear();
+        state.byModel.clear();
+        await idbSet("inv_raw", []);
+        localStorage.removeItem("transfer_ios_cfg");
+        document.getElementById("appView").classList.add("hidden");
+        document.getElementById("btnRefresh").classList.add("hidden");
+        document.getElementById("lastUpdateBadge").classList.add("hidden");
+        document.getElementById("loginView").classList.remove("hidden");
+        showMsg("loginMsg", msg, "err");
+        return;
+      }
+      throw authErr;
+    }
+    if (state.device.allowInventory === false) {
+      state.inventory = [];
+      state.byBarcode.clear();
+      state.byModel.clear();
+      await idbSet("inv_raw", []);
+      document.getElementById("checkTab").classList.add("hidden");
+      showMsg("syncBanner", "صلاحية المخزون موقوفة من الإدارة", "err");
+      return;
+    }
+    document.getElementById("checkTab").classList.remove("hidden");
+
+    // إذا كان الكاش محملاً ولم تمر 24 ساعة ولم يضغط المستخدم تحديث، نكتفي بالتحقق من الصلاحية
+    const lastSync = Number(localStorage.getItem("transfer_ios_last_sync") || "0");
+    const isFresh = lastSync && (Date.now() - lastSync < 24 * 60 * 60 * 1000);
+    if (!force && state.inventory.length > 0 && isFresh) {
+      banner.classList.add("hidden");
+      return;
+    }
+
+    if (!force && state.inventory.length === 0) {
+      showMsg("syncBanner", "جاري تحميل بيانات المخزون...", "");
+    }
+
+    let buf;
+    if (cfg.mode === "worker") {
+      const res = await fetch(`${cfg.workerUrl}/inventory`, {
+        headers: { "X-Device-Id": cfg.deviceId, "X-Client-Key": getClientKey() }
+      });
+      if (!res.ok) throw new Error("فشل تحميل المخزون");
+      buf = await res.arrayBuffer();
+    } else {
+      const res = await fetch(`https://api.github.com/repos/${cfg.ghRepo}/contents/inventory_fast.json.gz?t=${Date.now()}`, {
+        headers: {
+          "Authorization": `Bearer ${cfg.ghToken}`,
+          "Accept": "application/vnd.github.raw"
+        }
+      });
+      if (!res.ok) throw new Error("تعذر تحميل بيانات المخزون");
+      buf = await res.arrayBuffer();
+    }
+
+    const jsonText = await gunzipToText(buf);
+    const raw = JSON.parse(jsonText);
+    buildIndex(raw);
+    await idbSet("inv_raw", raw);
+    localStorage.setItem("transfer_ios_last_sync", String(Date.now()));
+    updateLastSyncBadge();
+    banner.classList.add("hidden");
+  } catch (e) {
+    if (state.inventory.length === 0) {
+      showMsg("syncBanner", e.message || "خطأ في التحديث", "err");
+    } else {
+      banner.classList.add("hidden");
+    }
+  }
+}
+
+function normAr(s) {
+  return String(s || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي");
+}
+
+function buildIndex(raw) {
+  state.inventory = new Array(raw.length);
+  state.byBarcode.clear();
+  state.byModel.clear();
+  for (let i = 0; i < raw.length; i++) {
+    const row = raw[i];
+    const barcode = String(row[0] || "").trim();
+    const itemNumber = String(row[1] || "").trim();
+    const name = String(row[2] || "").trim();
+    const item = {
+      barcode,
+      itemNumber,
+      name,
+      supplier: String(row[3] || "").trim(),
+      unit: String(row[4] || "").trim(),
+      packSize: String(row[5] || "").trim(),
+      cost: String(row[6] || "").trim(),
+      sellingPrice: String(row[7] || "").trim(),
+      totalBalance: String(row[8] || "").trim(),
+      totalReceived: String(row[9] || "").trim(),
+      lastPurchaseDate: String(row[10] || "").trim(),
+      lastSaleDate: String(row[11] || "").trim(),
+      branches: Array.isArray(row[12]) ? row[12].map(b => ({
+        branchName: String(b[0] || "").trim(),
+        balance: String(b[1] || "0").trim(),
+        received: String(b[2] || "0").trim()
+      })) : [],
+      _q: normAr(barcode + " " + itemNumber + " " + name)
+    };
+    state.inventory[i] = item;
+    if (barcode) {
+      const parts = barcode.split(",");
+      for (let k = 0; k < parts.length; k++) {
+        const bClean = parts[k].trim().toUpperCase();
+        if (bClean) {
+          state.byBarcode.set(bClean, item);
+          const noZero = bClean.replace(/^0+/, "");
+          if (noZero && !state.byBarcode.has(noZero)) state.byBarcode.set(noZero, item);
+        }
+      }
+    }
+    if (itemNumber) state.byModel.set(itemNumber.toUpperCase(), item);
+  }
+}
+
+function clearSearch() {
+  const inp = document.getElementById("searchInput");
+  inp.value = "";
+  document.getElementById("clearSearchBtn").classList.add("hidden");
+  document.getElementById("suggestions").classList.add("hidden");
+  inp.focus();
+}
+
+function playScanBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1040, ctx.currentTime);
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.09);
+  } catch (_) {}
+  try { if (navigator.vibrate) navigator.vibrate(45); } catch (_) {}
+}
+
+function saveRecentSearch(item) {
+  try {
+    let list = JSON.parse(localStorage.getItem("transfer_ios_recent") || "[]");
+    if (!Array.isArray(list)) list = [];
+    const firstBc = (item.barcode || "").split(",")[0].trim();
+    const code = firstBc || item.itemNumber;
+    const label = item.name || code;
+    list = list.filter(x => x.code !== code);
+    list.unshift({ code, label });
+    list = list.slice(0, 8);
+    localStorage.setItem("transfer_ios_recent", JSON.stringify(list));
+    renderRecentSearches();
+  } catch (_) {}
+}
+
+function renderRecentSearches() {
+  const wrap = document.getElementById("recentWrap");
+  if (!wrap) return;
+  try {
+    const list = JSON.parse(localStorage.getItem("transfer_ios_recent") || "[]");
+    if (!Array.isArray(list) || !list.length) {
+      wrap.classList.add("hidden");
+      return;
+    }
+    wrap.innerHTML = '<span class="recent-label">الأخيرة:</span>' + list.map(x =>
+      `<button class="recent-chip" onclick="quickPickRecent('${escapeHtml(x.code)}')">${escapeHtml(x.label)}</button>`
+    ).join("");
+    wrap.classList.remove("hidden");
+  } catch (_) {
+    wrap.classList.add("hidden");
+  }
+}
+
+function quickPickRecent(code) {
+  document.getElementById("searchInput").value = code;
+  document.getElementById("clearSearchBtn").classList.remove("hidden");
+  searchExact();
+}
+
+let searchDebounceTimer = null;
+function onSearchInput() {
+  const rawVal = document.getElementById("searchInput").value;
+  document.getElementById("clearSearchBtn").classList.toggle("hidden", !rawVal.length);
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(runSuggestionsSearch, 120);
+}
+
+function runSuggestionsSearch() {
+  const rawVal = document.getElementById("searchInput").value;
+  const qNorm = normAr(rawVal);
+  const sugEl = document.getElementById("suggestions");
+  if (qNorm.length < 2) {
+    sugEl.classList.add("hidden");
+    return;
+  }
+  if (state.inventory.length === 0) {
+    sugEl.innerHTML = '<div class="sug-item"><div class="sug-sub">جاري تحميل المخزون...</div></div>';
+    sugEl.classList.remove("hidden");
+    return;
+  }
+  const tokens = qNorm.split(/\s+/).filter(Boolean);
+  const matches = [];
+  const inv = state.inventory;
+  for (let i = 0; i < inv.length; i++) {
+    const it = inv[i];
+    let ok = true;
+    for (let t = 0; t < tokens.length; t++) {
+      if (!it._q.includes(tokens[t])) { ok = false; break; }
+    }
+    if (ok) {
+      matches.push(i);
+      if (matches.length >= 50) break;
+    }
+  }
+  if (!matches.length) {
+    sugEl.innerHTML = '<div class="sug-item"><div class="sug-sub">لا توجد نتائج مطابقة</div></div>';
+    sugEl.classList.remove("hidden");
+    return;
+  }
+  sugEl.innerHTML = matches.map(idx => {
+    const it = inv[idx];
+    return `
+      <div class="sug-item" onclick="selectItemByIndex(${idx})">
+        <div class="sug-title">${escapeHtml(it.name || it.itemNumber)}</div>
+        <div class="sug-sub">باركود: ${escapeHtml(it.barcode)} • موديل: ${escapeHtml(it.itemNumber)} • الرصيد: ${escapeHtml(it.totalBalance)}</div>
+      </div>
+    `;
+  }).join("");
+  sugEl.classList.remove("hidden");
+}
+
+function searchExact() {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+  const q = document.getElementById("searchInput").value.trim().toUpperCase();
+  if (!q) return;
+  if (state.inventory.length === 0) {
+    showMsg("syncBanner", "جاري تحميل بيانات المخزون، انتظر ثواني...", "");
+    return;
+  }
+  const qNoZero = q.replace(/^0+/, "");
+  const exact = state.byBarcode.get(q) || (qNoZero ? state.byBarcode.get(qNoZero) : null) || state.byModel.get(q);
+  if (exact) {
+    renderProduct(exact);
+    document.getElementById("suggestions").classList.add("hidden");
+  } else {
+    runSuggestionsSearch();
+  }
+}
+
+function selectItemByIndex(idx) {
+  const item = state.inventory[idx];
+  if (item) {
+    document.getElementById("searchInput").value = item.barcode || item.itemNumber;
+    document.getElementById("suggestions").classList.add("hidden");
+    renderProduct(item);
+  }
+}
+
+const SAR_SVG = `<svg width="11" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 3v15M15 3v12M5 11l14-3M5 16l14-3M14 19l5-1.2"/></svg>`;
+
+function parseSaleDaysAgo(dateStr) {
+  if (!dateStr) return null;
+  const m = String(dateStr).trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  let dt = null;
+  if (m) {
+    dt = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  } else {
+    const parsed = Date.parse(dateStr);
+    if (!isNaN(parsed)) dt = new Date(parsed);
+  }
+  if (!dt || isNaN(dt.getTime())) return null;
+  return Math.max(0, Math.floor((Date.now() - dt.getTime()) / 86400000));
+}
+
+function openZoomBarcode(barcode, name, model, price) {
+  document.getElementById("zoomTitle").textContent = name || "";
+  document.getElementById("zoomModel").textContent = model || "";
+  document.getElementById("zoomPrice").textContent = price ? `${price} ريال` : "";
+  document.getElementById("zoomModal").classList.remove("hidden");
+  if (typeof JsBarcode !== "undefined") {
+    try {
+      JsBarcode("#zoomBarcodeSvg", barcode, {
+        format: "CODE128",
+        lineColor: "#000000",
+        width: 2.5,
+        height: 85,
+        displayValue: true,
+        fontSize: 16,
+        margin: 8
+      });
+    } catch (_) {}
+  }
+}
+
+function closeZoomModal() {
+  document.getElementById("zoomModal").classList.add("hidden");
+}
+
+
+let currentRenderedProduct = null;
+function productPhotoKey(itemNumber, barcode) {
+  const raw = String(itemNumber || "").trim() || String(barcode || "").split(",")[0].trim();
+  return raw.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40);
+}
+
+async function loadItemImage(key) {
+  const box = document.getElementById("itemPhotoBox");
+  if (!box || !key || !state.config || state.config.mode !== "worker") return;
+  try {
+    const res = await fetch(`${state.config.workerUrl}/item-image?key=${encodeURIComponent(key)}`, {
+      headers: { "X-Device-Id": state.config.deviceId, "X-Client-Key": getClientKey() }
+    });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    box.innerHTML = `<img src="${url}" alt="صورة الصنف" />`;
+    box.classList.remove("hidden");
+  } catch (_) {}
+}
+
+function triggerPhotoUpload() {
+  document.getElementById("itemPhotoInput").click();
+}
+
+async function handleItemPhotoUpload(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file || !currentRenderedProduct) return;
+  const key = productPhotoKey(currentRenderedProduct.itemNumber, currentRenderedProduct.barcode);
+  if (!key) return alert("لا يوجد رقم صنف أو باركود لهذا المنتج");
+
+  const statusEl = document.getElementById("photoUploadStatus");
+  if (statusEl) { statusEl.textContent = "جاري ضغط ورفع الصورة..."; statusEl.classList.remove("hidden"); }
+
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d").drawImage(bmp, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+    const b64 = dataUrl.split(",")[1];
+
+    const res = await fetch(`${state.config.workerUrl}/upload-image`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": state.config.deviceId, "X-Client-Key": getClientKey() },
+      body: JSON.stringify({ key, imageBase64: b64 })
+    });
+    const out = await res.json();
+    if (!res.ok || !out.ok) throw new Error(out.error || "فشل رفع الصورة");
+    if (statusEl) statusEl.classList.add("hidden");
+    const box = document.getElementById("itemPhotoBox");
+    if (box) {
+      box.innerHTML = `<img src="${dataUrl}" alt="صورة الصنف" />`;
+      box.classList.remove("hidden");
+    }
+    alert("تم رفع صورة الصنف بنجاح ✅");
+  } catch (e) {
+    if (statusEl) statusEl.classList.add("hidden");
+    alert(e.message || "تعذر رفع الصورة");
+  }
+}
+
+async function shareStickerPng() {
+  const p = currentRenderedProduct;
+  if (!p) return;
+  const firstBc = (p.barcode || "").split(",")[0].trim();
+  if (!firstBc || firstBc === "0") return alert("لا يوجد باركود لهذا الصنف");
+
+  const W = 920, H = 640;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  // خلفية بيضاء صافية وإطار
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#cfd8dc";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(16, 16, W - 32, H - 32);
+
+  // اسم الصنف ورقمه
+  ctx.fillStyle = "#111111";
+  ctx.textAlign = "center";
+  ctx.direction = "rtl";
+  ctx.font = "bold 42px sans-serif";
+  ctx.fillText((p.name || "").slice(0, 34), W / 2, 86);
+  if (p.itemNumber) {
+    ctx.direction = "ltr";
+    ctx.font = "bold 34px sans-serif";
+    ctx.fillStyle = "#333333";
+    ctx.fillText(p.itemNumber, W / 2, 142);
+  }
+
+  // رسم الباركود مباشرة على Canvas لتجنب انعكاس الوضع الليلي وضمان وضوح تام
+  const bcCanvas = document.createElement("canvas");
+  JsBarcode(bcCanvas, firstBc, {
+    format: "CODE128",
+    background: "#ffffff",
+    lineColor: "#000000",
+    width: firstBc.length > 14 ? 3.2 : 4.2,
+    height: 185,
+    displayValue: true,
+    fontOptions: "bold",
+    fontSize: 34,
+    textMargin: 8,
+    margin: 16
+  });
+  const maxBw = W - 96;
+  const drawBw = Math.min(maxBw, bcCanvas.width);
+  const drawBh = Math.round(bcCanvas.height * (drawBw / bcCanvas.width));
+  ctx.drawImage(bcCanvas, (W - drawBw) / 2, 172, drawBw, drawBh);
+
+  // السعر
+  if (p.sellingPrice) {
+    ctx.fillStyle = "#0e6b3a";
+    ctx.font = "bold 52px sans-serif";
+    ctx.textAlign = "left";
+    ctx.direction = "rtl";
+    ctx.fillText(`${p.sellingPrice} ريال`, 56, 568);
+  }
+
+  // رسم الشعار بدون الخلفية السوداء
+  try {
+    const logoImg = document.querySelector(".bg-watermark");
+    if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
+      const lc = document.createElement("canvas");
+      lc.width = logoImg.naturalWidth;
+      lc.height = logoImg.naturalHeight;
+      const lctx = lc.getContext("2d");
+      lctx.drawImage(logoImg, 0, 0);
+      const imgData = lctx.getImageData(0, 0, lc.width, lc.height);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i] < 38 && d[i + 1] < 38 && d[i + 2] < 38) {
+          d[i + 3] = 0;
+        }
+      }
+      lctx.putImageData(imgData, 0, 0);
+      ctx.drawImage(lc, W - 260, 445, 200, 150);
+    }
+  } catch (_) {}
+
+  canvas.toBlob(async (blob) => {
+    if (!blob) return;
+    const fileName = `sticker_${firstBc}.png`;
+    const file = new File([blob], fileName, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: p.name || firstBc });
+        return;
+      } catch (_) {}
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    a.click();
+  }, "image/png");
+}
+
+function renderProduct(p) {
+  currentRenderedProduct = p;
+  const d = state.device || {};
+  const showCost = !!d.allowCost;
+  const showSupplier = !!d.allowSupplier;
+  const canShowImg = d.allowShowItemImages !== false;
+  const canUploadImg = !!d.allowPhotoUpload;
+  const canSticker = d.allowBarcodeSticker !== false;
+  const validBarcode = p.barcode && p.barcode !== "0";
+  const photoKey = productPhotoKey(p.itemNumber, p.barcode);
+
+  const daysAgo = parseSaleDaysAgo(p.lastSaleDate);
+  let moveHtml = "";
+  if (daysAgo !== null) {
+    if (daysAgo <= 7) {
+      moveHtml = `<div style="color:#1b5e20;font-weight:800;">🟢 عليه حركة (بيع قبل ${daysAgo} يوم)</div>`;
+    } else if (daysAgo <= 30) {
+      moveHtml = `<div style="color:#b26a00;font-weight:800;">🟡 حركة متوسطة (بيع قبل ${daysAgo} يوم)</div>`;
+    } else {
+      moveHtml = `<div style="color:#b71c1c;font-weight:800;">🔴 بطيء الحركة (بيع قبل ${daysAgo} يوم)</div>`;
+    }
+  }
+
+  const totalBalNum = parseFloat(String(p.totalBalance || "0").replace(/,/g, "")) || 0;
+  const totalRecNum = parseFloat(String(p.totalReceived || "0").replace(/,/g, "")) || 0;
+  const estSold = Math.max(0, totalRecNum - totalBalNum);
+  const estSoldStr = Number.isInteger(estSold) ? String(estSold) : estSold.toFixed(1);
+
+  const packLine = [
+    p.unit ? `العبوة: ${escapeHtml(p.unit)}${p.packSize ? ` (شد ${escapeHtml(p.packSize)})` : ""}` : "",
+    showSupplier && p.supplier ? escapeHtml(p.supplier) : ""
+  ].filter(Boolean).join(" • ");
+
+  const stickerHtml = validBarcode ? `
+      <div class="mini-sticker-wrap">
+        <div class="mini-sticker-inner">
+          <div class="ms-name">${escapeHtml(p.name || "-")}</div>
+          ${p.itemNumber ? `<div class="ms-model">${escapeHtml(p.itemNumber)}</div>` : ""}
+          <svg id="itemBarcodeSvg"></svg>
+          <div class="ms-bottom">
+            <span class="ms-price">${p.sellingPrice ? `${SAR_SVG}${escapeHtml(p.sellingPrice)}` : ""}</span>
+            <img src="./bg_logo.png" class="ms-logo" alt="" />
+          </div>
+        </div>
+      </div>` : "";
+
+  const branchesHtml = p.branches.map(b => {
+    const bal = parseFloat(b.balance.replace(/,/g, "")) || 0;
+    const rec = parseFloat(b.received.replace(/,/g, "")) || 0;
+    const sold = Math.max(0, rec - bal);
+    const soldStr = Number.isInteger(sold) ? String(sold) : sold.toFixed(1);
+    return `
+      <div class="branch-card">
+        <div class="branch-name">${escapeHtml(b.branchName)}</div>
+        <div class="branch-nums">
+          <span class="num-rec">المستلم: ${escapeHtml(b.received || "0")}</span>
+          <span class="num-sold">المبيعات: ${soldStr}</span>
+          <span class="${bal > 0 ? "num-bal-ok" : "num-bal-zero"}">الباقي: ${escapeHtml(b.balance)}</span>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  document.getElementById("productResult").innerHTML = `
+    <div class="card">
+      <div class="prod-card-top">
+        <div class="prod-grid">
+          <div class="prod-info-col">
+            <div class="prod-title-green">${escapeHtml(p.name || "-")}</div>
+            <div class="prod-line">رقم الصنف: <b>${escapeHtml(p.itemNumber || "-")}</b> • الباركود: <b>${escapeHtml(p.barcode || "-")}</b></div>
+            ${packLine ? `<div class="prod-line muted">${packLine}</div>` : ""}
+            <div class="prod-price-blue">سعر البيع: ${escapeHtml(p.sellingPrice || "-")} ${showCost ? `<span style="color:#455a64;font-size:12px;"> • التكلفة: ${escapeHtml(p.cost || "-")}</span>` : ""}</div>
+          </div>
+          ${stickerHtml}
+        </div>
+        <div class="prod-stats">
+          ${moveHtml}
+          <div class="stat-dates">
+            ${p.lastPurchaseDate ? `<span style="color:#1565c0;">📅 آخر شراء: ${escapeHtml(p.lastPurchaseDate)}</span>` : ""}
+            ${p.lastSaleDate ? `<span style="color:#1b5e20;">📅 آخر بيع: ${escapeHtml(p.lastSaleDate)}</span>` : ""}
+          </div>
+          ${(p.totalReceived || p.totalBalance) ? `<div class="stat-sales">🛒 كمية المبيعات المقدّرة: ${estSoldStr} (من إجمالي مستلم: ${escapeHtml(p.totalReceived || "0")})</div>` : ""}
+          <div class="prod-actions-row">
+            ${(validBarcode && canSticker) ? `<button class="mini-act-btn btn-sticker-share" onclick="shareStickerPng()">🏷️ إرسال ملصق</button>` : ""}
+            ${canUploadImg ? `<button class="mini-act-btn btn-photo-up" onclick="triggerPhotoUpload()">📷 إضافة صورة</button><input id="itemPhotoInput" type="file" accept="image/*" class="hidden" onchange="handleItemPhotoUpload(event)" />` : ""}
+          </div>
+          <div id="photoUploadStatus" class="alert hidden" style="margin-top:6px;"></div>
+          <div id="itemPhotoBox" class="item-photo-box hidden"></div>
+        </div>
+      </div>
+      ${branchesHtml || '<div class="alert">لا توجد بيانات فروع لهذا الصنف</div>'}
+      <div class="totals-row">
+        <span class="num-rec">إجمالي المستلم: ${escapeHtml(p.totalReceived || "0")}</span>
+        <span class="num-bal-ok">إجمالي الباقي: ${escapeHtml(p.totalBalance || "0")}</span>
+      </div>
+    </div>
+  `;
+  if (validBarcode && typeof JsBarcode !== "undefined") {
+    try {
+      const firstBc = p.barcode.split(",")[0].trim();
+      JsBarcode("#itemBarcodeSvg", firstBc, {
+        format: "CODE128",
+        lineColor: "#000000",
+        width: firstBc.length > 12 ? 1.2 : 1.7,
+        height: 36,
+        displayValue: true,
+        fontSize: 11,
+        margin: 2
+      });
+    } catch (_) {}
+  }
+  document.getElementById("productResult").classList.remove("hidden");
+  saveRecentSearch(p);
+  if (canShowImg && photoKey) loadItemImage(photoKey);
+}
+
+async function toggleCamera() {
+  if (state.scanning) {
+    await stopCamera();
+    return;
+  }
+  document.getElementById("reader-wrap").style.display = "flex";
+  state.scanner = new Html5Qrcode("reader", {
+    verbose: false,
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+  });
+  state.scanning = true;
+  try {
+    await state.scanner.start(
+      { facingMode: "environment" },
+      {
+        fps: 20,
+        videoConstraints: {
+          facingMode: "environment",
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          advanced: [{ focusMode: "continuous" }]
+        }
+      },
+      async (decodedText) => {
+        const clean = decodedText.trim();
+        playScanBeep();
+        // إغلاق الكاميرا تلقائياً فور قراءة الصنف
+        await stopCamera();
+        document.getElementById("searchInput").value = clean;
+        document.getElementById("clearSearchBtn").classList.remove("hidden");
+        searchExact();
+      }
+    );
+  } catch (e) {
+    await stopCamera();
+    alert("تعذر فتح الكاميرا: تأكد من السماح للمتصفح باستخدام الكاميرا وفتح الصفحة عبر HTTPS");
+  }
+}
+
+async function stopCamera() {
+  document.getElementById("reader-wrap").style.display = "none";
+  if (state.scanner && state.scanning) {
+    try { await state.scanner.stop(); } catch (_) {}
+    try { state.scanner.clear(); } catch (_) {}
+  }
+  state.scanning = false;
+}
+
+
+async function scanFromGallery(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  if (state.scanning) await stopCamera();
+  try {
+    const tmpScanner = new Html5Qrcode("gallery-reader-tmp");
+    const decodedText = await tmpScanner.scanFile(file, false);
+    try { tmpScanner.clear(); } catch (_) {}
+    const clean = String(decodedText || "").trim();
+    if (clean) {
+      playScanBeep();
+      document.getElementById("searchInput").value = clean;
+      document.getElementById("clearSearchBtn").classList.remove("hidden");
+      searchExact();
+    } else {
+      alert("لم يتم العثور على باركود في الصورة");
+    }
+  } catch (_) {
+    alert("لم يتم العثور على باركود واضح في الصورة");
+  }
+}
+
+function switchTab(tab) {
+  document.getElementById("checkTab").classList.toggle("hidden", tab !== "check");
+  document.getElementById("transferTab").classList.toggle("hidden", tab !== "transfer");
+  document.getElementById("tabCheckBtn").classList.toggle("active", tab === "check");
+  document.getElementById("tabTransferBtn").classList.toggle("active", tab === "transfer");
+}
+
+function addTransferRow() {
+  const code = document.getElementById("trCode").value.trim();
+  const qty = document.getElementById("trQty").value.trim();
+  const note = document.getElementById("trNote").value.trim();
+  if (!code || !qty) return showMsg("transferMsg", "أدخل الباركود والكمية", "err");
+  const found = state.byBarcode.get(code.toUpperCase()) || state.byModel.get(code.toUpperCase());
+  state.transferRows.push({
+    barcode: found ? found.barcode : code,
+    itemNumber: found ? found.itemNumber : "",
+    name: found ? found.name : "",
+    qty,
+    note
+  });
+  document.getElementById("trCode").value = "";
+  document.getElementById("trQty").value = "";
+  renderTransferRows();
+}
+
+function renderTransferRows() {
+  const card = document.getElementById("transferListCard");
+  if (!state.transferRows.length) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  document.getElementById("transferRows").innerHTML = state.transferRows.map((r, i) => `
+    <div class="branch-card" style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div class="sug-title">${escapeHtml(r.name || r.barcode)}</div>
+        <div class="sug-sub">الكمية: ${escapeHtml(r.qty)} ${r.note ? "• " + escapeHtml(r.note) : ""}</div>
+      </div>
+      <button class="btn red sm" onclick="state.transferRows.splice(${i},1);renderTransferRows();">حذف</button>
+    </div>
+  `).join("");
+}
+
+async function submitTransfer() {
+  if (!state.transferRows.length) return;
+  const d = state.device;
+  const payload = {
+    id: "ios_" + Date.now(),
+    deviceId: d.deviceId,
+    deviceLabel: d.label || d.deviceId,
+    submittedAt: Date.now(),
+    rows: state.transferRows
+  };
+  showMsg("transferMsg", "جاري إرسال الطلب...", "");
+  try {
+    const cfg = state.config;
+    if (cfg.mode === "worker") {
+      const res = await fetch(`${cfg.workerUrl}/transfer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-Id": cfg.deviceId, "X-Client-Key": getClientKey() },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error("فشل الإرسال");
+    } else {
+      const apiUrl = `https://api.github.com/repos/${cfg.ghRepo}/contents/inbox_sheets.json`;
+      const getRes = await fetch(`${apiUrl}?t=${Date.now()}`, {
+        headers: {
+          "Authorization": `Bearer ${cfg.ghToken}`,
+          "Accept": "application/vnd.github+json"
+        }
+      });
+      let existing = [];
+      let sha = "";
+      if (getRes.ok) {
+        const meta = await getRes.json();
+        sha = meta.sha || "";
+        const rawText = atob((meta.content || "").replace(/\n/g, ""));
+        const bytes = Uint8Array.from(rawText, c => c.charCodeAt(0));
+        existing = JSON.parse(new TextDecoder().decode(bytes));
+      }
+      if (!Array.isArray(existing)) existing = [];
+      existing.unshift(payload);
+
+      const newBytes = new TextEncoder().encode(JSON.stringify(existing, null, 2));
+      let bin = "";
+      for (let i = 0; i < newBytes.length; i++) bin += String.fromCharCode(newBytes[i]);
+
+      const putRes = await fetch(apiUrl, {
+        method: "PUT",
+        headers: {
+          "Authorization": `Bearer ${cfg.ghToken}`,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        body: JSON.stringify({
+          message: `iPhone transfer from ${d.label || d.deviceId}`,
+          content: btoa(bin),
+          ...(sha ? { sha } : {})
+        })
+      });
+      if (!putRes.ok) throw new Error("تعذر إرسال الترحيل، حاول مرة أخرى");
+    }
+    state.transferRows = [];
+    renderTransferRows();
+    showMsg("transferMsg", "تم إرسال الترحيل بنجاح ✅", "ok");
+  } catch (e) {
+    showMsg("transferMsg", e.message, "err");
+  }
+}
+
+function logout() {
+  stopCamera();
+  localStorage.removeItem("transfer_ios_cfg");
+  location.reload();
+}
+
+function escapeHtml(s) {
+  return String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+}
+
+// استعادة الجلسة تلقائياً عند فتح الصفحة
+window.addEventListener("DOMContentLoaded", async () => {
+  const saved = localStorage.getItem("transfer_ios_cfg");
+  if (saved) {
+    try {
+      const cfg = JSON.parse(saved);
+      state.config = cfg;
+      state.device = await verifyAccess(cfg);
+      enterApp();
+    } catch (_) {
+      localStorage.removeItem("transfer_ios_cfg");
+    }
+  }
+});
+</script>
+</body>
+</html>
