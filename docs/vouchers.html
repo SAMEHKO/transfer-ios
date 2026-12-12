@@ -3,17 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>الطباعة السريعة للسندات (A4 بالعرض) — السعر المنافس</title>
+<title>الطباعة السريعة للسندات والتقرير النهائي — السعر المنافس</title>
 <style>
-  @page { size: A4 landscape; margin: 10mm; }
+  @page { margin: 10mm; }
+  @page landscape_page { size: A4 landscape; margin: 10mm; }
+  @page portrait_page { size: A4 portrait; margin: 12mm; }
   * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
   body { margin: 0; background: #f1f5f9; color: #0f172a; }
 
-  .screen-only { padding: 16px; max-width: 980px; margin: 0 auto; }
+  .screen-only { padding: 16px; max-width: 1000px; margin: 0 auto; }
   .topbar {
     background: #0f2942; color: #fff; padding: 14px 18px; border-radius: 14px;
     display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
   .topbar h1 { margin: 0; font-size: 18px; }
   .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -23,7 +25,12 @@
   .btn-green { background: #107c41; color: #fff; }
   .btn-red { background: #b91c1c; color: #fff; }
   .btn-navy { background: #0369a1; color: #fff; }
+  .btn-dark { background: #1e293b; color: #fff; }
   .btn-light { background: #e2e8f0; color: #0f172a; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .tab-btn { flex: 1; padding: 9px; border-radius: 10px; background: #e2e8f0; color: #0f172a; font-weight: 800; }
+  .tab-btn.active { background: #0f2942; color: #fff; }
 
   .auth-box {
     background: #fff; border: 1px solid #cbd5e1; border-radius: 14px; padding: 20px;
@@ -37,7 +44,7 @@
   .status-bar {
     background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 14px;
     display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #475569;
-    margin-bottom: 12px;
+    margin-bottom: 12px; flex-wrap: wrap; gap: 8px;
   }
   .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
   .v-card {
@@ -45,15 +52,16 @@
     display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
   }
   .v-top { display: flex; justify-content: space-between; align-items: center; }
-  .v-no { font-weight: 900; color: #b91c1c; font-size: 15px; }
-  .v-carton { background: #fef2f2; color: #991b1b; border: 1px solid #fca5a5; padding: 3px 10px; border-radius: 8px; font-weight: 900; font-size: 13px; }
-  .v-route { font-weight: 800; color: #0f2942; font-size: 14px; }
-  .v-merch { font-size: 13px; color: #334155; font-weight: 600; }
+  .v-no { font-weight: 900; color: #b91c1c; font-size: 16px; }
+  .v-carton { background: #fef2f2; color: #991b1b; border: 1px solid #fca5a5; padding: 4px 10px; border-radius: 8px; font-weight: 900; font-size: 13px; }
+  .v-route { font-weight: 900; color: #0f2942; font-size: 15px; line-height: 1.4; }
+  .v-merch { font-size: 15px; color: #0f172a; font-weight: 900; }
   .v-meta { font-size: 11px; color: #64748b; }
 
   /* Print Area */
   #printArea { display: none; }
   .print-page {
+    page: landscape_page;
     width: 100%;
     height: 185mm;
     background: #fff;
@@ -68,13 +76,14 @@
   }
   .print-page:last-child { page-break-after: auto; break-after: auto; }
   .p-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 4px solid #d4af37; padding-bottom: 10px; }
-  .p-brand { display: flex; align-items: baseline; gap: 12px; }
-  .p-brand h2 { margin: 0; font-size: 28px; font-weight: 900; color: #b91c1c; }
-  .p-brand p { margin: 0; font-size: 16px; color: #475569; font-weight: 700; }
+  .p-brand { display: flex; align-items: center; gap: 10px; }
+  .p-brand img { height: 42px; width: auto; object-fit: contain; }
+  .p-brand h2 { margin: 0; font-size: 26px; font-weight: 900; color: #b91c1c; }
+  .p-brand p { margin: 0; font-size: 14px; color: #475569; font-weight: 700; }
   .p-meta { display: flex; gap: 24px; font-size: 18px; font-weight: 800; color: #0f2942; }
   .p-route {
     background: #0f2942; color: #fff; border-radius: 14px; padding: 20px 24px;
-    text-align: center; font-size: 38px; font-weight: 900;
+    text-align: center; font-size: 38px; font-weight: 900; line-height: 1.3;
   }
   .p-route .from { color: #fde68a; }
   .p-main { display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px; flex: 1; margin: 16px 0; }
@@ -82,8 +91,8 @@
     background: #f8fafc; border: 3px solid #94a3b8; border-radius: 14px; padding: 16px;
     display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
   }
-  .p-merchant .lbl { font-size: 17px; color: #475569; font-weight: 800; margin-bottom: 8px; }
-  .p-merchant .val { font-size: 40px; font-weight: 900; color: #0f172a; }
+  .p-merchant .lbl { font-size: 18px; color: #475569; font-weight: 800; margin-bottom: 8px; }
+  .p-merchant .val { font-size: 44px; font-weight: 900; color: #0f172a; line-height: 1.25; }
   .p-carton {
     background: #fef2f2; border: 4px solid #b91c1c; border-radius: 14px; padding: 16px;
     display: flex; justify-content: center; align-items: center; gap: 24px;
@@ -91,6 +100,36 @@
   .p-carton .lbl { font-size: 54px; font-weight: 900; color: #991b1b; }
   .p-carton .num { font-size: 82px; font-weight: 900; color: #fff; background: #b91c1c; padding: 8px 36px; border-radius: 16px; min-width: 125px; text-align: center; }
   .p-notes { font-size: 16px; color: #334155; font-weight: 700; text-align: center; border-top: 2px dashed #cbd5e1; padding-top: 8px; }
+
+  /* Final Summary Report (A4 Portrait) */
+  .report-page {
+    page: portrait_page;
+    width: 100%;
+    background: #fff;
+    padding: 8px;
+  }
+  .rep-header {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 3px solid #d4af37; padding-bottom: 10px; margin-bottom: 14px;
+  }
+  .rep-logo { display: flex; align-items: center; gap: 10px; }
+  .rep-logo img { height: 48px; width: auto; object-fit: contain; }
+  .rep-logo h2 { margin: 0; font-size: 20px; font-weight: 900; color: #b91c1c; }
+  .rep-logo p { margin: 0; font-size: 12px; color: #475569; font-weight: 700; }
+  .rep-date { text-align: left; font-size: 14px; font-weight: 800; color: #0f2942; line-height: 1.6; }
+  table.rep-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.rep-table th {
+    background: #0f2942; color: #fff; padding: 10px 8px; border: 1px solid #0f2942; text-align: center; font-weight: 800;
+  }
+  table.rep-table td {
+    border: 1px solid #cbd5e1; padding: 9px 8px; text-align: center; font-weight: 700; color: #0f172a;
+  }
+  table.rep-table tr:nth-child(even) td { background: #f8fafc; }
+  .rep-footer {
+    margin-top: 14px; padding: 12px 16px; background: #f8fafc; border: 2px solid #0f2942;
+    border-radius: 10px; font-size: 15px; font-weight: 900; color: #0f2942;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
 
   @media print {
     body { background: #fff; }
@@ -104,7 +143,7 @@
 <div class="screen-only">
   <div id="authSection" class="auth-box" style="display:none;">
     <h2>🖨️ الطباعة السريعة للسندات</h2>
-    <p style="font-size:13px; color:#475569;">أدخل كود الجهاز المصرّح له (المشرف أو جهاز مفعّل له سندات إنفوسوفت)</p>
+    <p style="font-size:13px; color:#475569;">أدخل كود الجهاز الخاص بك لعرض سنداتك فقط</p>
     <input id="devInput" placeholder="مثال: ADM-XXXX أو ACC-XXXX">
     <button class="btn-green" style="width:100%;" onclick="saveAuth()">دخول وربط تلقائي</button>
     <p id="authErr" style="color:#b91c1c; font-size:12px; margin-top:8px;"></p>
@@ -112,12 +151,18 @@
 
   <div id="mainSection" style="display:none;">
     <div class="topbar">
-      <h1>🖨️ الطباعة السريعة للسندات (A4 بالعرض)</h1>
+      <h1>🖨️ سنداتي والطباعة السريعة</h1>
       <div class="controls">
-        <button class="btn-navy" onclick="loadVouchers()">🔄 تحديث الآن</button>
-        <button class="btn-red" onclick="printAll()">🖨️ طباعة الكل</button>
+        <button class="btn-navy" onclick="loadVouchers()">🔄 تحديث</button>
+        <button class="btn-dark" onclick="printFinalReport()">📊 طباعة التقرير النهائي</button>
+        <button class="btn-red" onclick="printAll()">🖨️ طباعة الكل A4</button>
         <button class="btn-light" onclick="logout()">خروج</button>
       </div>
+    </div>
+
+    <div class="tabs">
+      <button id="tabActive" class="tab-btn active" onclick="setTab(false)">📋 التقرير الحالي (<span id="cntActive">0</span>)</button>
+      <button id="tabArchive" class="tab-btn" onclick="setTab(true)">📜 الأرشيف المحفوظ (<span id="cntArchive">0</span>)</button>
     </div>
 
     <div class="status-bar">
@@ -136,12 +181,14 @@
 <script>
 const WORKER_URL = "https://transfer-api.netflix737477.workers.dev";
 let deviceId = localStorage.getItem("vouch_device_id") || "";
+let deviceLabel = localStorage.getItem("vouch_device_label") || "";
 let clientKey = localStorage.getItem("vouch_client_key") || "";
 if (!clientKey) {
   clientKey = "pc_" + Math.random().toString(36).slice(2) + Date.now();
   localStorage.setItem("vouch_client_key", clientKey);
 }
-let vouchersList = [];
+let allMyVouchers = [];
+let showArchive = false;
 
 function init() {
   if (!deviceId) {
@@ -154,18 +201,37 @@ function init() {
   }
 }
 
+function setTab(arch) {
+  showArchive = arch;
+  document.getElementById("tabActive").className = "tab-btn" + (!arch ? " active" : "");
+  document.getElementById("tabArchive").className = "tab-btn" + (arch ? " active" : "");
+  renderCards();
+}
+
 async function saveAuth() {
   const val = document.getElementById("devInput").value.trim().toUpperCase();
   if (!val) return;
   deviceId = val;
   localStorage.setItem("vouch_device_id", deviceId);
   document.getElementById("authErr").textContent = "";
+  try {
+    const authRes = await fetch(`${WORKER_URL}/auth?t=${Date.now()}`, {
+      headers: { "X-Device-Id": deviceId, "X-Client-Key": clientKey }
+    });
+    const authData = await authRes.json();
+    if (authRes.ok && authData.device) {
+      deviceLabel = (authData.device.label || "").trim();
+      localStorage.setItem("vouch_device_label", deviceLabel);
+    }
+  } catch (_) {}
   await loadVouchers(true);
 }
 
 function logout() {
   localStorage.removeItem("vouch_device_id");
+  localStorage.removeItem("vouch_device_label");
   deviceId = "";
+  deviceLabel = "";
   init();
 }
 
@@ -190,37 +256,78 @@ async function loadVouchers(fromLogin = false) {
       document.getElementById("authSection").style.display = "none";
       document.getElementById("mainSection").style.display = "block";
     }
-    vouchersList = Array.isArray(data.vouchers) ? data.vouchers : [];
+    const rawList = Array.isArray(data.vouchers) ? data.vouchers : [];
+    const normId = deviceId.trim().toUpperCase();
+    const normLbl = deviceLabel.trim().toLowerCase();
+    allMyVouchers = rawList.filter(v => {
+      const vId = (v.deviceId || "").trim().toUpperCase();
+      if (vId) return vId === normId;
+      const vBy = (v.createdBy || "").trim().toLowerCase();
+      return (normLbl && vBy === normLbl) || vBy === normId.toLowerCase();
+    });
+
+    const activeCnt = allMyVouchers.filter(v => !v.archived).length;
+    const archCnt = allMyVouchers.filter(v => v.archived).length;
+    document.getElementById("cntActive").textContent = activeCnt;
+    document.getElementById("cntArchive").textContent = archCnt;
+
     renderCards();
     const nowStr = new Date().toLocaleTimeString("ar-SA");
-    document.getElementById("statusText").textContent = `✅ متصل • عدد السندات: ${vouchersList.length} • آخر تحديث: ${nowStr}`;
+    document.getElementById("statusText").textContent = `✅ متصل (${deviceLabel || deviceId}) • سنداتي النشطة: ${activeCnt} • آخر تحديث: ${nowStr}`;
   } catch (e) {
     document.getElementById("statusText").textContent = "⚠️ تعذر الاتصال بالسحابة";
   }
+}
+
+function getDisplayedList() {
+  return allMyVouchers.filter(v => showArchive ? !!v.archived : !v.archived);
 }
 
 function esc(s) {
   return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 }
 
+function formatBranch(b) {
+  const clean = String(b || "").trim();
+  if (!clean) return "فرع";
+  return clean.startsWith("فرع") ? clean : `فرع ${clean}`;
+}
+
+function formatRoute(v) {
+  const fromTxt = `تحويل من ${formatBranch(v.fromBranch)}`;
+  const toTxt = String(v.toDestination || "").trim();
+  return toTxt ? `${fromTxt} ⬅️ إلى ${toTxt}` : fromTxt;
+}
+
+function formatQty(v) {
+  const parts = [];
+  if (Number(v.cartons || 0) > 0) parts.push(`${Number(v.cartons)} كرتون`);
+  if (Number(v.bags || 0) > 0) parts.push(`${Number(v.bags)} كيس`);
+  if (Number(v.parcels || 0) > 0) parts.push(`${Number(v.parcels)} طرد`);
+  if (Number(v.dozens || 0) > 0) parts.push(`${Number(v.dozens)} درزن`);
+  if (Number(v.pieces || 0) > 0) parts.push(`${Number(v.pieces)} حبة`);
+  return parts.length ? parts.join(" + ") : "0 كرتون";
+}
+
 function renderCards() {
   const grid = document.getElementById("cardsGrid");
-  if (!vouchersList.length) {
-    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px; color:#64748b; font-weight:700;">لا توجد سندات مسجلة حالياً — سجّل سنداً من الجوال وسيظهر هنا تلقائياً</div>`;
+  const list = getDisplayedList();
+  if (!list.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px; color:#64748b; font-weight:700;">${showArchive ? "لا توجد سندات مؤرشفة" : "لا توجد سندات حالية — سجّل سنداً من جوالك وسيظهر هنا فوراً"}</div>`;
     return;
   }
-  grid.innerHTML = vouchersList.map((v, idx) => {
+  grid.innerHTML = list.map((v, idx) => {
     const dt = new Date(v.createdAt || Date.now()).toLocaleString("ar-SA");
     return `
       <div class="v-card">
         <div class="v-top">
           <span class="v-no">سند #${esc(v.voucherNo)}</span>
-          <span class="v-carton">كرتون: ${Number(v.cartons || 0)}</span>
+          <span class="v-carton">${esc(formatQty(v))}</span>
         </div>
-        <div class="v-route">من ${esc(v.fromBranch)} ⬅️ إلى ${esc(v.toDestination)}</div>
+        <div class="v-route">${esc(formatRoute(v))}</div>
         <div class="v-merch">التاجر: ${esc(v.merchantName || "—")}</div>
         ${v.notes ? `<div class="v-meta">ملاحظات: ${esc(v.notes)}</div>` : ""}
-        <div class="v-meta">${esc(dt)} ${v.createdBy ? "• " + esc(v.createdBy) : ""}</div>
+        <div class="v-meta">${esc(dt)}</div>
         <button class="btn-green" onclick="printOne(${idx})">🖨️ طباعة فورية A4</button>
       </div>
     `;
@@ -230,17 +337,24 @@ function renderCards() {
 function buildPrintHtml(list) {
   return list.map(v => {
     const dt = new Date(v.createdAt || Date.now()).toLocaleDateString("ar-SA");
+    let unitLbl = "كرتون";
+    let unitVal = Number(v.cartons || 0);
+    if (unitVal <= 0 && Number(v.bags || 0) > 0) { unitLbl = "كيس"; unitVal = Number(v.bags); }
+    else if (unitVal <= 0 && Number(v.parcels || 0) > 0) { unitLbl = "طرد"; unitVal = Number(v.parcels); }
     return `
       <div class="print-page">
         <div class="p-header">
-          <div class="p-brand"><p>مجموعة مراكز</p><h2>السعر المنافس</h2></div>
+          <div class="p-brand">
+            <img src="bg_logo.png" alt="" onerror="this.style.display='none'">
+            <div><p>مجموعة مراكز</p><h2>السعر المنافس</h2></div>
+          </div>
           <div class="p-meta">
             <div>رقم السند: <span>${esc(v.voucherNo)}</span></div>
             <div>التاريخ: <span>${esc(dt)}</span></div>
           </div>
         </div>
         <div class="p-route">
-          <span class="from">من ${esc(v.fromBranch)}</span> &nbsp;⬅️&nbsp; <span>إلى ${esc(v.toDestination)}</span>
+          <span class="from">تحويل من ${esc(formatBranch(v.fromBranch))}</span> &nbsp;⬅️&nbsp; <span>إلى ${esc(v.toDestination)}</span>
         </div>
         <div class="p-main">
           <div class="p-merchant">
@@ -248,8 +362,8 @@ function buildPrintHtml(list) {
             <div class="val">${esc(v.merchantName || "—")}</div>
           </div>
           <div class="p-carton">
-            <span class="lbl">كرتون</span>
-            <span class="num">${Number(v.cartons || 0)}</span>
+            <span class="lbl">${unitLbl}</span>
+            <span class="num">${unitVal}</span>
           </div>
         </div>
         ${v.notes ? `<div class="p-notes">ملاحظات: ${esc(v.notes)}</div>` : `<div class="p-notes"></div>`}
@@ -259,15 +373,65 @@ function buildPrintHtml(list) {
 }
 
 function printOne(idx) {
-  const v = vouchersList[idx];
+  const list = getDisplayedList();
+  const v = list[idx];
   if (!v) return;
   document.getElementById("printArea").innerHTML = buildPrintHtml([v]);
   window.print();
 }
 
 function printAll() {
-  if (!vouchersList.length) return;
-  document.getElementById("printArea").innerHTML = buildPrintHtml(vouchersList);
+  const list = getDisplayedList();
+  if (!list.length) return;
+  document.getElementById("printArea").innerHTML = buildPrintHtml(list);
+  window.print();
+}
+
+function printFinalReport() {
+  const list = getDisplayedList();
+  if (!list.length) return;
+  const todayStr = new Date().toLocaleDateString("ar-SA");
+  const sumCartons = list.reduce((s, v) => s + Number(v.cartons || 0), 0);
+  const sumBags = list.reduce((s, v) => s + Number(v.bags || 0), 0);
+  const sumParcels = list.reduce((s, v) => s + Number(v.parcels || 0), 0);
+  const rowsHtml = list.map(v => `
+    <tr>
+      <td style="font-weight:900; color:#b91c1c;">${esc(v.voucherNo)}</td>
+      <td style="font-weight:900;">${esc(v.merchantName || "—")}</td>
+      <td style="font-weight:800;">${esc(formatQty(v))}</td>
+      <td>${esc(formatRoute(v))}</td>
+    </tr>
+  `).join("");
+
+  document.getElementById("printArea").innerHTML = `
+    <div class="report-page">
+      <div class="rep-header">
+        <div class="rep-logo">
+          <img src="bg_logo.png" alt="" onerror="this.style.display='none'">
+          <div><p>مجموعة مراكز</p><h2>السعر المنافس</h2></div>
+        </div>
+        <div class="rep-date">
+          <div>التاريخ: ${esc(todayStr)}</div>
+          <div>التقرير النهائي للسندات</div>
+        </div>
+      </div>
+      <table class="rep-table">
+        <thead>
+          <tr>
+            <th>رقم السند</th>
+            <th>اسم التاجر</th>
+            <th>الكمية</th>
+            <th>سبب الإخراج</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <div class="rep-footer">
+        <span>إجمالي السندات: ${list.length}</span>
+        <span>كرتون: ${sumCartons}  •  كيس: ${sumBags}  •  طرد: ${sumParcels}</span>
+      </div>
+    </div>
+  `;
   window.print();
 }
 
