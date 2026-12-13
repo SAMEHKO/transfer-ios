@@ -280,6 +280,18 @@
     .screen-only, .lock-overlay { display: none !important; }
     #printArea { display: block !important; }
   }
+  .chip-row { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; flex-wrap: wrap; }
+  .chip-btn {
+    padding: 6px 10px; border-radius: 8px; border: 0; font-size: 12px; font-weight: 700;
+    background: #e2e8f0; color: #0f172a; cursor: pointer; white-space: nowrap;
+  }
+  .chip-btn.active-navy { background: #0f2942; color: #fff; }
+  .chip-btn.active-blue { background: #0369a1; color: #fff; }
+  .chip-btn.active-green { background: #107c41; color: #fff; }
+  .chip-btn.sug { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
+  .v-field-lbl { font-size: 12px; font-weight: 800; color: #0f2942; margin: 8px 0 4px; display: block; text-align: right; }
+  .v-input { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; text-align: right; }
+  .v-qty-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -323,6 +335,57 @@
   </div>
 </div>
 
+<div id="addVoucherModal" class="lock-overlay" style="display:none;overflow-y:auto;" onclick="if(event.target===this) closeAddVoucherModal()">
+  <div class="lock-card" style="text-align:right;max-width:460px;max-height:92vh;overflow-y:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <h3 style="margin:0;color:#0f2942;">➕ إضافة سند جديد (تجريبي)</h3>
+      <button type="button" onclick="closeAddVoucherModal()" style="background:#e2e8f0;color:#0f172a;border:0;border-radius:8px;padding:4px 10px;font-weight:800;cursor:pointer;">✕</button>
+    </div>
+
+    <label class="v-field-lbl">رقم السند (من إنفوسوفت) *</label>
+    <input type="text" id="vAddNo" class="v-input" placeholder="مثال: 10452" style="margin:0;" onkeydown="if(event.key==='Enter') submitNewVoucher()">
+
+    <label class="v-field-lbl">من فرع:</label>
+    <div id="vAddFromChips" class="chip-row"></div>
+
+    <label class="v-field-lbl">نوع التحويل / سبب الإخراج:</label>
+    <div id="vAddReasonChips" class="chip-row"></div>
+
+    <div id="vAddTargetWrap" style="display:none;">
+      <label class="v-field-lbl">إلى فرع:</label>
+      <div id="vAddTargetChips" class="chip-row"></div>
+    </div>
+
+    <label class="v-field-lbl">بحث / كتابة اسم التاجر أو المورد:</label>
+    <input type="text" id="vAddMerchant" class="v-input" placeholder="اسم التاجر أو المورد" style="margin:0;" oninput="renderMerchantSuggestions()">
+    <div id="vAddMerchantSugs" class="chip-row"></div>
+
+    <div class="v-qty-grid">
+      <div>
+        <label class="v-field-lbl" style="margin-top:4px;">كرتون</label>
+        <input type="number" min="0" id="vAddCartons" class="v-input" placeholder="0" style="margin:0;text-align:center;">
+      </div>
+      <div>
+        <label class="v-field-lbl" style="margin-top:4px;">كيس</label>
+        <input type="number" min="0" id="vAddBags" class="v-input" placeholder="0" style="margin:0;text-align:center;">
+      </div>
+      <div>
+        <label class="v-field-lbl" style="margin-top:4px;">طرد</label>
+        <input type="number" min="0" id="vAddParcels" class="v-input" placeholder="0" style="margin:0;text-align:center;">
+      </div>
+    </div>
+
+    <label class="v-field-lbl">ملاحظات (اختياري)</label>
+    <input type="text" id="vAddNotes" class="v-input" placeholder="ملاحظات إضافية" style="margin:0 0 12px;">
+
+    <div id="vAddStatusMsg" style="font-size:12px;font-weight:700;margin-bottom:8px;text-align:center;"></div>
+    <div style="display:flex;gap:8px;">
+      <button type="button" id="vAddSubmitBtn" class="btn-green" style="flex:1;" onclick="submitNewVoucher()">➕ إضافة السند للكشف</button>
+      <button type="button" style="background:#64748b;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer;" onclick="closeAddVoucherModal()">إغلاق</button>
+    </div>
+  </div>
+</div>
+
 <div class="screen-only">
   <div id="authSection" class="auth-box" style="display:none;">
     <h2>🖨️ الطباعة السريعة للسندات</h2>
@@ -346,10 +409,12 @@
       </div>
     </div>
 
-    <div class="action-bar">
+    <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
+      <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
-      <button class="btn-red span-mobile" onclick="printAll()">🖨️ طباعة الكل A4</button>
+      <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
+      <button class="btn-red" onclick="printAll()">🖨️ طباعة الكل A4</button>
     </div>
 
     <div class="tabs">
@@ -358,6 +423,11 @@
       <button id="tabSearch" class="tab-btn" onclick="setTab('search')">🔍 بحث</button>
       <button id="tabQuick" class="tab-btn" onclick="setTab('quick')">📄 أوراق وفواتير (<span id="cntQuick">0</span>)</button>
       <button id="tabSheets" class="tab-btn" onclick="setTab('sheets')">📋 أوراق التحويل (<span id="cntSheets">0</span>)</button>
+    </div>
+
+    <div id="activeFilterBar" class="filter-bar" style="display:flex; justify-content:space-between;">
+      <span>📋 السندات الحالية — يمكنك الإضافة أو الطباعة أو نقل الكشف للأرشيف</span>
+      <button class="btn-red" onclick="archiveAllActiveVouchers()">🧹 حذف التقرير الحالي وبدء جديد (حفظ بالأرشيف)</button>
     </div>
 
     <div id="archiveFilterBar" class="filter-bar" style="display:none;">
@@ -578,6 +648,7 @@ function setTab(tab) {
   document.getElementById("tabSearch").className = "tab-btn" + (tab === "search" ? " active" : "");
   document.getElementById("tabQuick").className = "tab-btn" + (tab === "quick" ? " active" : "") + (quickPrintItems.length ? " has-items" : "");
   document.getElementById("tabSheets").className = "tab-btn" + (tab === "sheets" ? " active" : "") + (transferSheetItems.length ? " has-items" : "");
+  document.getElementById("activeFilterBar").style.display = tab === "active" ? "flex" : "none";
   document.getElementById("archiveFilterBar").style.display = tab === "archive" ? "flex" : "none";
   document.getElementById("searchFilterBar").style.display = tab === "search" ? "flex" : "none";
   document.getElementById("quickFilterBar").style.display = tab === "quick" ? "flex" : "none";
@@ -982,7 +1053,11 @@ function renderCards() {
         <div class="v-merch">التاجر: ${esc(v.merchantName || "—")}</div>
         ${v.notes ? `<div class="v-meta">ملاحظات: ${esc(v.notes)}</div>` : ""}
         <div class="v-meta">${esc(dt)}</div>
-        <button class="btn-green" onclick="printOne(${idx})">🖨️ طباعة فورية A4</button>
+        <div style="display:flex;gap:6px;">
+          <button class="btn-green" style="flex:1;" onclick="printOne(${idx})">🖨️ طباعة فورية A4</button>
+          ${(v.deleted || v.archived) ? `<button class="btn-navy" onclick="voucherAction('restore', '${esc(v.id)}')">↩️ إرجاع</button>` : ""}
+          ${!v.deleted ? `<button class="btn-red" onclick="deleteVoucherWithConfirm('${esc(v.id)}', '${esc(v.voucherNo)}')">🗑️</button>` : ""}
+        </div>
       </div>
     `;
   }).join("");
@@ -1124,6 +1199,146 @@ setInterval(() => {
     refreshAll();
   }
 }, 5000);
+
+const VOUCH_BRANCHES = ["فرع الشوقية", "فرع جدة", "فرع الضيافة", "فرع الحمدانية", "فرع خميس مشيط", "فرع كيلو 4", "فرع العزيزية", "فرع الدمام", "فرع جيزان"];
+const VOUCH_REASONS = ["مستودع الخمرة", "تحويل لفرع", "تخزين شتوي", "مرتجع تاجر", "توالف تجار", "مستودع الإدارة"];
+let vAddFrom = VOUCH_BRANCHES[0];
+let vAddReason = VOUCH_REASONS[0];
+let vAddTarget = VOUCH_BRANCHES[1];
+
+function renderAddVoucherChips() {
+  document.getElementById("vAddFromChips").innerHTML = VOUCH_BRANCHES.map(b =>
+    `<button type="button" class="chip-btn ${vAddFrom === b ? 'active-navy' : ''}" onclick="vAddFrom='${b}'; if(vAddTarget===vAddFrom){vAddTarget=VOUCH_BRANCHES.find(x=>x!==vAddFrom)||'';} renderAddVoucherChips();">${b}</button>`
+  ).join("");
+  document.getElementById("vAddReasonChips").innerHTML = VOUCH_REASONS.map(r =>
+    `<button type="button" class="chip-btn ${vAddReason === r ? 'active-blue' : ''}" onclick="vAddReason='${r}'; renderAddVoucherChips();">${r}</button>`
+  ).join("");
+  const tWrap = document.getElementById("vAddTargetWrap");
+  tWrap.style.display = vAddReason === "تحويل لفرع" ? "block" : "none";
+  if (vAddReason === "تحويل لفرع") {
+    const others = VOUCH_BRANCHES.filter(b => b !== vAddFrom);
+    if (!others.includes(vAddTarget)) vAddTarget = others[0] || "";
+    document.getElementById("vAddTargetChips").innerHTML = others.map(tb =>
+      `<button type="button" class="chip-btn ${vAddTarget === tb ? 'active-green' : ''}" onclick="vAddTarget='${tb}'; renderAddVoucherChips();">⬅️ ${tb}</button>`
+    ).join("");
+  }
+}
+
+function renderMerchantSuggestions() {
+  const q = (document.getElementById("vAddMerchant").value || "").trim().toLowerCase();
+  const names = Array.from(new Set(allVouchers.map(v => (v.merchantName || "").trim()).filter(Boolean)));
+  const matches = q ? names.filter(n => n.toLowerCase().includes(q)).slice(0, 8) : names.slice(0, 8);
+  document.getElementById("vAddMerchantSugs").innerHTML = matches.map(m =>
+    `<button type="button" class="chip-btn sug" onclick="document.getElementById('vAddMerchant').value='${esc(m).replace(/'/g, "\'")}'; document.getElementById('vAddMerchantSugs').innerHTML='';">${esc(m)}</button>`
+  ).join("");
+}
+
+function openAddVoucherModal() {
+  document.getElementById("vAddStatusMsg").textContent = "";
+  renderAddVoucherChips();
+  renderMerchantSuggestions();
+  document.getElementById("addVoucherModal").style.display = "flex";
+  setTimeout(() => document.getElementById("vAddNo").focus(), 50);
+}
+
+function closeAddVoucherModal() {
+  document.getElementById("addVoucherModal").style.display = "none";
+}
+
+async function submitNewVoucher() {
+  const vNo = (document.getElementById("vAddNo").value || "").trim();
+  const msgEl = document.getElementById("vAddStatusMsg");
+  if (!vNo) {
+    msgEl.style.color = "#b91c1c";
+    msgEl.textContent = "❌ أدخل رقم السند من إنفوسوفت أولاً";
+    return;
+  }
+  const dest = (vAddReason === "تحويل لفرع" && vAddTarget) ? vAddTarget : vAddReason;
+  const voucher = {
+    id: Date.now() + "_" + Math.random().toString(36).slice(2, 8),
+    voucherNo: vNo,
+    fromBranch: vAddFrom,
+    toDestination: dest,
+    merchantName: (document.getElementById("vAddMerchant").value || "").trim(),
+    cartons: Number(document.getElementById("vAddCartons").value || 0),
+    bags: Number(document.getElementById("vAddBags").value || 0),
+    parcels: Number(document.getElementById("vAddParcels").value || 0),
+    notes: (document.getElementById("vAddNotes").value || "").trim(),
+    createdAt: Date.now()
+  };
+  const btn = document.getElementById("vAddSubmitBtn");
+  btn.disabled = true;
+  msgEl.style.color = "#0f2942";
+  msgEl.textContent = "⏳ جاري الحفظ والمزامنة...";
+  try {
+    const res = await fetch(`${WORKER_URL}/vouchers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": deviceId, "X-Client-Key": clientKey },
+      body: JSON.stringify({ action: "add", voucher })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "فشل الحفظ");
+    document.getElementById("vAddNo").value = "";
+    document.getElementById("vAddMerchant").value = "";
+    document.getElementById("vAddCartons").value = "";
+    document.getElementById("vAddBags").value = "";
+    document.getElementById("vAddParcels").value = "";
+    document.getElementById("vAddNotes").value = "";
+    msgEl.style.color = "#107c41";
+    msgEl.textContent = `✅ تم حفظ السند #${vNo} ومزامنته`;
+    await loadVouchers();
+    document.getElementById("vAddNo").focus();
+  } catch (e) {
+    msgEl.style.color = "#b91c1c";
+    msgEl.textContent = "❌ " + (e && e.message ? e.message : "تعذر الحفظ");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function voucherAction(action, id = "") {
+  try {
+    const res = await fetch(`${WORKER_URL}/vouchers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": deviceId, "X-Client-Key": clientKey },
+      body: JSON.stringify({ action, id })
+    });
+    if (res.ok) await loadVouchers();
+  } catch (_) {}
+}
+
+function deleteVoucherWithConfirm(id, vNo) {
+  if (!confirm(`هل أنت متأكد من نقل السند #${vNo} إلى سلة المحذوفات؟`)) return;
+  voucherAction("delete", id);
+}
+
+function archiveAllActiveVouchers() {
+  if (!confirm("هل تريد نقل جميع السندات الحالية للأرشيف وبدء كشف جديد؟")) return;
+  voucherAction("archive_all");
+}
+
+function exportVouchersExcel() {
+  const list = getDisplayedList();
+  if (!list.length) { alert("لا توجد سندات لتصديرها"); return; }
+  const headers = ["رقم السند", "من فرع", "إلى / السبب", "اسم التاجر", "كرتون", "كيس", "طرد", "ملاحظات", "التاريخ"];
+  const rows = list.map(v => [
+    v.voucherNo || "",
+    v.fromBranch || "",
+    v.toDestination || "",
+    v.merchantName || "",
+    Number(v.cartons || 0),
+    Number(v.bags || 0),
+    Number(v.parcels || 0),
+    v.notes || "",
+    v.createdAt ? new Date(v.createdAt).toLocaleString("ar-SA") : ""
+  ]);
+  const csv = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `سندات_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+}
 
 init();
 updateVouchLockStatusUI();

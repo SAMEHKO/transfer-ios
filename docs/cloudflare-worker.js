@@ -431,7 +431,7 @@ export default {
       });
     }
 
-    if (url.pathname === "/vouchers" && request.method === "GET") {
+    if (url.pathname === "/vouchers") {
       const devId = (auth.device.deviceId || "").trim().toUpperCase();
       if (!auth.device.allowBranchVouchers && !devId.startsWith("ADM-")) {
         return new Response(JSON.stringify({ error: "ليست لديك صلاحية سندات إنفوسوفت" }), {
@@ -439,25 +439,87 @@ export default {
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
-      const vRes = await ghFetch(env, "branch_vouchers.json");
-      if (vRes.status === 404) {
-        return new Response(JSON.stringify({ vouchers: [] }), {
+      if (request.method === "GET") {
+        const vRes = await ghFetch(env, "branch_vouchers.json");
+        if (vRes.status === 404) {
+          return new Response(JSON.stringify({ vouchers: [] }), {
+            status: 200,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
+        if (!vRes.ok) {
+          return new Response(JSON.stringify({ error: "تعذر جلب السندات" }), {
+            status: vRes.status,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        let list = [];
+        try { list = await vRes.json(); } catch (_) { list = []; }
+        return new Response(JSON.stringify({ vouchers: Array.isArray(list) ? list : [] }), {
           status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
         });
       }
-      if (!vRes.ok) {
-        return new Response(JSON.stringify({ error: "تعذر جلب السندات" }), {
-          status: vRes.status,
+      if (request.method === "POST") {
+        const body = await request.json();
+        const action = String(body.action || "");
+        const vRes = await ghFetch(env, "branch_vouchers.json");
+        let list = [];
+        if (vRes.ok) {
+          try {
+            const parsed = await vRes.json();
+            if (Array.isArray(parsed)) list = parsed;
+          } catch (_) {}
+        }
+        if (action === "add" && body.voucher) {
+          const v = body.voucher;
+          const newItem = {
+            id: String(v.id || (Date.now() + "_" + Math.random().toString(36).slice(2, 8))),
+            voucherNo: String(v.voucherNo || "").trim(),
+            fromBranch: String(v.fromBranch || "").trim(),
+            toDestination: String(v.toDestination || "").trim(),
+            merchantName: String(v.merchantName || "").trim(),
+            cartons: Number(v.cartons || 0),
+            bags: Number(v.bags || 0),
+            parcels: Number(v.parcels || 0),
+            notes: String(v.notes || "").trim(),
+            createdAt: Number(v.createdAt || Date.now()),
+            createdBy: String(auth.device.label || devId),
+            deviceId: devId,
+            archived: false,
+            deleted: false
+          };
+          list = [newItem, ...list];
+        } else if (action === "delete" && body.id) {
+          list = list.map(x => x.id === body.id ? { ...x, deleted: true } : x);
+        } else if (action === "restore" && body.id) {
+          list = list.map(x => x.id === body.id ? { ...x, deleted: false, archived: false } : x);
+        } else if (action === "archive_all") {
+          const isAdm = devId.startsWith("ADM-") || auth.device.deviceRole === "admin";
+          list = list.map(x => {
+            if (!x.deleted && !x.archived && (isAdm || (x.deviceId || "").trim().toUpperCase() === devId)) {
+              return { ...x, archived: true };
+            }
+            return x;
+          });
+        } else {
+          return new Response(JSON.stringify({ error: "إجراء غير صالح" }), {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const putRes = await ghPutFile(env, "branch_vouchers.json", toBase64Utf8(JSON.stringify(list)), `Web voucher ${action} by ${devId}`);
+        if (!putRes.ok) {
+          return new Response(JSON.stringify({ error: "تعذر حفظ السند في السحابة" }), {
+            status: 500,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        return new Response(JSON.stringify({ ok: true, vouchers: list }), {
+          status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
-      let list = [];
-      try { list = await vRes.json(); } catch (_) { list = []; }
-      return new Response(JSON.stringify({ vouchers: Array.isArray(list) ? list : [] }), {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
-      });
     }
 
     if (url.pathname === "/quick-print") {
