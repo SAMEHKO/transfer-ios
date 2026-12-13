@@ -450,7 +450,22 @@ function logout() {
   init();
 }
 
+async function ensureDeviceLabel() {
+  if (!deviceId || deviceLabel) return;
+  try {
+    const authRes = await fetch(`${WORKER_URL}/auth?t=${Date.now()}`, {
+      headers: { "X-Device-Id": deviceId, "X-Client-Key": clientKey }
+    });
+    const authData = await authRes.json();
+    if (authRes.ok && authData.device && authData.device.label) {
+      deviceLabel = String(authData.device.label).trim();
+      localStorage.setItem("vouch_device_label", deviceLabel);
+    }
+  } catch (_) {}
+}
+
 async function refreshAll(fromLogin = false) {
+  await ensureDeviceLabel();
   await loadVouchers(fromLogin);
   await loadQuickPrints();
 }
@@ -494,7 +509,8 @@ async function loadVouchers(fromLogin = false) {
 
     if (activeTab !== "quick") renderCards();
     const nowStr = new Date().toLocaleTimeString("ar-SA");
-    document.getElementById("statusText").textContent = `✅ متصل (${deviceLabel || deviceId}) • سنداتي النشطة: ${activeCnt} • أوراق للطباعة: ${quickPrintItems.length} • آخر تحديث: ${nowStr}`;
+    const namePart = deviceLabel ? ` (${deviceLabel})` : "";
+    document.getElementById("statusText").textContent = `✅ متصل${namePart} • سنداتي النشطة: ${activeCnt} • أوراق للطباعة: ${quickPrintItems.length} • آخر تحديث: ${nowStr}`;
   } catch (e) {
     document.getElementById("statusText").textContent = "⚠️ تعذر الاتصال بالسحابة";
   }
