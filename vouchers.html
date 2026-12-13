@@ -357,6 +357,7 @@
       <button id="tabArchive" class="tab-btn" onclick="setTab('archive')">📜 الأرشيف (<span id="cntArchive">0</span>)</button>
       <button id="tabSearch" class="tab-btn" onclick="setTab('search')">🔍 بحث</button>
       <button id="tabQuick" class="tab-btn" onclick="setTab('quick')">📄 أوراق وفواتير (<span id="cntQuick">0</span>)</button>
+      <button id="tabSheets" class="tab-btn" onclick="setTab('sheets')">📋 أوراق التحويل (<span id="cntSheets">0</span>)</button>
     </div>
 
     <div id="archiveFilterBar" class="filter-bar" style="display:none;">
@@ -375,6 +376,11 @@
     <div id="quickFilterBar" class="filter-bar" style="display:none; justify-content:space-between;">
       <span>📌 الأوراق المرسلة من الجوال تنحذف تلقائياً بعد الطباعة (أو خلال ساعة)</span>
       <button class="btn-red" onclick="deleteQuickPrint('all', false)">🗑️ مسح الكل</button>
+    </div>
+
+    <div id="sheetsFilterBar" class="filter-bar" style="display:none; justify-content:space-between;">
+      <span>📋 أوراق التحويل المحفوظة من الجوال (PDF) — تبقى محفوظة حتى تحذفها</span>
+      <button class="btn-red" onclick="deleteTransferSheet('all')">🗑️ مسح الكل</button>
     </div>
 
     <div class="status-bar">
@@ -422,6 +428,7 @@ function markVouchersPrinted(list) {
   updateStatusSummary();
 }
 let quickPrintItems = [];
+let transferSheetItems = [];
 let activeTab = "active";
 
 function toggleMenu(e) {
@@ -570,9 +577,11 @@ function setTab(tab) {
   document.getElementById("tabArchive").className = "tab-btn" + (tab === "archive" ? " active" : "");
   document.getElementById("tabSearch").className = "tab-btn" + (tab === "search" ? " active" : "");
   document.getElementById("tabQuick").className = "tab-btn" + (tab === "quick" ? " active" : "") + (quickPrintItems.length ? " has-items" : "");
+  document.getElementById("tabSheets").className = "tab-btn" + (tab === "sheets" ? " active" : "") + (transferSheetItems.length ? " has-items" : "");
   document.getElementById("archiveFilterBar").style.display = tab === "archive" ? "flex" : "none";
   document.getElementById("searchFilterBar").style.display = tab === "search" ? "flex" : "none";
   document.getElementById("quickFilterBar").style.display = tab === "quick" ? "flex" : "none";
+  document.getElementById("sheetsFilterBar").style.display = tab === "sheets" ? "flex" : "none";
   renderCards();
 }
 
@@ -657,6 +666,7 @@ async function refreshAll(fromLogin = false) {
   await ensureDeviceLabel();
   await loadVouchers(fromLogin);
   await loadQuickPrints();
+  await loadTransferSheets();
 }
 
 async function loadVouchers(fromLogin = false) {
@@ -726,6 +736,57 @@ async function loadQuickPrints() {
     btn.className = "tab-btn" + (activeTab === "quick" ? " active" : "") + (quickPrintItems.length ? " has-items" : "");
     if (activeTab === "quick") renderCards();
   } catch (_) {}
+}
+
+function getSheetPrintCounts() {
+  try { return JSON.parse(localStorage.getItem("transfer_sheet_print_counts") || "{}"); } catch (_) { return {}; }
+}
+function incrementSheetPrintCount(id) {
+  const map = getSheetPrintCounts();
+  map[id] = (Number(map[id]) || 0) + 1;
+  localStorage.setItem("transfer_sheet_print_counts", JSON.stringify(map));
+}
+
+async function loadTransferSheets() {
+  if (!deviceId) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/transfer-sheets?t=${Date.now()}`, {
+      headers: { "X-Device-Id": deviceId, "X-Client-Key": clientKey }
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    transferSheetItems = Array.isArray(data.items) ? data.items : [];
+    document.getElementById("cntSheets").textContent = transferSheetItems.length;
+    const btn = document.getElementById("tabSheets");
+    btn.className = "tab-btn" + (activeTab === "sheets" ? " active" : "") + (transferSheetItems.length ? " has-items" : "");
+    if (activeTab === "sheets") renderCards();
+  } catch (_) {}
+}
+
+async function deleteTransferSheet(id) {
+  const msg = id === "all" ? "هل أنت متأكد من حذف جميع أوراق التحويل نهائياً؟" : "هل أنت متأكد من حذف هذه الورقة نهائياً؟";
+  if (!confirm(msg)) return;
+  try {
+    await fetch(`${WORKER_URL}/transfer-sheets?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "X-Device-Id": deviceId, "X-Client-Key": clientKey }
+    });
+    await loadTransferSheets();
+    renderCards();
+  } catch (_) {}
+}
+
+function printTransferSheet(idx) {
+  const item = transferSheetItems[idx];
+  if (!item) return;
+  const raw = atob(item.dataBase64);
+  const arr = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+  const blob = new Blob([arr], { type: "application/pdf" });
+  const blobUrl = URL.createObjectURL(blob);
+  window.open(blobUrl, "_blank");
+  incrementSheetPrintCount(item.id);
+  renderCards();
 }
 
 async function deleteQuickPrint(id, silent = false) {
@@ -827,6 +888,37 @@ function formatQty(v) {
 
 function renderCards() {
   const grid = document.getElementById("cardsGrid");
+  if (activeTab === "sheets") {
+    if (!transferSheetItems.length) {
+      grid.innerHTML = `<div class="empty">لا توجد أوراق تحويل محفوظة حالياً.<br>عند حفظ أي ورقة تحويل من الجوال ستظهر هنا تلقائياً بصيغة PDF.</div>`;
+      return;
+    }
+    const printCounts = getSheetPrintCounts();
+    grid.innerHTML = transferSheetItems.map((item, idx) => {
+      const dt = item.createdAt ? new Date(item.createdAt).toLocaleString("ar-SA", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+      const pCount = Number(printCounts[item.id] || 0);
+      const printBadge = pCount > 0
+        ? `<div class="print-status printed">✅ تم الطباعة (${pCount === 1 ? "مرة واحدة" : pCount + " مرات"})</div>`
+        : `<div class="print-status not-printed">⏳ لم يُطبع بعد</div>`;
+      return `
+        <div class="vcard" style="border-top: 4px solid #0f2942;">
+          ${printBadge}
+          <div class="v-head">
+            <span class="v-num">📋 ${esc(item.fileName || "ورقة تحويل")}</span>
+            <span class="v-badge">PDF</span>
+          </div>
+          ${item.branchName ? `<div class="v-meta">📍 الفرع: <b>${esc(item.branchName)}</b></div>` : ""}
+          <div class="v-meta">📅 التاريخ: <b>${esc(dt)}</b></div>
+          <div class="qp-actions">
+            <button class="btn-green" onclick="printTransferSheet(${idx})">🖨️ فتح للطباعة</button>
+            <button class="btn-red" onclick="deleteTransferSheet('${esc(item.id)}')">🗑️ حذف</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+    return;
+  }
+
   if (activeTab === "quick") {
     if (!quickPrintItems.length) {
       grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px; color:#64748b; font-weight:700;">لا توجد أوراق أو فواتير مرسلة حالياً — أرسل من جوالك وستظهر هنا فوراً</div>`;

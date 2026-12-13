@@ -45,6 +45,28 @@ function toBase64Utf8(str) {
   return btoa(bin);
 }
 
+async function readTransferSheetsList(env, normId) {
+  if (!env.LOCKS) return [];
+  const raw = await env.LOCKS.get(`ts_${normId}`);
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function writeTransferSheetsList(env, normId, list) {
+  if (!env.LOCKS) return false;
+  if (!list.length) {
+    await env.LOCKS.delete(`ts_${normId}`);
+  } else {
+    await env.LOCKS.put(`ts_${normId}`, JSON.stringify(list), { expirationTtl: 14 * 24 * 60 * 60 });
+  }
+  return true;
+}
+
 async function readQuickPrintList(env, normId) {
   if (env.LOCKS) {
     const raw = await env.LOCKS.get(`qp_${normId}`);
@@ -123,6 +145,100 @@ export default {
     const deviceId = request.headers.get("X-Device-Id") || url.searchParams.get("deviceId") || "";
     const clientKey = request.headers.get("X-Client-Key") || "";
     const auth = await verifyDevice(env, deviceId, clientKey);
+
+    if (url.pathname === "/transfer-sheets") {
+      let devId = (auth.ok && auth.device ? (auth.device.deviceId || "") : "").trim().toUpperCase();
+      let isAdmin = auth.ok && (devId.startsWith("ADM-") || auth.device.deviceRole === "admin");
+      if (!auth.ok) {
+        const adminTok = String(request.headers.get("X-Admin-Token") || "").trim();
+        if (adminTok) {
+          if (env.GITHUB_TOKEN && adminTok === String(env.GITHUB_TOKEN).trim()) {
+            isAdmin = true;
+            devId = "ADMIN_SHARED";
+          } else {
+            try {
+              const ghCheck = await fetch(`https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}`, {
+                headers: { "Authorization": `Bearer ${adminTok}`, "Accept": "application/vnd.github+json", "User-Agent": "TransferApp-iPhone-Worker" }
+              });
+              if (ghCheck.ok) {
+                const repoInfo = await ghCheck.json();
+                if (repoInfo && repoInfo.permissions && repoInfo.permissions.push) {
+                  isAdmin = true;
+                  devId = "ADMIN_SHARED";
+                }
+              }
+            } catch (_) {}
+          }
+        }
+      }
+      if (!auth.ok && !isAdmin) {
+        return new Response(JSON.stringify({ error: auth.reason || "غير مصرح" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      if (request.method === "GET") {
+        let items = await readTransferSheetsList(env, devId);
+        if (isAdmin && devId !== "ADMIN_SHARED") {
+          const shared = await readTransferSheetsList(env, "ADMIN_SHARED");
+          const seen = new Set(items.map(x => x.id));
+          for (const s of shared) {
+            if (!seen.has(s.id)) items.push(s);
+          }
+          items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        }
+        return new Response(JSON.stringify({ items }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      if (request.method === "POST") {
+        const body = await request.json();
+        const dataBase64 = String(body.dataBase64 || "");
+        const fileName = String(body.fileName || "ورقة تحويل");
+        const branchName = String(body.branchName || "");
+        const itemCount = Number(body.itemCount || 0);
+        const id = String(body.id || (Date.now() + "_" + Math.random().toString(36).slice(2, 8)));
+        if (!dataBase64) {
+          return new Response(JSON.stringify({ error: "بيانات الملف فارغة" }), {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const targetKey = isAdmin ? "ADMIN_SHARED" : devId;
+        const current = await readTransferSheetsList(env, targetKey);
+        const newItem = {
+          id,
+          deviceId: devId,
+          fileName,
+          branchName,
+          itemCount,
+          dataBase64,
+          createdAt: Number(body.createdAt || Date.now())
+        };
+        const updated = [newItem, ...current.filter(x => x.id !== id)].slice(0, 25);
+        const ok = await writeTransferSheetsList(env, targetKey, updated);
+        return new Response(JSON.stringify({ ok, id }), {
+          status: ok ? 200 : 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      if (request.method === "DELETE") {
+        const id = (url.searchParams.get("id") || "").trim();
+        const current = await readTransferSheetsList(env, devId);
+        const updated = id === "all" ? [] : current.filter(x => x.id !== id);
+        await writeTransferSheetsList(env, devId, updated);
+        if (isAdmin && devId !== "ADMIN_SHARED") {
+          const shared = await readTransferSheetsList(env, "ADMIN_SHARED");
+          const updatedShared = id === "all" ? [] : shared.filter(x => x.id !== id);
+          await writeTransferSheetsList(env, "ADMIN_SHARED", updatedShared);
+        }
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+    }
 
     if (url.pathname === "/auth") {
       const safeAuth = auth.ok && auth.device ? {
