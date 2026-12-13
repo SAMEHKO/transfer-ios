@@ -192,11 +192,11 @@
   .p-meta { display: flex; gap: 22px; align-items: center; font-size: 18px; font-weight: 800; color: #0f2942; }
   .p-meta .vno-big { font-size: 30px; font-weight: 900; color: #b91c1c; background: #fef2f2; border: 2px solid #fca5a5; padding: 4px 14px; border-radius: 10px; }
   .p-route {
-    background: #0f2942; color: #fff; border-radius: 16px; padding: 20px 26px;
+    background: #ffffff; color: #000000; border: 3px solid #000000; border-radius: 16px; padding: 18px 26px;
     text-align: center; font-size: 48px; font-weight: 900; line-height: 1.3;
     letter-spacing: 0.3px;
   }
-  .p-route .from { color: #fde68a; }
+  .p-route .from { color: #000000; }
   .p-main { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; flex: 1; margin: 10px 0; }
   .p-merchant {
     background: #f8fafc; border: 3px solid #94a3b8; border-radius: 14px; padding: 16px;
@@ -338,7 +338,7 @@
 <div id="addVoucherModal" class="lock-overlay" style="display:none;overflow-y:auto;" onclick="if(event.target===this) closeAddVoucherModal()">
   <div class="lock-card" style="text-align:right;max-width:460px;max-height:92vh;overflow-y:auto;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-      <h3 style="margin:0;color:#0f2942;">➕ إضافة سند جديد (تجريبي)</h3>
+      <h3 id="vAddModalTitle" style="margin:0;color:#0f2942;">➕ إضافة سند جديد (تجريبي)</h3>
       <button type="button" onclick="closeAddVoucherModal()" style="background:#e2e8f0;color:#0f172a;border:0;border-radius:8px;padding:4px 10px;font-weight:800;cursor:pointer;">✕</button>
     </div>
 
@@ -1055,7 +1055,8 @@ function renderCards() {
         <div class="v-meta">${esc(dt)}</div>
         <div style="display:flex;gap:6px;">
           <button class="btn-green" style="flex:1;" onclick="printOne(${idx})">🖨️ طباعة فورية A4</button>
-          ${(v.deleted || v.archived) ? `<button class="btn-navy" onclick="voucherAction('restore', '${esc(v.id)}')">↩️ إرجاع</button>` : ""}
+          ${!v.deleted ? `<button class="btn-navy" onclick="openEditVoucherModal('${esc(v.id)}')">✏️ تعديل</button>` : ""}
+          ${(v.deleted || v.archived) ? `<button class="btn-navy" style="background:#0369a1;" onclick="voucherAction('restore', '${esc(v.id)}')">↩️ إرجاع</button>` : ""}
           ${!v.deleted ? `<button class="btn-red" onclick="deleteVoucherWithConfirm('${esc(v.id)}', '${esc(v.voucherNo)}')">🗑️</button>` : ""}
         </div>
       </div>
@@ -1205,6 +1206,7 @@ const VOUCH_REASONS = ["مستودع الخمرة", "تحويل لفرع", "تخ
 let vAddFrom = VOUCH_BRANCHES[0];
 let vAddReason = VOUCH_REASONS[0];
 let vAddTarget = VOUCH_BRANCHES[1];
+let editingVoucherId = "";
 
 function renderAddVoucherChips() {
   document.getElementById("vAddFromChips").innerHTML = VOUCH_BRANCHES.map(b =>
@@ -1234,11 +1236,45 @@ function renderMerchantSuggestions() {
 }
 
 function openAddVoucherModal() {
+  editingVoucherId = "";
+  document.getElementById("vAddModalTitle").textContent = "➕ إضافة سند جديد (تجريبي)";
+  document.getElementById("vAddSubmitBtn").textContent = "➕ إضافة السند للكشف";
+  document.getElementById("vAddNo").value = "";
+  document.getElementById("vAddMerchant").value = "";
+  document.getElementById("vAddCartons").value = "";
+  document.getElementById("vAddBags").value = "";
+  document.getElementById("vAddParcels").value = "";
+  document.getElementById("vAddNotes").value = "";
   document.getElementById("vAddStatusMsg").textContent = "";
   renderAddVoucherChips();
   renderMerchantSuggestions();
   document.getElementById("addVoucherModal").style.display = "flex";
   setTimeout(() => document.getElementById("vAddNo").focus(), 50);
+}
+
+function openEditVoucherModal(id) {
+  const v = allVouchers.find(x => x.id === id);
+  if (!v) return;
+  editingVoucherId = id;
+  document.getElementById("vAddModalTitle").textContent = `✏️ تعديل السند #${v.voucherNo || ""}`;
+  document.getElementById("vAddSubmitBtn").textContent = "💾 حفظ التعديل";
+  document.getElementById("vAddNo").value = v.voucherNo || "";
+  vAddFrom = VOUCH_BRANCHES.includes(v.fromBranch) ? v.fromBranch : VOUCH_BRANCHES[0];
+  if (VOUCH_REASONS.includes(v.toDestination)) {
+    vAddReason = v.toDestination;
+  } else {
+    vAddReason = "تحويل لفرع";
+    vAddTarget = v.toDestination || VOUCH_BRANCHES[1];
+  }
+  document.getElementById("vAddMerchant").value = v.merchantName || "";
+  document.getElementById("vAddCartons").value = v.cartons ? String(v.cartons) : "";
+  document.getElementById("vAddBags").value = v.bags ? String(v.bags) : "";
+  document.getElementById("vAddParcels").value = v.parcels ? String(v.parcels) : "";
+  document.getElementById("vAddNotes").value = v.notes || "";
+  document.getElementById("vAddStatusMsg").textContent = "";
+  renderAddVoucherChips();
+  renderMerchantSuggestions();
+  document.getElementById("addVoucherModal").style.display = "flex";
 }
 
 function closeAddVoucherModal() {
@@ -1271,23 +1307,29 @@ async function submitNewVoucher() {
   msgEl.style.color = "#0f2942";
   msgEl.textContent = "⏳ جاري الحفظ والمزامنة...";
   try {
+    const isEdit = !!editingVoucherId;
     const res = await fetch(`${WORKER_URL}/vouchers`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Device-Id": deviceId, "X-Client-Key": clientKey },
-      body: JSON.stringify({ action: "add", voucher })
+      body: JSON.stringify(isEdit ? { action: "edit", id: editingVoucherId, voucher } : { action: "add", voucher })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "فشل الحفظ");
-    document.getElementById("vAddNo").value = "";
-    document.getElementById("vAddMerchant").value = "";
-    document.getElementById("vAddCartons").value = "";
-    document.getElementById("vAddBags").value = "";
-    document.getElementById("vAddParcels").value = "";
-    document.getElementById("vAddNotes").value = "";
-    msgEl.style.color = "#107c41";
-    msgEl.textContent = `✅ تم حفظ السند #${vNo} ومزامنته`;
     await loadVouchers();
-    document.getElementById("vAddNo").focus();
+    if (isEdit) {
+      editingVoucherId = "";
+      closeAddVoucherModal();
+    } else {
+      document.getElementById("vAddNo").value = "";
+      document.getElementById("vAddMerchant").value = "";
+      document.getElementById("vAddCartons").value = "";
+      document.getElementById("vAddBags").value = "";
+      document.getElementById("vAddParcels").value = "";
+      document.getElementById("vAddNotes").value = "";
+      msgEl.style.color = "#107c41";
+      msgEl.textContent = `✅ تم حفظ السند #${vNo} ومزامنته`;
+      document.getElementById("vAddNo").focus();
+    }
   } catch (e) {
     msgEl.style.color = "#b91c1c";
     msgEl.textContent = "❌ " + (e && e.message ? e.message : "تعذر الحفظ");

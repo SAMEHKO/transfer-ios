@@ -490,6 +490,19 @@ export default {
             deleted: false
           };
           list = [newItem, ...list];
+        } else if (action === "edit" && body.id && body.voucher) {
+          const v = body.voucher;
+          list = list.map(x => x.id === body.id ? {
+            ...x,
+            voucherNo: String(v.voucherNo || x.voucherNo || "").trim(),
+            fromBranch: String(v.fromBranch || x.fromBranch || "").trim(),
+            toDestination: String(v.toDestination || x.toDestination || "").trim(),
+            merchantName: String(v.merchantName !== undefined ? v.merchantName : (x.merchantName || "")).trim(),
+            cartons: Number(v.cartons || 0),
+            bags: Number(v.bags || 0),
+            parcels: Number(v.parcels || 0),
+            notes: String(v.notes !== undefined ? v.notes : (x.notes || "")).trim()
+          } : x);
         } else if (action === "delete" && body.id) {
           list = list.map(x => x.id === body.id ? { ...x, deleted: true } : x);
         } else if (action === "restore" && body.id) {
