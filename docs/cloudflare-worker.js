@@ -392,6 +392,64 @@ export default {
       }
     }
 
+    if (url.pathname === "/upload-inventory" && request.method === "POST") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      if (!auth.device.allowInventoryUpload && !devId.startsWith("ADM-")) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية رفع المخزون" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const body = await request.json().catch(() => ({}));
+      const gzipBase64 = String(body.gzipBase64 || "").trim();
+      const count = Number(body.count || 0);
+      if (!gzipBase64) {
+        return new Response(JSON.stringify({ error: "بيانات المخزون فارغة" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const upRes = await ghPutFile(
+        env,
+        "inventory_fast.json.gz",
+        gzipBase64,
+        `Upload inventory (${count} items) from iPhone Web (${auth.device.label || devId})`
+      );
+      return new Response(JSON.stringify({ ok: upRes.ok, count }), {
+        status: upRes.ok ? 200 : 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (url.pathname === "/delete-inventory" && (request.method === "POST" || request.method === "DELETE")) {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      if (!auth.device.allowInventoryDelete && !devId.startsWith("ADM-")) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية حذف المخزون" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const cs = new CompressionStream("gzip");
+      const writer = cs.writable.getWriter();
+      await writer.write(new TextEncoder().encode("[]"));
+      await writer.close();
+      const gzBuf = await new Response(cs.readable).arrayBuffer();
+      const bytes = new Uint8Array(gzBuf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      const emptyGzB64 = btoa(bin);
+      const delRes = await ghPutFile(
+        env,
+        "inventory_fast.json.gz",
+        emptyGzB64,
+        `Clear inventory from iPhone Web (${auth.device.label || devId})`
+      );
+      return new Response(JSON.stringify({ ok: delRes.ok }), {
+        status: delRes.ok ? 200 : 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
     return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: corsHeaders });
   }
 };

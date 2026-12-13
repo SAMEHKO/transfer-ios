@@ -612,6 +612,11 @@
 
       <!-- تبويب تشييك الفروع -->
       <div id="checkTab">
+        <div id="invAdminBar" class="hidden" style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+          <input type="file" id="invExcelInput" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleIosExcelUpload(event)" />
+          <button id="btnIosInvUpload" class="btn hidden" style="flex:1;min-width:140px;background:#107c41;" onclick="document.getElementById('invExcelInput').click()">📤 رفع مخزون (Excel)</button>
+          <button id="btnIosInvDelete" class="btn hidden" style="flex:1;min-width:140px;background:#b91c1c;" onclick="handleIosInvDelete()">🗑️ حذف المخزون</button>
+        </div>
         <div class="card">
           <div class="search-row">
             <button class="btn-search-start" onclick="searchExact()">🔍 بحث</button>
@@ -765,6 +770,7 @@ async function enterApp() {
 
   const d = state.device;
   setupIosWebLock(!!d.allowWebLock);
+  setupIosInvAdminButtons(d);
   const canTransfer = !!(d.allowTransferTab && d.allowSubmissions);
   document.getElementById("tabsBar").classList.toggle("hidden", !canTransfer);
   document.getElementById("tabTransferBtn").classList.toggle("hidden", !canTransfer);
@@ -1777,6 +1783,139 @@ function resetIosIdleTimer() {
 ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "click"].forEach(ev => {
   document.addEventListener(ev, resetIosIdleTimer, { passive: true });
 });
+
+function setupIosInvAdminButtons(d) {
+  const canUp = !!(d && d.allowInventoryUpload);
+  const canDel = !!(d && d.allowInventoryDelete);
+  const bar = document.getElementById("invAdminBar");
+  const bUp = document.getElementById("btnIosInvUpload");
+  const bDel = document.getElementById("btnIosInvDelete");
+  if (bUp) bUp.classList.toggle("hidden", !canUp);
+  if (bDel) bDel.classList.toggle("hidden", !canDel);
+  if (bar) bar.classList.toggle("hidden", !(canUp || canDel));
+}
+
+function loadSheetJsLib() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+    sc.onload = () => res();
+    sc.onerror = () => rej(new Error("تعذر تحميل مكتبة قراءة الإكسل"));
+    document.head.appendChild(sc);
+  });
+}
+
+async function gzipTextToBase64(text) {
+  const cs = new CompressionStream("gzip");
+  const writer = cs.writable.getWriter();
+  await writer.write(new TextEncoder().encode(text));
+  await writer.close();
+  const buf = await new Response(cs.readable).arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(bin);
+}
+
+async function handleIosExcelUpload(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    showMsg("syncBanner", "⏳ جاري قراءة وضغط ملف المخزون...", "");
+    await loadSheetJsLib();
+    const ab = await file.arrayBuffer();
+    const wb = window.XLSX.read(ab, { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+    if (!rows || rows.length < 2) throw new Error("الملف فارغ أو لا يحتوي على صفوف");
+
+    const hdr = rows[0].map(h => String(h || "").trim());
+    const findCol = (keys) => hdr.findIndex(h => keys.some(k => h.includes(k)));
+    const cBar = findCol(["باركود", "barcode", "Barcode"]);
+    const cMod = findCol(["رقم الصنف", "الموديل", "الصنف", "itemNumber"]);
+    const cName = findCol(["اسم الصنف", "البيان", "الاسم", "name"]);
+    const cSup = findCol(["المورد", "التاجر", "supplier"]);
+    const cUnit = findCol(["الوحدة", "unit"]);
+    const cPack = findCol(["الشد", "التعبئة", "pack"]);
+    const cCost = findCol(["التكلفة", "سعر الشراء", "cost"]);
+    const cPrice = findCol(["سعر البيع", "السعر", "selling"]);
+    const cBal = findCol(["إجمالي الرصيد", "الرصيد", "الكمية", "balance"]);
+    const cRec = findCol(["الوارد", "received"]);
+    const cLastBuy = findCol(["آخر شراء", "تاريخ الشراء"]);
+    const cLastSale = findCol(["آخر بيع", "تاريخ البيع"]);
+
+    const outRows = [];
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i];
+      const bar = cBar >= 0 ? String(r[cBar] || "").trim() : "";
+      const mod = cMod >= 0 ? String(r[cMod] || "").trim() : "";
+      const nm = cName >= 0 ? String(r[cName] || "").trim() : "";
+      if (!bar && !mod && !nm) continue;
+      outRows.push([
+        bar,
+        mod,
+        nm,
+        cSup >= 0 ? String(r[cSup] || "").trim() : "",
+        cUnit >= 0 ? String(r[cUnit] || "").trim() : "",
+        cPack >= 0 ? String(r[cPack] || "").trim() : "",
+        cCost >= 0 ? String(r[cCost] || "").trim() : "",
+        cPrice >= 0 ? String(r[cPrice] || "").trim() : "",
+        cBal >= 0 ? String(r[cBal] || "0").trim() : "0",
+        cRec >= 0 ? String(r[cRec] || "0").trim() : "0",
+        cLastBuy >= 0 ? String(r[cLastBuy] || "").trim() : "",
+        cLastSale >= 0 ? String(r[cLastSale] || "").trim() : "",
+        []
+      ]);
+    }
+    if (!outRows.length) throw new Error("لم يتم العثور على أصناف صالحة في الملف");
+
+    showMsg("syncBanner", `⏳ جاري رفع ${outRows.length} صنف إلى السحابة...`, "");
+    const gzipBase64 = await gzipTextToBase64(JSON.stringify(outRows));
+    const res = await fetch(`${state.config.workerUrl}/upload-inventory`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Id": state.config.deviceId,
+        "X-Client-Key": getClientKey()
+      },
+      body: JSON.stringify({ gzipBase64, count: outRows.length })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "فشل رفع المخزون");
+    showMsg("syncBanner", `✅ تم رفع ${outRows.length} صنف بنجاح`, "ok");
+    await syncInventory(true);
+  } catch (err) {
+    showMsg("syncBanner", "❌ " + (err && err.message ? err.message : "تعذر رفع الملف"), "err");
+  }
+}
+
+async function handleIosInvDelete() {
+  if (!confirm("هل أنت متأكد من حذف بيانات المخزون بالكامل من السحابة؟")) return;
+  try {
+    showMsg("syncBanner", "⏳ جاري حذف المخزون...", "");
+    const res = await fetch(`${state.config.workerUrl}/delete-inventory`, {
+      method: "POST",
+      headers: {
+        "X-Device-Id": state.config.deviceId,
+        "X-Client-Key": getClientKey()
+      }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "فشل حذف المخزون");
+    state.inventory = [];
+    state.byBarcode.clear();
+    state.byModel.clear();
+    await idbSet("inv_raw", []);
+    showMsg("syncBanner", "✅ تم حذف المخزون بنجاح", "ok");
+  } catch (err) {
+    showMsg("syncBanner", "❌ " + (err && err.message ? err.message : "تعذر حذف المخزون"), "err");
+  }
+}
 </script>
 </body>
 </html>
