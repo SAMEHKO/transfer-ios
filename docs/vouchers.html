@@ -11,26 +11,66 @@
   * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
   body { margin: 0; background: #f1f5f9; color: #0f172a; }
 
-  .screen-only { padding: 16px; max-width: 1000px; margin: 0 auto; }
+  .screen-only { padding: 14px; max-width: 1020px; margin: 0 auto; }
   .topbar {
-    background: #0f2942; color: #fff; padding: 14px 18px; border-radius: 14px;
-    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
-    margin-bottom: 12px;
+    background: linear-gradient(135deg, #0f2942 0%, #1e3a5f 100%);
+    color: #fff; padding: 14px 16px; border-radius: 14px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    margin-bottom: 10px; position: relative; box-shadow: 0 4px 14px rgba(15,41,66,0.16);
   }
-  .topbar h1 { margin: 0; font-size: 18px; }
-  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .topbar h1 { margin: 0; font-size: 18px; font-weight: 900; }
+  .topbar-right { display: flex; align-items: center; gap: 8px; position: relative; }
+
+  .dots-btn {
+    background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.25);
+    width: 38px; height: 38px; border-radius: 10px; font-size: 20px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+  }
+  .dots-btn:hover { background: rgba(255,255,255,0.24); }
+  .dots-menu {
+    position: absolute; top: 46px; left: 0; background: #fff; color: #0f172a;
+    border: 1px solid #cbd5e1; border-radius: 12px; min-width: 210px;
+    box-shadow: 0 12px 30px rgba(15,23,42,0.22); z-index: 500; overflow: hidden;
+    display: none;
+  }
+  .dots-menu.open { display: block; }
+  .dots-item {
+    width: 100%; background: #fff; color: #0f172a; border: 0; border-bottom: 1px solid #f1f5f9;
+    padding: 11px 14px; text-align: right; font-size: 13px; font-weight: 700;
+    display: flex; align-items: center; gap: 8px; cursor: pointer; border-radius: 0;
+  }
+  .dots-item:last-child { border-bottom: 0; }
+  .dots-item:hover { background: #f8fafc; }
+  .dots-item.danger { color: #b91c1c; }
+
+  .action-bar {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px;
+  }
+  @media (max-width: 560px) {
+    .action-bar { grid-template-columns: 1fr 1fr; }
+    .action-bar .span-mobile { grid-column: 1 / -1; }
+  }
+
   button {
-    border: 0; border-radius: 10px; padding: 8px 14px; font-weight: 700; cursor: pointer; font-size: 13px;
+    border: 0; border-radius: 10px; padding: 10px 12px; font-weight: 800; cursor: pointer; font-size: 13px;
   }
   .btn-green { background: #107c41; color: #fff; }
   .btn-red { background: #b91c1c; color: #fff; }
   .btn-navy { background: #0369a1; color: #fff; }
-  .btn-dark { background: #1e293b; color: #fff; }
+  .btn-dark { background: #0f2942; color: #fff; }
   .btn-amber { background: #b45309; color: #fff; }
   .btn-light { background: #e2e8f0; color: #0f172a; }
 
-  .tabs { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-  .tab-btn { flex: 1; min-width: 140px; padding: 9px; border-radius: 10px; background: #e2e8f0; color: #0f172a; font-weight: 800; }
+  .tabs {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px;
+  }
+  @media (max-width: 640px) {
+    .tabs { grid-template-columns: repeat(2, 1fr); }
+  }
+  .tab-btn {
+    padding: 10px 8px; border-radius: 10px; background: #e2e8f0; color: #0f2942;
+    font-weight: 800; font-size: 12.5px; text-align: center;
+  }
   .tab-btn.active { background: #0f2942; color: #fff; }
   .tab-btn.has-items { border: 2px solid #107c41; }
 
@@ -222,19 +262,25 @@
   <div id="mainSection" style="display:none;">
     <div class="topbar">
       <h1>🖨️ سنداتي والطباعة السريعة</h1>
-      <div class="controls">
-        <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
-        <button class="btn-dark" onclick="printFinalReport()">📊 طباعة التقرير النهائي</button>
-        <button class="btn-red" onclick="printAll()">🖨️ طباعة الكل A4</button>
-        <button class="btn-amber" onclick="managePassword()">🔑 كلمة المرور</button>
-        <button class="btn-light" onclick="lockNow()">🔒 قفل</button>
-        <button class="btn-light" onclick="logout()">خروج</button>
+      <div class="topbar-right">
+        <button class="dots-btn" onclick="toggleMenu(event)" title="خيارات الجهاز وكلمة المرور">⋮</button>
+        <div id="dotsMenu" class="dots-menu">
+          <button class="dots-item" onclick="closeMenu(); managePassword();">🔑 ضبط / تغيير كلمة المرور</button>
+          <button class="dots-item" onclick="closeMenu(); lockNow();">🔒 قفل الشاشة الآن</button>
+          <button class="dots-item danger" onclick="closeMenu(); logout();">🚪 تسجيل الخروج</button>
+        </div>
       </div>
     </div>
 
+    <div class="action-bar">
+      <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
+      <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
+      <button class="btn-red span-mobile" onclick="printAll()">🖨️ طباعة الكل A4</button>
+    </div>
+
     <div class="tabs">
-      <button id="tabActive" class="tab-btn active" onclick="setTab('active')">📋 التقرير الحالي (<span id="cntActive">0</span>)</button>
-      <button id="tabArchive" class="tab-btn" onclick="setTab('archive')">📜 الأرشيف المحفوظ (<span id="cntArchive">0</span>)</button>
+      <button id="tabActive" class="tab-btn active" onclick="setTab('active')">📋 الحالي (<span id="cntActive">0</span>)</button>
+      <button id="tabArchive" class="tab-btn" onclick="setTab('archive')">📜 الأرشيف (<span id="cntArchive">0</span>)</button>
       <button id="tabSearch" class="tab-btn" onclick="setTab('search')">🔍 بحث / محذوف (<span id="cntAll">0</span>)</button>
       <button id="tabQuick" class="tab-btn" onclick="setTab('quick')">📄 أوراق وفواتير (<span id="cntQuick">0</span>)</button>
     </div>
@@ -282,6 +328,15 @@ if (!clientKey) {
 let allMyVouchers = [];
 let quickPrintItems = [];
 let activeTab = "active";
+
+function toggleMenu(e) {
+  e.stopPropagation();
+  document.getElementById("dotsMenu").classList.toggle("open");
+}
+function closeMenu() {
+  document.getElementById("dotsMenu").classList.remove("open");
+}
+document.addEventListener("click", () => closeMenu());
 
 function checkLockOnBoot() {
   const savedPin = localStorage.getItem("vouch_pc_pin") || "";
@@ -334,7 +389,7 @@ function managePassword() {
   } else {
     localStorage.setItem("vouch_pc_pin", newPin.trim());
     sessionStorage.setItem("vouch_unlocked", "1");
-    alert("✅ تم حفظ كلمة المرور بنجاح — يمكنك قفل الشاشة بزر 🔒 قفل");
+    alert("✅ تم حفظ كلمة المرور بنجاح — يمكنك قفل الشاشة من قائمة ⋮");
   }
 }
 
