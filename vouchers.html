@@ -1313,8 +1313,10 @@ async function submitNewVoucher() {
       headers: { "Content-Type": "application/json", "X-Device-Id": deviceId, "X-Client-Key": clientKey },
       body: JSON.stringify(isEdit ? { action: "edit", id: editingVoucherId, voucher } : { action: "add", voucher })
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "فشل الحفظ");
+    const raw = await res.text();
+    let data = {};
+    try { data = JSON.parse(raw); } catch (_) {}
+    if (!res.ok) throw new Error(data.error || `فشل الحفظ (HTTP ${res.status}): ${raw.slice(0, 100)}`);
     await loadVouchers();
     if (isEdit) {
       editingVoucherId = "";
@@ -1345,8 +1347,17 @@ async function voucherAction(action, id = "") {
       headers: { "Content-Type": "application/json", "X-Device-Id": deviceId, "X-Client-Key": clientKey },
       body: JSON.stringify({ action, id })
     });
-    if (res.ok) await loadVouchers();
-  } catch (_) {}
+    const raw = await res.text();
+    let data = {};
+    try { data = JSON.parse(raw); } catch (_) {}
+    if (!res.ok) {
+      alert("❌ " + (data.error || `خطأ من السيرفر (HTTP ${res.status}): ${raw.slice(0, 100)}`));
+      return;
+    }
+    await loadVouchers();
+  } catch (e) {
+    alert("❌ تعذر الاتصال بالسيرفر: " + (e && e.message ? e.message : ""));
+  }
 }
 
 function deleteVoucherWithConfirm(id, vNo) {

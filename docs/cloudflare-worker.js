@@ -1,7 +1,7 @@
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-Device-Id, X-Client-Key"
+  "Access-Control-Allow-Headers": "Content-Type, X-Device-Id, X-Client-Key, X-Inv-Admin-Pass, X-Admin-Token"
 };
 
 async function ghFetch(env, path, accept = "application/vnd.github.raw") {
@@ -523,7 +523,8 @@ export default {
         }
         const putRes = await ghPutFile(env, "branch_vouchers.json", toBase64Utf8(JSON.stringify(list)), `Web voucher ${action} by ${devId}`);
         if (!putRes.ok) {
-          return new Response(JSON.stringify({ error: "تعذر حفظ السند في السحابة" }), {
+          const errTxt = await putRes.text().catch(() => "");
+          return new Response(JSON.stringify({ error: `تعذر حفظ السند في السحابة (HTTP ${putRes.status}) ${errTxt.slice(0, 120)}` }), {
             status: 500,
             headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
