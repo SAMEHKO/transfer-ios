@@ -1228,7 +1228,7 @@ function renderAddVoucherChips() {
 
 function renderMerchantSuggestions() {
   const q = (document.getElementById("vAddMerchant").value || "").trim().toLowerCase();
-  const names = Array.from(new Set(allVouchers.map(v => (v.merchantName || "").trim()).filter(Boolean)));
+  const names = Array.from(new Set(allMyVouchers.map(v => (v.merchantName || "").trim()).filter(Boolean)));
   const matches = q ? names.filter(n => n.toLowerCase().includes(q)).slice(0, 8) : names.slice(0, 8);
   document.getElementById("vAddMerchantSugs").innerHTML = matches.map(m =>
     `<button type="button" class="chip-btn sug" onclick="document.getElementById('vAddMerchant').value='${esc(m).replace(/'/g, "\'")}'; document.getElementById('vAddMerchantSugs').innerHTML='';">${esc(m)}</button>`
@@ -1253,7 +1253,7 @@ function openAddVoucherModal() {
 }
 
 function openEditVoucherModal(id) {
-  const v = allVouchers.find(x => x.id === id);
+  const v = allMyVouchers.find(x => x.id === id);
   if (!v) return;
   editingVoucherId = id;
   document.getElementById("vAddModalTitle").textContent = `✏️ تعديل السند #${v.voucherNo || ""}`;
