@@ -294,6 +294,28 @@
   </div>
 </div>
 
+<div id="vouchLockSettingsModal" class="lock-overlay" style="display:none;" onclick="if(event.target===this) closeLockSettings()">
+  <div class="lock-card" style="text-align:right;max-width:360px;">
+    <h3 style="margin:0 0 10px;text-align:center;">🔒 إعدادات قفل الشاشة</h3>
+    <label style="font-size:12px;font-weight:700;color:#334155;display:block;">كلمة المرور (اتركها فارغة لإلغاء القفل):</label>
+    <input type="password" id="vouchSetPinInput" placeholder="أدخل كلمة المرور" style="margin:6px 0 10px;letter-spacing:1px;font-size:15px;">
+    <label style="font-size:12px;font-weight:700;color:#334155;display:block;">القفل التلقائي بعد (بالدقائق):</label>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;">
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='1'">1 د</button>
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='3'">3 د</button>
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='5'">5 د</button>
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='10'">10 د</button>
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='15'">15 د</button>
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='0'">إيقاف</button>
+    </div>
+    <input type="number" min="0" id="vouchSetMinsInput" placeholder="الدقائق (0 = إيقاف)" style="margin:6px 0 12px;font-size:15px;">
+    <div style="display:flex;gap:8px;">
+      <button type="button" class="btn-navy" style="flex:1;" onclick="saveLockSettings()">💾 حفظ</button>
+      <button type="button" style="flex:1;background:#64748b;color:#fff;border:0;border-radius:10px;font-weight:700;cursor:pointer;" onclick="closeLockSettings()">إلغاء</button>
+    </div>
+  </div>
+</div>
+
 <div class="screen-only">
   <div id="authSection" class="auth-box" style="display:none;">
     <h2>🖨️ الطباعة السريعة للسندات</h2>
@@ -306,10 +328,11 @@
   <div id="mainSection" style="display:none;">
     <div class="topbar">
       <h1>🖨️ سنداتي والطباعة السريعة</h1>
-      <div class="topbar-right">
+      <div class="topbar-right" style="display:flex;align-items:center;gap:8px;">
+        <span id="vouchLockBadge" onclick="openLockSettings()" style="display:none;font-size:11px;background:rgba(255,255,255,0.18);color:#fff;padding:4px 9px;border-radius:999px;font-weight:700;cursor:pointer;white-space:nowrap;"></span>
         <button class="dots-btn" onclick="toggleMenu(event)" title="خيارات الجهاز وكلمة المرور">⋮</button>
         <div id="dotsMenu" class="dots-menu">
-          <button class="dots-item" onclick="closeMenu(); managePassword();">🔑 ضبط / تغيير كلمة المرور</button>
+          <button class="dots-item" onclick="closeMenu(); openLockSettings();">🔑 كلمة المرور والقفل التلقائي (<span id="vouchTimeoutLbl">10</span> د)</button>
           <button class="dots-item" onclick="closeMenu(); lockNow();">🔒 قفل الشاشة الآن</button>
           <button class="dots-item danger" onclick="closeMenu(); logout();">🚪 تسجيل الخروج</button>
         </div>
@@ -414,12 +437,39 @@ function checkLockOnBoot() {
   }
 }
 
+function getVouchTimeoutMins() {
+  const raw = localStorage.getItem("vouch_lock_minutes");
+  const n = raw === null ? 10 : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 10;
+}
+
+function updateVouchLockStatusUI() {
+  const mins = getVouchTimeoutMins();
+  const pin = localStorage.getItem("vouch_pc_pin") || "";
+  const lbl = document.getElementById("vouchTimeoutLbl");
+  if (lbl) lbl.textContent = mins > 0 ? String(mins) : "متوقف";
+  const badge = document.getElementById("vouchLockBadge");
+  if (badge) {
+    if (pin && mins > 0) {
+      badge.textContent = `🔒 ${mins} د`;
+      badge.style.display = "inline-block";
+    } else if (pin) {
+      badge.textContent = "🔒 يدوي";
+      badge.style.display = "inline-block";
+    } else {
+      badge.style.display = "none";
+    }
+  }
+}
+
 function unlockScreen() {
   const savedPin = localStorage.getItem("vouch_pc_pin") || "";
   const val = document.getElementById("unlockInput").value;
   if (val === savedPin) {
     sessionStorage.setItem("vouch_unlocked", "1");
     document.getElementById("lockOverlay").style.display = "none";
+    vouchLastActivity = Date.now();
+    resetIdleTimer();
   } else {
     document.getElementById("unlockErr").textContent = "❌ كلمة المرور غير صحيحة";
   }
@@ -428,33 +478,50 @@ function unlockScreen() {
 function lockNow() {
   const savedPin = localStorage.getItem("vouch_pc_pin") || "";
   if (!savedPin) {
-    managePassword();
+    openLockSettings();
     return;
   }
   sessionStorage.removeItem("vouch_unlocked");
   checkLockOnBoot();
 }
 
-function managePassword() {
-  const currentPin = localStorage.getItem("vouch_pc_pin") || "";
-  if (currentPin) {
-    const verify = prompt("أدخل كلمة المرور الحالية لتغييرها أو حذفها:");
-    if (verify === null) return;
-    if (verify !== currentPin) {
-      alert("❌ كلمة المرور الحالية غير صحيحة");
-      return;
-    }
+function openLockSettings() {
+  const curPin = localStorage.getItem("vouch_pc_pin") || "";
+  const curMins = getVouchTimeoutMins();
+  document.getElementById("vouchSetPinInput").value = curPin;
+  document.getElementById("vouchSetMinsInput").value = String(curMins);
+  document.getElementById("vouchLockSettingsModal").style.display = "flex";
+}
+
+function closeLockSettings() {
+  document.getElementById("vouchLockSettingsModal").style.display = "none";
+}
+
+function saveLockSettings() {
+  const np = (document.getElementById("vouchSetPinInput").value || "").trim();
+  const minsRaw = Number((document.getElementById("vouchSetMinsInput").value || "0").trim());
+  if (!Number.isFinite(minsRaw) || minsRaw < 0) {
+    alert("❌ أدخل رقماً صحيحاً للدقائق (0 لإيقاف التلقائي)");
+    return;
   }
-  const newPin = prompt("أدخل كلمة المرور الجديدة للجهاز (اتركها فارغة لإلغاء القفل):");
-  if (newPin === null) return;
-  if (!newPin.trim()) {
+  localStorage.setItem("vouch_lock_minutes", String(minsRaw));
+  if (!np) {
     localStorage.removeItem("vouch_pc_pin");
     sessionStorage.removeItem("vouch_unlocked");
-    alert("✅ تم إلغاء كلمة المرور");
   } else {
-    localStorage.setItem("vouch_pc_pin", newPin.trim());
+    localStorage.setItem("vouch_pc_pin", np);
     sessionStorage.setItem("vouch_unlocked", "1");
-    alert("✅ تم حفظ كلمة المرور بنجاح — يمكنك قفل الشاشة من قائمة ⋮");
+  }
+  closeLockSettings();
+  updateVouchLockStatusUI();
+  vouchLastActivity = Date.now();
+  resetIdleTimer();
+  if (!np) {
+    alert("✅ تم إلغاء كلمة المرور");
+  } else if (minsRaw === 0) {
+    alert("✅ تم حفظ كلمة المرور (القفل اليدوي فقط)");
+  } else {
+    alert(`✅ تم الحفظ: سيتم قفل الشاشة تلقائياً بعد ${minsRaw} دقيقة`);
   }
 }
 
@@ -512,27 +579,38 @@ function logout() {
   localStorage.removeItem("vouch_device_label");
   deviceId = "";
   deviceLabel = "";
-  let idleTimer = null;
+  init();
+}
+
+let idleTimer = null;
+let vouchLastActivity = Date.now();
+function checkVouchIdleElapsed() {
+  const savedPin = localStorage.getItem("vouch_pc_pin") || "";
+  const mins = getVouchTimeoutMins();
+  if (!savedPin || mins <= 0) return;
+  if (document.getElementById("lockOverlay").style.display === "flex") return;
+  if (Date.now() - vouchLastActivity >= mins * 60 * 1000) {
+    sessionStorage.removeItem("vouch_unlocked");
+    checkLockOnBoot();
+  }
+}
 function resetIdleTimer() {
+  vouchLastActivity = Date.now();
   if (idleTimer) clearTimeout(idleTimer);
   const savedPin = localStorage.getItem("vouch_pc_pin") || "";
-  if (!savedPin) return;
+  const mins = getVouchTimeoutMins();
+  if (!savedPin || mins <= 0) return;
   if (document.getElementById("lockOverlay").style.display === "flex") return;
-  idleTimer = setTimeout(() => {
-    const pinNow = localStorage.getItem("vouch_pc_pin") || "";
-    if (pinNow) {
-      sessionStorage.removeItem("vouch_unlocked");
-      checkLockOnBoot();
-    }
-  }, 10 * 60 * 1000);
+  idleTimer = setTimeout(checkVouchIdleElapsed, mins * 60 * 1000);
 }
 ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "click"].forEach(ev => {
   document.addEventListener(ev, resetIdleTimer, { passive: true });
 });
-
-init();
-resetIdleTimer();
-}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkVouchIdleElapsed();
+});
+window.addEventListener("focus", checkVouchIdleElapsed);
+setInterval(checkVouchIdleElapsed, 15000);
 
 async function ensureDeviceLabel() {
   if (!deviceId || deviceLabel) return;
@@ -929,6 +1007,8 @@ setInterval(() => {
 }, 5000);
 
 init();
+updateVouchLockStatusUI();
+resetIdleTimer();
 </script>
 </body>
 </html>

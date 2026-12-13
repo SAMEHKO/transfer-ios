@@ -529,15 +529,83 @@
       background: #e3f2fd;
       color: #0d47a1;
     }
+    .ios-dots-wrap { position: relative; display: inline-block; }
+    .ios-dots-btn {
+      background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 999px; width: 32px; height: 32px; font-size: 18px; font-weight: 900;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+    }
+    .ios-dots-menu {
+      position: absolute; top: 38px; left: 0; background: #fff; color: #0f172a;
+      border: 1px solid #cbd5e1; border-radius: 12px; min-width: 215px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.25); z-index: 600; overflow: hidden; display: none;
+    }
+    .ios-dots-menu.open { display: block; }
+    .ios-dots-item {
+      width: 100%; background: #fff; color: #0f172a; border: 0; border-bottom: 1px solid #f1f5f9;
+      padding: 11px 14px; text-align: right; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .ios-dots-item:last-child { border-bottom: 0; }
+    .ios-lock-overlay {
+      position: fixed; inset: 0; background: rgba(15, 41, 66, 0.96); z-index: 9999;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .ios-lock-overlay.hidden { display: none; }
+    .ios-lock-card {
+      background: #fff; border-radius: 16px; padding: 22px; max-width: 340px; width: 100%;
+      text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+    }
+    .ios-lock-card input {
+      width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px;
+      font-size: 18px; text-align: center; margin: 12px 0; letter-spacing: 3px;
+    }
   </style>
 </head>
 <body>
-  <img src="./bg_logo.png" alt="السعر المنافس" class="bg-watermark" />
+  <div id="iosLockOverlay" class="ios-lock-overlay hidden">
+    <div class="ios-lock-card">
+      <h2 style="margin:0 0 6px;">🔒 الشاشة مقفلة</h2>
+      <p style="font-size:13px;color:#475569;margin:0;">أدخل كلمة المرور لفتح الصفحة</p>
+      <input type="password" id="iosUnlockInput" placeholder="كلمة المرور" onkeydown="if(event.key==='Enter') unlockIosScreen()">
+      <button class="btn" style="width:100%;" onclick="unlockIosScreen()">فتح الشاشة</button>
+      <p id="iosUnlockErr" style="color:#b91c1c;font-size:12px;margin-top:8px;"></p>
+    </div>
+  </div>
+  <div id="iosLockSettingsModal" class="ios-lock-overlay hidden" onclick="if(event.target===this) closeIosLockSettings()">
+    <div class="ios-lock-card" style="text-align:right;max-width:360px;">
+      <h3 style="margin:0 0 10px;text-align:center;">🔒 إعدادات قفل الشاشة</h3>
+      <label style="font-size:12px;font-weight:700;color:#334155;">كلمة المرور (اتركها فارغة لإلغاء القفل):</label>
+      <input type="password" id="iosSetPinInput" placeholder="أدخل كلمة المرور" style="margin:6px 0 10px;letter-spacing:1px;font-size:15px;">
+      <label style="font-size:12px;font-weight:700;color:#334155;">القفل التلقائي بعد (بالدقائق):</label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;">
+        <button type="button" class="pill-btn" style="background:#e2e8f0;color:#0f172a;" onclick="document.getElementById('iosSetMinsInput').value='1'">1 د</button>
+        <button type="button" class="pill-btn" style="background:#e2e8f0;color:#0f172a;" onclick="document.getElementById('iosSetMinsInput').value='3'">3 د</button>
+        <button type="button" class="pill-btn" style="background:#e2e8f0;color:#0f172a;" onclick="document.getElementById('iosSetMinsInput').value='5'">5 د</button>
+        <button type="button" class="pill-btn" style="background:#e2e8f0;color:#0f172a;" onclick="document.getElementById('iosSetMinsInput').value='10'">10 د</button>
+        <button type="button" class="pill-btn" style="background:#e2e8f0;color:#0f172a;" onclick="document.getElementById('iosSetMinsInput').value='15'">15 د</button>
+        <button type="button" class="pill-btn" style="background:#e2e8f0;color:#0f172a;" onclick="document.getElementById('iosSetMinsInput').value='0'">إيقاف</button>
+      </div>
+      <input type="number" min="0" id="iosSetMinsInput" placeholder="الدقائق (0 = إيقاف)" style="margin:6px 0 12px;font-size:15px;">
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn" style="flex:1;" onclick="saveIosLockSettings()">💾 حفظ</button>
+        <button type="button" class="btn" style="flex:1;background:#64748b;" onclick="closeIosLockSettings()">إلغاء</button>
+      </div>
+    </div>
+  </div>
+  <img src="./logo_watermark.png" alt="السعر المنافس" class="bg-watermark" />
   <header>
     <h1>🔍 تشييك الفروع</h1>
     <div class="hdr-actions">
       <span id="lastUpdateBadge" class="hidden" style="font-size:11px;color:rgba(255,255,255,0.92);font-weight:600;white-space:nowrap;"></span>
+      <span id="iosLockBadge" class="hidden" onclick="openIosLockSettings()" style="font-size:11px;background:rgba(255,255,255,0.18);color:#fff;padding:4px 8px;border-radius:999px;font-weight:700;cursor:pointer;white-space:nowrap;"></span>
       <button class="pill-btn hidden" id="btnRefresh" onclick="syncInventory(true)">🔄 تحديث</button>
+      <div id="iosLockMenuWrap" class="ios-dots-wrap hidden">
+        <button class="ios-dots-btn" onclick="toggleIosMenu(event)" title="القائمة">⋮</button>
+        <div id="iosDotsMenu" class="ios-dots-menu">
+          <button class="ios-dots-item" onclick="closeIosMenu(); openIosLockSettings();">🔑 كلمة المرور والقفل التلقائي (<span id="iosTimeoutLbl">10</span> د)</button>
+          <button class="ios-dots-item" onclick="closeIosMenu(); lockIosNow();">🔒 قفل الشاشة الآن</button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -565,6 +633,11 @@
 
       <!-- تبويب تشييك الفروع -->
       <div id="checkTab">
+        <div id="invAdminBar" class="hidden" style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+          <input type="file" id="invExcelInput" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleIosExcelUpload(event)" />
+          <button id="btnIosInvUpload" class="btn hidden" style="flex:1;min-width:140px;background:#107c41;" onclick="document.getElementById('invExcelInput').click()">📤 رفع مخزون (Excel)</button>
+          <button id="btnIosInvDelete" class="btn hidden" style="flex:1;min-width:140px;background:#b91c1c;" onclick="handleIosInvDelete()">🗑️ حذف المخزون</button>
+        </div>
         <div class="card">
           <div class="search-row">
             <button class="btn-search-start" onclick="searchExact()">🔍 بحث</button>
@@ -717,6 +790,8 @@ async function enterApp() {
   document.getElementById("btnRefresh").classList.remove("hidden");
 
   const d = state.device;
+  setupIosWebLock(true);
+  setupIosInvAdminButtons(d);
   const canTransfer = !!(d.allowTransferTab && d.allowSubmissions);
   document.getElementById("tabsBar").classList.toggle("hidden", !canTransfer);
   document.getElementById("tabTransferBtn").classList.toggle("hidden", !canTransfer);
@@ -813,6 +888,7 @@ async function syncInventory(force) {
     if (force) showMsg("syncBanner", "جاري تحديث المخزون...", "");
     try {
       state.device = await verifyAccess(cfg);
+      setupIosInvAdminButtons(state.device);
     } catch (authErr) {
       const msg = String(authErr && authErr.message || "");
       if (msg.includes("غير مفعّل") || msg.includes("غير مصرح") || msg.includes("إيقاف") || msg.includes("تجميد") || msg.includes("موقوف") || msg.includes("مرتبط بجهاز آخر")) {
@@ -1608,6 +1684,297 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
   }
 });
+
+let iosCanLock = true;
+let iosIdleTimer = null;
+let iosLastActivity = Date.now();
+
+function toggleIosMenu(e) {
+  e.stopPropagation();
+  document.getElementById("iosDotsMenu").classList.toggle("open");
+}
+function closeIosMenu() {
+  const m = document.getElementById("iosDotsMenu");
+  if (m) m.classList.remove("open");
+}
+document.addEventListener("click", () => closeIosMenu());
+
+function getIosTimeoutMins() {
+  const raw = localStorage.getItem("ios_lock_minutes");
+  const n = raw === null ? 10 : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 10;
+}
+
+function updateIosLockStatusUI() {
+  const mins = getIosTimeoutMins();
+  const pin = localStorage.getItem("ios_lock_pin") || "";
+  const lbl = document.getElementById("iosTimeoutLbl");
+  if (lbl) lbl.textContent = mins > 0 ? String(mins) : "متوقف";
+  const badge = document.getElementById("iosLockBadge");
+  if (badge) {
+    if (pin && mins > 0) {
+      badge.textContent = `🔒 ${mins} د`;
+      badge.classList.remove("hidden");
+    } else if (pin) {
+      badge.textContent = "🔒 يدوي";
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+  }
+}
+
+function setupIosWebLock(allowed) {
+  iosCanLock = !!allowed;
+  const wrap = document.getElementById("iosLockMenuWrap");
+  if (wrap) wrap.classList.toggle("hidden", !iosCanLock);
+  updateIosLockStatusUI();
+  checkIosLockOnBoot();
+  resetIosIdleTimer();
+}
+
+function checkIosLockOnBoot() {
+  const ov = document.getElementById("iosLockOverlay");
+  if (!ov) return;
+  const pin = localStorage.getItem("ios_lock_pin") || "";
+  if (iosCanLock && pin && sessionStorage.getItem("ios_unlocked") !== "1") {
+    ov.classList.remove("hidden");
+    document.getElementById("iosUnlockInput").value = "";
+    document.getElementById("iosUnlockErr").textContent = "";
+  } else {
+    ov.classList.add("hidden");
+  }
+}
+
+function unlockIosScreen() {
+  const pin = localStorage.getItem("ios_lock_pin") || "";
+  const val = document.getElementById("iosUnlockInput").value;
+  if (val === pin) {
+    sessionStorage.setItem("ios_unlocked", "1");
+    document.getElementById("iosLockOverlay").classList.add("hidden");
+    iosLastActivity = Date.now();
+    resetIosIdleTimer();
+  } else {
+    document.getElementById("iosUnlockErr").textContent = "❌ كلمة المرور غير صحيحة";
+  }
+}
+
+function lockIosNow() {
+  if (!iosCanLock) return;
+  const pin = localStorage.getItem("ios_lock_pin") || "";
+  if (!pin) {
+    openIosLockSettings();
+    return;
+  }
+  sessionStorage.removeItem("ios_unlocked");
+  checkIosLockOnBoot();
+}
+
+function openIosLockSettings() {
+  const curPin = localStorage.getItem("ios_lock_pin") || "";
+  const curMins = getIosTimeoutMins();
+  document.getElementById("iosSetPinInput").value = curPin;
+  document.getElementById("iosSetMinsInput").value = String(curMins);
+  document.getElementById("iosLockSettingsModal").classList.remove("hidden");
+}
+
+function closeIosLockSettings() {
+  document.getElementById("iosLockSettingsModal").classList.add("hidden");
+}
+
+function saveIosLockSettings() {
+  const np = (document.getElementById("iosSetPinInput").value || "").trim();
+  const minsRaw = Number((document.getElementById("iosSetMinsInput").value || "0").trim());
+  if (!Number.isFinite(minsRaw) || minsRaw < 0) {
+    alert("❌ أدخل رقماً صحيحاً للدقائق (0 لإيقاف التلقائي)");
+    return;
+  }
+  localStorage.setItem("ios_lock_minutes", String(minsRaw));
+  if (!np) {
+    localStorage.removeItem("ios_lock_pin");
+    sessionStorage.removeItem("ios_unlocked");
+  } else {
+    localStorage.setItem("ios_lock_pin", np);
+    sessionStorage.setItem("ios_unlocked", "1");
+  }
+  closeIosLockSettings();
+  updateIosLockStatusUI();
+  iosLastActivity = Date.now();
+  resetIosIdleTimer();
+  if (!np) {
+    alert("✅ تم إلغاء كلمة مرور القفل");
+  } else if (minsRaw === 0) {
+    alert("✅ تم حفظ كلمة المرور (القفل اليدوي فقط)");
+  } else {
+    alert(`✅ تم الحفظ: سيتم قفل الشاشة تلقائياً بعد ${minsRaw} دقيقة`);
+  }
+}
+
+function checkIdleElapsedAndLock() {
+  if (!iosCanLock) return;
+  const pin = localStorage.getItem("ios_lock_pin") || "";
+  const mins = getIosTimeoutMins();
+  if (!pin || mins <= 0) return;
+  const ov = document.getElementById("iosLockOverlay");
+  if (ov && !ov.classList.contains("hidden")) return;
+  if (Date.now() - iosLastActivity >= mins * 60 * 1000) {
+    sessionStorage.removeItem("ios_unlocked");
+    checkIosLockOnBoot();
+  }
+}
+
+function resetIosIdleTimer() {
+  iosLastActivity = Date.now();
+  if (iosIdleTimer) clearTimeout(iosIdleTimer);
+  if (!iosCanLock) return;
+  const pin = localStorage.getItem("ios_lock_pin") || "";
+  const mins = getIosTimeoutMins();
+  if (!pin || mins <= 0) return;
+  const ov = document.getElementById("iosLockOverlay");
+  if (ov && !ov.classList.contains("hidden")) return;
+  iosIdleTimer = setTimeout(checkIdleElapsedAndLock, mins * 60 * 1000);
+}
+["mousemove", "mousedown", "keydown", "touchstart", "scroll", "click"].forEach(ev => {
+  document.addEventListener(ev, resetIosIdleTimer, { passive: true });
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkIdleElapsedAndLock();
+});
+window.addEventListener("focus", checkIdleElapsedAndLock);
+setInterval(checkIdleElapsedAndLock, 15000);
+
+function setupIosInvAdminButtons(d) {
+  const canUp = !!(d && d.allowInventoryUpload);
+  const canDel = !!(d && d.allowInventoryDelete);
+  const bar = document.getElementById("invAdminBar");
+  const bUp = document.getElementById("btnIosInvUpload");
+  const bDel = document.getElementById("btnIosInvDelete");
+  if (bUp) bUp.classList.toggle("hidden", !canUp);
+  if (bDel) bDel.classList.toggle("hidden", !canDel);
+  if (bar) bar.classList.toggle("hidden", !(canUp || canDel));
+}
+
+function loadSheetJsLib() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+    sc.onload = () => res();
+    sc.onerror = () => rej(new Error("تعذر تحميل مكتبة قراءة الإكسل"));
+    document.head.appendChild(sc);
+  });
+}
+
+async function gzipTextToBase64(text) {
+  const cs = new CompressionStream("gzip");
+  const writer = cs.writable.getWriter();
+  await writer.write(new TextEncoder().encode(text));
+  await writer.close();
+  const buf = await new Response(cs.readable).arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(bin);
+}
+
+async function handleIosExcelUpload(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    showMsg("syncBanner", "⏳ جاري قراءة وضغط ملف المخزون...", "");
+    await loadSheetJsLib();
+    const ab = await file.arrayBuffer();
+    const wb = window.XLSX.read(ab, { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+    if (!rows || rows.length < 2) throw new Error("الملف فارغ أو لا يحتوي على صفوف");
+
+    const hdr = rows[0].map(h => String(h || "").trim());
+    const findCol = (keys) => hdr.findIndex(h => keys.some(k => h.includes(k)));
+    const cBar = findCol(["باركود", "barcode", "Barcode"]);
+    const cMod = findCol(["رقم الصنف", "الموديل", "الصنف", "itemNumber"]);
+    const cName = findCol(["اسم الصنف", "البيان", "الاسم", "name"]);
+    const cSup = findCol(["المورد", "التاجر", "supplier"]);
+    const cUnit = findCol(["الوحدة", "unit"]);
+    const cPack = findCol(["الشد", "التعبئة", "pack"]);
+    const cCost = findCol(["التكلفة", "سعر الشراء", "cost"]);
+    const cPrice = findCol(["سعر البيع", "السعر", "selling"]);
+    const cBal = findCol(["إجمالي الرصيد", "الرصيد", "الكمية", "balance"]);
+    const cRec = findCol(["الوارد", "received"]);
+    const cLastBuy = findCol(["آخر شراء", "تاريخ الشراء"]);
+    const cLastSale = findCol(["آخر بيع", "تاريخ البيع"]);
+
+    const outRows = [];
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i];
+      const bar = cBar >= 0 ? String(r[cBar] || "").trim() : "";
+      const mod = cMod >= 0 ? String(r[cMod] || "").trim() : "";
+      const nm = cName >= 0 ? String(r[cName] || "").trim() : "";
+      if (!bar && !mod && !nm) continue;
+      outRows.push([
+        bar,
+        mod,
+        nm,
+        cSup >= 0 ? String(r[cSup] || "").trim() : "",
+        cUnit >= 0 ? String(r[cUnit] || "").trim() : "",
+        cPack >= 0 ? String(r[cPack] || "").trim() : "",
+        cCost >= 0 ? String(r[cCost] || "").trim() : "",
+        cPrice >= 0 ? String(r[cPrice] || "").trim() : "",
+        cBal >= 0 ? String(r[cBal] || "0").trim() : "0",
+        cRec >= 0 ? String(r[cRec] || "0").trim() : "0",
+        cLastBuy >= 0 ? String(r[cLastBuy] || "").trim() : "",
+        cLastSale >= 0 ? String(r[cLastSale] || "").trim() : "",
+        []
+      ]);
+    }
+    if (!outRows.length) throw new Error("لم يتم العثور على أصناف صالحة في الملف");
+
+    showMsg("syncBanner", `⏳ جاري رفع ${outRows.length} صنف إلى السحابة...`, "");
+    const gzipBase64 = await gzipTextToBase64(JSON.stringify(outRows));
+    const res = await fetch(`${state.config.workerUrl}/upload-inventory`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Id": state.config.deviceId,
+        "X-Client-Key": getClientKey()
+      },
+      body: JSON.stringify({ gzipBase64, count: outRows.length })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "فشل رفع المخزون");
+    showMsg("syncBanner", `✅ تم رفع ${outRows.length} صنف بنجاح`, "ok");
+    await syncInventory(true);
+  } catch (err) {
+    showMsg("syncBanner", "❌ " + (err && err.message ? err.message : "تعذر رفع الملف"), "err");
+  }
+}
+
+async function handleIosInvDelete() {
+  if (!confirm("هل أنت متأكد من حذف بيانات المخزون بالكامل من السحابة؟")) return;
+  try {
+    showMsg("syncBanner", "⏳ جاري حذف المخزون...", "");
+    const res = await fetch(`${state.config.workerUrl}/delete-inventory`, {
+      method: "POST",
+      headers: {
+        "X-Device-Id": state.config.deviceId,
+        "X-Client-Key": getClientKey()
+      }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "فشل حذف المخزون");
+    state.inventory = [];
+    state.byBarcode.clear();
+    state.byModel.clear();
+    await idbSet("inv_raw", []);
+    showMsg("syncBanner", "✅ تم حذف المخزون بنجاح", "ok");
+  } catch (err) {
+    showMsg("syncBanner", "❌ " + (err && err.message ? err.message : "تعذر حذف المخزون"), "err");
+  }
+}
 </script>
 </body>
 </html>

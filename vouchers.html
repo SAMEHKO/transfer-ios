@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>الطباعة السريعة للسندات والتقرير النهائي — السعر المنافس</title>
+<style>
+  @page { margin: 10mm; }
+  @page landscape_page { size: A4 landscape; margin: 10mm; }
+  @page portrait_page { size: A4 portrait; margin: 12mm; }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+  body {
+    margin: 0; background: #f1f5f9; color: #0f172a; position: relative; min-height: 100vh;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0;
+    background: url("logo_watermark.png") center center / 340px no-repeat;
+    opacity: 0.08; pointer-events: none; z-index: 0;
+  }
+
+  .screen-only { padding: 14px; max-width: 1020px; margin: 0 auto; position: relative; z-index: 1; }
+  .topbar {
+    background: linear-gradient(135deg, #0f2942 0%, #1e3a5f 100%);
+    color: #fff; padding: 14px 16px; border-radius: 14px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    margin-bottom: 10px; position: relative; box-shadow: 0 4px 14px rgba(15,41,66,0.16);
+  }
+  .topbar h1 { margin: 0; font-size: 18px; font-weight: 900; }
+  .topbar-right { display: flex; align-items: center; gap: 8px; position: relative; }
+
+  .dots-btn {
+    background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.25);
+    width: 38px; height: 38px; border-radius: 10px; font-size: 20px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+  }
+  .dots-btn:hover { background: rgba(255,255,255,0.24); }
+  .dots-menu {
+    position: absolute; top: 46px; left: 0; background: #fff; color: #0f172a;
+    border: 1px solid #cbd5e1; border-radius: 12px; min-width: 210px;
+    box-shadow: 0 12px 30px rgba(15,23,42,0.22); z-index: 500; overflow: hidden;
+    display: none;
+  }
+  .dots-menu.open { display: block; }
+  .dots-item {
+    width: 100%; background: #fff; color: #0f172a; border: 0; border-bottom: 1px solid #f1f5f9;
+    padding: 11px 14px; text-align: right; font-size: 13px; font-weight: 700;
+    display: flex; align-items: center; gap: 8px; cursor: pointer; border-radius: 0;
+  }
+  .dots-item:last-child { border-bottom: 0; }
+  .dots-item:hover { background: #f8fafc; }
+  .dots-item.danger { color: #b91c1c; }
+
+  .action-bar {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px;
+  }
+  @media (max-width: 560px) {
+    .action-bar { grid-template-columns: 1fr 1fr; }
+    .action-bar .span-mobile { grid-column: 1 / -1; }
+  }
+
+  button {
+    border: 0; border-radius: 10px; padding: 10px 12px; font-weight: 800; cursor: pointer; font-size: 13px;
+  }
+  .btn-green { background: #107c41; color: #fff; }
+  .btn-red { background: #b91c1c; color: #fff; }
+  .btn-navy { background: #0369a1; color: #fff; }
+  .btn-dark { background: #0f2942; color: #fff; }
+  .btn-amber { background: #b45309; color: #fff; }
+  .btn-light { background: #e2e8f0; color: #0f172a; }
+
+  .tabs {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px;
+  }
+  @media (max-width: 640px) {
+    .tabs { grid-template-columns: repeat(2, 1fr); }
+  }
+  .tab-btn {
+    padding: 10px 8px; border-radius: 10px; background: #e2e8f0; color: #0f2942;
+    font-weight: 800; font-size: 12.5px; text-align: center;
+  }
+  .tab-btn.active { background: #0f2942; color: #fff; }
+  .tab-btn.has-items { border: 2px solid #107c41; }
+
+  .filter-bar {
+    background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 14px;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px;
+    font-size: 13px; font-weight: 700;
+  }
+  .filter-bar input {
+    padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;
+  }
+  .filter-bar input[type="text"] { flex: 1; min-width: 220px; }
+
+  .auth-box {
+    background: #fff; border: 1px solid #cbd5e1; border-radius: 14px; padding: 20px;
+    max-width: 420px; margin: 40px auto; text-align: center;
+  }
+  .auth-box input {
+    width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 10px;
+    font-size: 14px; text-align: center; margin: 10px 0;
+  }
+
+  .status-bar {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 14px;
+    display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #475569;
+    margin-bottom: 12px; flex-wrap: wrap; gap: 8px;
+  }
+  .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .v-card {
+    background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  }
+  .v-card.is-deleted { border-color: #fca5a5; background: #fff5f5; }
+  .v-card.is-printed { border-color: #86efac; background: #f0fdf4; }
+  .v-print-status {
+    font-size: 11.5px; font-weight: 900; padding: 4px 10px; border-radius: 8px;
+    display: inline-block; align-self: flex-start;
+  }
+  .v-print-done { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+  .v-print-wait { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+  .v-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .v-no { font-weight: 900; color: #b91c1c; font-size: 16px; }
+  .v-carton { background: #fef2f2; color: #991b1b; border: 1px solid #fca5a5; padding: 4px 10px; border-radius: 8px; font-weight: 900; font-size: 13px; }
+  .v-badge { padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; }
+  .badge-active { background: #dcfce7; color: #166534; }
+  .badge-arch { background: #dbeafe; color: #1e40af; }
+  .badge-del { background: #fee2e2; color: #991b1b; }
+  .v-route { font-weight: 900; color: #0f2942; font-size: 15px; line-height: 1.4; }
+  .v-merch { font-size: 15px; color: #0f172a; font-weight: 900; }
+  .v-meta { font-size: 11px; color: #64748b; }
+  .qp-thumb {
+    width: 100%; max-height: 220px; object-fit: contain; border-radius: 8px;
+    border: 1px solid #e2e8f0; background: #f8fafc;
+  }
+  .qp-pdf-box {
+    padding: 26px 12px; text-align: center; background: #fef2f2; border: 1px dashed #fca5a5;
+    border-radius: 8px; font-weight: 900; color: #991b1b; font-size: 15px;
+  }
+  .qp-actions { display: flex; gap: 6px; }
+  .qp-actions button:first-child { flex: 1; }
+
+  .lock-overlay {
+    position: fixed; inset: 0; background: rgba(15, 41, 66, 0.96); z-index: 9999;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .lock-card {
+    background: #fff; border-radius: 16px; padding: 24px; max-width: 360px; width: 100%;
+    text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+  }
+  .lock-card input {
+    width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px;
+    font-size: 18px; text-align: center; margin: 12px 0; letter-spacing: 3px;
+  }
+
+  /* Print Area */
+  #printArea { display: none; }
+  .print-page {
+    page: landscape_page;
+    width: 100%;
+    height: 176mm;
+    max-height: 176mm;
+    overflow: hidden;
+    background: #fff;
+    border: 4px solid #0f2942;
+    border-radius: 12px;
+    padding: 14px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    page-break-after: always;
+    break-after: page;
+    position: relative;
+  }
+  .p-watermark {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 340px; height: auto;
+    opacity: 0.14;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .print-page:last-child { page-break-after: auto; break-after: auto; }
+  .p-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 4px solid #d4af37; padding-bottom: 10px; }
+  .p-brand { display: flex; align-items: center; gap: 10px; }
+  .p-brand img { height: 42px; width: auto; object-fit: contain; }
+  .p-brand h2 { margin: 0; font-size: 26px; font-weight: 900; color: #b91c1c; }
+  .p-brand p { margin: 0; font-size: 14px; color: #475569; font-weight: 700; }
+  .p-meta { display: flex; gap: 22px; align-items: center; font-size: 18px; font-weight: 800; color: #0f2942; }
+  .p-meta .vno-big { font-size: 30px; font-weight: 900; color: #b91c1c; background: #fef2f2; border: 2px solid #fca5a5; padding: 4px 14px; border-radius: 10px; }
+  .p-route {
+    background: #0f2942; color: #fff; border-radius: 16px; padding: 20px 26px;
+    text-align: center; font-size: 48px; font-weight: 900; line-height: 1.3;
+    letter-spacing: 0.3px;
+  }
+  .p-route .from { color: #fde68a; }
+  .p-main { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; flex: 1; margin: 10px 0; }
+  .p-merchant {
+    background: #f8fafc; border: 3px solid #94a3b8; border-radius: 14px; padding: 16px;
+    display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+  }
+  .p-merchant .lbl { font-size: 18px; color: #475569; font-weight: 800; margin-bottom: 8px; }
+  .p-merchant .val { font-size: 44px; font-weight: 900; color: #0f172a; line-height: 1.25; }
+  .p-carton {
+    background: #fef2f2; border: 4px solid #b91c1c; border-radius: 14px; padding: 16px;
+    display: flex; justify-content: center; align-items: center; gap: 24px;
+  }
+  .p-carton .lbl { font-size: 66px; font-weight: 900; color: #991b1b; }
+  .p-carton .num { font-size: 106px; font-weight: 900; color: #fff; background: #b91c1c; padding: 8px 38px; border-radius: 18px; min-width: 140px; text-align: center; line-height: 1.05; }
+  .p-notes { font-size: 16px; color: #334155; font-weight: 700; text-align: center; border-top: 2px dashed #cbd5e1; padding-top: 8px; }
+
+  /* Quick Print Image Page (A4 Portrait) */
+  .qp-print-page {
+    page: portrait_page;
+    width: 100%;
+    height: 270mm;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+  }
+  .qp-print-page img {
+    max-width: 100%;
+    max-height: 268mm;
+    object-fit: contain;
+  }
+
+  /* Final Summary Report (A4 Portrait) */
+  .report-page {
+    page: portrait_page;
+    width: 100%;
+    background: #fff;
+    padding: 8px;
+    position: relative;
+  }
+  .rep-watermark {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 380px; height: auto;
+    opacity: 0.14;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .rep-header, .rep-branch-banner, table.rep-table, .rep-footer {
+    position: relative; z-index: 1;
+  }
+  .rep-header {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 3px solid #d4af37; padding-bottom: 10px; margin-bottom: 10px;
+  }
+  .rep-logo { display: flex; align-items: center; gap: 10px; }
+  .rep-logo img { height: 48px; width: auto; object-fit: contain; }
+  .rep-logo h2 { margin: 0; font-size: 20px; font-weight: 900; color: #b91c1c; }
+  .rep-logo p { margin: 0; font-size: 12px; color: #475569; font-weight: 700; }
+  .rep-date { text-align: left; font-size: 13px; font-weight: 800; color: #0f2942; line-height: 1.6; }
+  .rep-branch-banner {
+    background: #eef2ff; border: 1.5px solid #0f2942; border-radius: 8px; padding: 8px 12px;
+    font-size: 14px; font-weight: 900; color: #0f2942; margin-bottom: 12px; text-align: center;
+  }
+  table.rep-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.rep-table th {
+    background: #0f2942; color: #fff; padding: 10px 8px; border: 1px solid #0f2942; text-align: center; font-weight: 800;
+  }
+  table.rep-table td {
+    border: 1px solid #cbd5e1; padding: 9px 8px; text-align: center; font-weight: 700; color: #0f172a;
+  }
+  table.rep-table tr:nth-child(even) td { background: rgba(248, 250, 252, 0.72); }
+  .rep-footer {
+    margin-top: 14px; padding: 12px 16px; background: #f8fafc; border: 2px solid #0f2942;
+    border-radius: 10px; font-size: 15px; font-weight: 900; color: #0f2942;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
+
+  @media print {
+    body { background: #fff; }
+    .screen-only, .lock-overlay { display: none !important; }
+    #printArea { display: block !important; }
+  }
+</style>
+</head>
+<body>
+
+<div id="lockOverlay" class="lock-overlay" style="display:none;">
+  <div class="lock-card">
+    <h2 style="margin:0 0 6px;">🔒 الشاشة مقفلة</h2>
+    <p style="font-size:13px; color:#475569; margin:0;">أدخل كلمة المرور لفتح سندات الكمبيوتر</p>
+    <input type="password" id="unlockInput" placeholder="كلمة المرور" onkeydown="if(event.key==='Enter') unlockScreen()">
+    <button class="btn-green" style="width:100%;" onclick="unlockScreen()">فتح الشاشة</button>
+    <p id="unlockErr" style="color:#b91c1c; font-size:12px; margin-top:8px;"></p>
+  </div>
+</div>
+
+<div id="vouchLockSettingsModal" class="lock-overlay" style="display:none;" onclick="if(event.target===this) closeLockSettings()">
+  <div class="lock-card" style="text-align:right;max-width:360px;">
+    <h3 style="margin:0 0 10px;text-align:center;">🔒 إعدادات قفل الشاشة</h3>
+    <label style="font-size:12px;font-weight:700;color:#334155;display:block;">كلمة المرور (اتركها فارغة لإلغاء القفل):</label>
+    <input type="password" id="vouchSetPinInput" placeholder="أدخل كلمة المرور" style="margin:6px 0 10px;letter-spacing:1px;font-size:15px;">
+    <label style="font-size:12px;font-weight:700;color:#334155;display:block;">القفل التلقائي بعد (بالدقائق):</label>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;">
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='1'">1 د</button>
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='3'">3 د</button>
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='5'">5 د</button>
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='10'">10 د</button>
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='15'">15 د</button>
+      <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='0'">إيقاف</button>
+    </div>
+    <input type="number" min="0" id="vouchSetMinsInput" placeholder="الدقائق (0 = إيقاف)" style="margin:6px 0 12px;font-size:15px;">
+    <div style="display:flex;gap:8px;">
+      <button type="button" class="btn-navy" style="flex:1;" onclick="saveLockSettings()">💾 حفظ</button>
+      <button type="button" style="flex:1;background:#64748b;color:#fff;border:0;border-radius:10px;font-weight:700;cursor:pointer;" onclick="closeLockSettings()">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<div class="screen-only">
+  <div id="authSection" class="auth-box" style="display:none;">
+    <h2>🖨️ الطباعة السريعة للسندات</h2>
+    <p style="font-size:13px; color:#475569;">أدخل كود الجهاز الخاص بك لعرض سنداتك فقط</p>
+    <input id="devInput" placeholder="مثال: ADM-XXXX أو ACC-XXXX">
+    <button class="btn-green" style="width:100%;" onclick="saveAuth()">دخول وربط تلقائي</button>
+    <p id="authErr" style="color:#b91c1c; font-size:12px; margin-top:8px;"></p>
+  </div>
+
+  <div id="mainSection" style="display:none;">
+    <div class="topbar">
+      <h1>🖨️ سنداتي والطباعة السريعة</h1>
+      <div class="topbar-right" style="display:flex;align-items:center;gap:8px;">
+        <span id="vouchLockBadge" onclick="openLockSettings()" style="display:none;font-size:11px;background:rgba(255,255,255,0.18);color:#fff;padding:4px 9px;border-radius:999px;font-weight:700;cursor:pointer;white-space:nowrap;"></span>
+        <button class="dots-btn" onclick="toggleMenu(event)" title="خيارات الجهاز وكلمة المرور">⋮</button>
+        <div id="dotsMenu" class="dots-menu">
+          <button class="dots-item" onclick="closeMenu(); openLockSettings();">🔑 كلمة المرور والقفل التلقائي (<span id="vouchTimeoutLbl">10</span> د)</button>
+          <button class="dots-item" onclick="closeMenu(); lockNow();">🔒 قفل الشاشة الآن</button>
+          <button class="dots-item danger" onclick="closeMenu(); logout();">🚪 تسجيل الخروج</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="action-bar">
+      <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
+      <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
+      <button class="btn-red span-mobile" onclick="printAll()">🖨️ طباعة الكل A4</button>
+    </div>
+
+    <div class="tabs">
+      <button id="tabActive" class="tab-btn active" onclick="setTab('active')">📋 الحالي (<span id="cntActive">0</span>)</button>
+      <button id="tabArchive" class="tab-btn" onclick="setTab('archive')">📜 الأرشيف (<span id="cntArchive">0</span>)</button>
+      <button id="tabSearch" class="tab-btn" onclick="setTab('search')">🔍 بحث</button>
+      <button id="tabQuick" class="tab-btn" onclick="setTab('quick')">📄 أوراق وفواتير (<span id="cntQuick">0</span>)</button>
+    </div>
+
+    <div id="archiveFilterBar" class="filter-bar" style="display:none;">
+      <span>من تاريخ:</span>
+      <input type="date" id="fromDate" onchange="renderCards()">
+      <span>إلى تاريخ:</span>
+      <input type="date" id="toDate" onchange="renderCards()">
+      <button class="btn-light" onclick="clearDateFilter()">الكل</button>
+    </div>
+
+    <div id="searchFilterBar" class="filter-bar" style="display:none;">
+      <input type="text" id="searchQuery" placeholder="ابحث برقم السند أو اسم التاجر / المورد..." oninput="renderCards()">
+      <button class="btn-light" onclick="document.getElementById('searchQuery').value=''; renderCards();">مسح</button>
+    </div>
+
+    <div id="quickFilterBar" class="filter-bar" style="display:none; justify-content:space-between;">
+      <span>📌 الأوراق المرسلة من الجوال تنحذف تلقائياً بعد الطباعة (أو خلال ساعة)</span>
+      <button class="btn-red" onclick="deleteQuickPrint('all', false)">🗑️ مسح الكل</button>
+    </div>
+
+    <div class="status-bar">
+      <span id="statusText">⏳ جاري التحميل...</span>
+      <label style="cursor:pointer; font-weight:700;">
+        <input type="checkbox" id="autoRefreshChk" checked> تحديث تلقائي كل 5 ثواني
+      </label>
+    </div>
+
+    <div id="cardsGrid" class="grid-cards"></div>
+  </div>
+</div>
+
+<div id="printArea"></div>
+
+<script>
+const WORKER_URL = "https://transfer-api.netflix737477.workers.dev";
+let deviceId = localStorage.getItem("vouch_device_id") || "";
+let deviceLabel = localStorage.getItem("vouch_device_label") || "";
+let clientKey = localStorage.getItem("vouch_client_key") || "";
+if (!clientKey) {
+  clientKey = "pc_" + Math.random().toString(36).slice(2) + Date.now();
+  localStorage.setItem("vouch_client_key", clientKey);
+}
+let allMyVouchers = [];
+let printCountsMap = {};
+try {
+  printCountsMap = JSON.parse(localStorage.getItem("vouch_print_counts") || "{}") || {};
+} catch (_) {
+  printCountsMap = {};
+}
+function getVoucherKey(v) {
+  return String(v.id || v.voucherNo || "");
+}
+function getPrintCount(v) {
+  return Number(printCountsMap[getVoucherKey(v)] || 0);
+}
+function markVouchersPrinted(list) {
+  list.forEach(v => {
+    const k = getVoucherKey(v);
+    if (k) printCountsMap[k] = Number(printCountsMap[k] || 0) + 1;
+  });
+  localStorage.setItem("vouch_print_counts", JSON.stringify(printCountsMap));
+  renderCards();
+  updateStatusSummary();
+}
+let quickPrintItems = [];
+let activeTab = "active";
+
+function toggleMenu(e) {
+  e.stopPropagation();
+  document.getElementById("dotsMenu").classList.toggle("open");
+}
+function closeMenu() {
+  document.getElementById("dotsMenu").classList.remove("open");
+}
+document.addEventListener("click", () => closeMenu());
+
+function checkLockOnBoot() {
+  const savedPin = localStorage.getItem("vouch_pc_pin") || "";
+  if (savedPin && sessionStorage.getItem("vouch_unlocked") !== "1") {
+    document.getElementById("lockOverlay").style.display = "flex";
+    document.getElementById("unlockInput").value = "";
+    document.getElementById("unlockErr").textContent = "";
+  } else {
+    document.getElementById("lockOverlay").style.display = "none";
+  }
+}
+
+function getVouchTimeoutMins() {
+  const raw = localStorage.getItem("vouch_lock_minutes");
+  const n = raw === null ? 10 : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 10;
+}
+
+function updateVouchLockStatusUI() {
+  const mins = getVouchTimeoutMins();
+  const pin = localStorage.getItem("vouch_pc_pin") || "";
+  const lbl = document.getElementById("vouchTimeoutLbl");
+  if (lbl) lbl.textContent = mins > 0 ? String(mins) : "متوقف";
+  const badge = document.getElementById("vouchLockBadge");
+  if (badge) {
+    if (pin && mins > 0) {
+      badge.textContent = `🔒 ${mins} د`;
+      badge.style.display = "inline-block";
+    } else if (pin) {
+      badge.textContent = "🔒 يدوي";
+      badge.style.display = "inline-block";
+    } else {
+      badge.style.display = "none";
+    }
+  }
+}
+
+function unlockScreen() {
+  const savedPin = localStorage.getItem("vouch_pc_pin") || "";
+  const val = document.getElementById("unlockInput").value;
+  if (val === savedPin) {
+    sessionStorage.setItem("vouch_unlocked", "1");
+    document.getElementById("lockOverlay").style.display = "none";
+    vouchLastActivity = Date.now();
+    resetIdleTimer();
+  } else {
+    document.getElementById("unlockErr").textContent = "❌ كلمة المرور غير صحيحة";
+  }
+}
+
+function lockNow() {
+  const savedPin = localStorage.getItem("vouch_pc_pin") || "";
+  if (!savedPin) {
+    openLockSettings();
+    return;
+  }
+  sessionStorage.removeItem("vouch_unlocked");
+  checkLockOnBoot();
+}
+
+function openLockSettings() {
+  const curPin = localStorage.getItem("vouch_pc_pin") || "";
+  const curMins = getVouchTimeoutMins();
+  document.getElementById("vouchSetPinInput").value = curPin;
+  document.getElementById("vouchSetMinsInput").value = String(curMins);
+  document.getElementById("vouchLockSettingsModal").style.display = "flex";
+}
+
+function closeLockSettings() {
+  document.getElementById("vouchLockSettingsModal").style.display = "none";
+}
+
+function saveLockSettings() {
+  const np = (document.getElementById("vouchSetPinInput").value || "").trim();
+  const minsRaw = Number((document.getElementById("vouchSetMinsInput").value || "0").trim());
+  if (!Number.isFinite(minsRaw) || minsRaw < 0) {
+    alert("❌ أدخل رقماً صحيحاً للدقائق (0 لإيقاف التلقائي)");
+    return;
+  }
+  localStorage.setItem("vouch_lock_minutes", String(minsRaw));
+  if (!np) {
+    localStorage.removeItem("vouch_pc_pin");
+    sessionStorage.removeItem("vouch_unlocked");
+  } else {
+    localStorage.setItem("vouch_pc_pin", np);
+    sessionStorage.setItem("vouch_unlocked", "1");
+  }
+  closeLockSettings();
+  updateVouchLockStatusUI();
+  vouchLastActivity = Date.now();
+  resetIdleTimer();
+  if (!np) {
+    alert("✅ تم إلغاء كلمة المرور");
+  } else if (minsRaw === 0) {
+    alert("✅ تم حفظ كلمة المرور (القفل اليدوي فقط)");
+  } else {
+    alert(`✅ تم الحفظ: سيتم قفل الشاشة تلقائياً بعد ${minsRaw} دقيقة`);
+  }
+}
+
+function init() {
+  checkLockOnBoot();
+  if (!deviceId) {
+    document.getElementById("authSection").style.display = "block";
+    document.getElementById("mainSection").style.display = "none";
+  } else {
+    document.getElementById("authSection").style.display = "none";
+    document.getElementById("mainSection").style.display = "block";
+    refreshAll();
+  }
+}
+
+function setTab(tab) {
+  activeTab = tab;
+  document.getElementById("tabActive").className = "tab-btn" + (tab === "active" ? " active" : "");
+  document.getElementById("tabArchive").className = "tab-btn" + (tab === "archive" ? " active" : "");
+  document.getElementById("tabSearch").className = "tab-btn" + (tab === "search" ? " active" : "");
+  document.getElementById("tabQuick").className = "tab-btn" + (tab === "quick" ? " active" : "") + (quickPrintItems.length ? " has-items" : "");
+  document.getElementById("archiveFilterBar").style.display = tab === "archive" ? "flex" : "none";
+  document.getElementById("searchFilterBar").style.display = tab === "search" ? "flex" : "none";
+  document.getElementById("quickFilterBar").style.display = tab === "quick" ? "flex" : "none";
+  renderCards();
+}
+
+function clearDateFilter() {
+  document.getElementById("fromDate").value = "";
+  document.getElementById("toDate").value = "";
+  renderCards();
+}
+
+async function saveAuth() {
+  const val = document.getElementById("devInput").value.trim().toUpperCase();
+  if (!val) return;
+  deviceId = val;
+  localStorage.setItem("vouch_device_id", deviceId);
+  document.getElementById("authErr").textContent = "";
+  try {
+    const authRes = await fetch(`${WORKER_URL}/auth?t=${Date.now()}`, {
+      headers: { "X-Device-Id": deviceId, "X-Client-Key": clientKey }
+    });
+    const authData = await authRes.json();
+    if (authRes.ok && authData.device) {
+      deviceLabel = (authData.device.label || "").trim();
+      localStorage.setItem("vouch_device_label", deviceLabel);
+    }
+  } catch (_) {}
+  await refreshAll(true);
+}
+
+function logout() {
+  localStorage.removeItem("vouch_device_id");
+  localStorage.removeItem("vouch_device_label");
+  deviceId = "";
+  deviceLabel = "";
+  init();
+}
+
+let idleTimer = null;
+let vouchLastActivity = Date.now();
+function checkVouchIdleElapsed() {
+  const savedPin = localStorage.getItem("vouch_pc_pin") || "";
+  const mins = getVouchTimeoutMins();
+  if (!savedPin || mins <= 0) return;
+  if (document.getElementById("lockOverlay").style.display === "flex") return;
+  if (Date.now() - vouchLastActivity >= mins * 60 * 1000) {
+    sessionStorage.removeItem("vouch_unlocked");
+    checkLockOnBoot();
+  }
+}
+function resetIdleTimer() {
+  vouchLastActivity = Date.now();
+  if (idleTimer) clearTimeout(idleTimer);
+  const savedPin = localStorage.getItem("vouch_pc_pin") || "";
+  const mins = getVouchTimeoutMins();
+  if (!savedPin || mins <= 0) return;
+  if (document.getElementById("lockOverlay").style.display === "flex") return;
+  idleTimer = setTimeout(checkVouchIdleElapsed, mins * 60 * 1000);
+}
+["mousemove", "mousedown", "keydown", "touchstart", "scroll", "click"].forEach(ev => {
+  document.addEventListener(ev, resetIdleTimer, { passive: true });
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkVouchIdleElapsed();
+});
+window.addEventListener("focus", checkVouchIdleElapsed);
+setInterval(checkVouchIdleElapsed, 15000);
+
+async function ensureDeviceLabel() {
+  if (!deviceId || deviceLabel) return;
+  try {
+    const authRes = await fetch(`${WORKER_URL}/auth?t=${Date.now()}`, {
+      headers: { "X-Device-Id": deviceId, "X-Client-Key": clientKey }
+    });
+    const authData = await authRes.json();
+    if (authRes.ok && authData.device && authData.device.label) {
+      deviceLabel = String(authData.device.label).trim();
+      localStorage.setItem("vouch_device_label", deviceLabel);
+    }
+  } catch (_) {}
+}
+
+async function refreshAll(fromLogin = false) {
+  await ensureDeviceLabel();
+  await loadVouchers(fromLogin);
+  await loadQuickPrints();
+}
+
+async function loadVouchers(fromLogin = false) {
+  if (!deviceId) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/vouchers?t=${Date.now()}`, {
+      headers: { "X-Device-Id": deviceId, "X-Client-Key": clientKey }
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (fromLogin) {
+        document.getElementById("authErr").textContent = data.error || "غير مصرّح";
+        localStorage.removeItem("vouch_device_id");
+        deviceId = "";
+      } else {
+        document.getElementById("statusText").textContent = "⚠️ " + (data.error || "تعذر الجلب");
+      }
+      return;
+    }
+    if (fromLogin) {
+      document.getElementById("authSection").style.display = "none";
+      document.getElementById("mainSection").style.display = "block";
+    }
+    const rawList = Array.isArray(data.vouchers) ? data.vouchers : [];
+    const normId = deviceId.trim().toUpperCase();
+    const normLbl = deviceLabel.trim().toLowerCase();
+    allMyVouchers = rawList.filter(v => {
+      const vId = (v.deviceId || "").trim().toUpperCase();
+      if (vId) return vId === normId;
+      const vBy = (v.createdBy || "").trim().toLowerCase();
+      return (normLbl && vBy === normLbl) || vBy === normId.toLowerCase();
+    });
+
+    const activeCnt = allMyVouchers.filter(v => !v.deleted && !v.archived).length;
+    const archCnt = allMyVouchers.filter(v => !v.deleted && v.archived).length;
+    document.getElementById("cntActive").textContent = activeCnt;
+    document.getElementById("cntArchive").textContent = archCnt;
+
+    if (activeTab !== "quick") renderCards();
+    updateStatusSummary();
+  } catch (e) {
+    document.getElementById("statusText").textContent = "⚠️ تعذر الاتصال بالسحابة";
+  }
+}
+
+function updateStatusSummary() {
+  const activeList = allMyVouchers.filter(v => !v.deleted && !v.archived);
+  const printedActive = activeList.filter(v => getPrintCount(v) > 0).length;
+  const remainingActive = activeList.length - printedActive;
+  const nowStr = new Date().toLocaleTimeString("ar-SA");
+  const namePart = deviceLabel ? ` (${deviceLabel})` : "";
+  document.getElementById("statusText").textContent =
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr}`;
+}
+
+async function loadQuickPrints() {
+  if (!deviceId) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/quick-print?t=${Date.now()}`, {
+      headers: { "X-Device-Id": deviceId, "X-Client-Key": clientKey }
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    quickPrintItems = Array.isArray(data.items) ? data.items : [];
+    document.getElementById("cntQuick").textContent = quickPrintItems.length;
+    const btn = document.getElementById("tabQuick");
+    btn.className = "tab-btn" + (activeTab === "quick" ? " active" : "") + (quickPrintItems.length ? " has-items" : "");
+    if (activeTab === "quick") renderCards();
+  } catch (_) {}
+}
+
+async function deleteQuickPrint(id, silent = false) {
+  if (!silent && id === "all" && !confirm("هل تريد مسح جميع الأوراق المرسلة؟")) return;
+  try {
+    await fetch(`${WORKER_URL}/quick-print?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "X-Device-Id": deviceId, "X-Client-Key": clientKey }
+    });
+    if (id === "all") quickPrintItems = [];
+    else quickPrintItems = quickPrintItems.filter(x => x.id !== id);
+    document.getElementById("cntQuick").textContent = quickPrintItems.length;
+    if (activeTab === "quick") renderCards();
+  } catch (_) {}
+}
+
+function printQuickItem(idx) {
+  const item = quickPrintItems[idx];
+  if (!item) return;
+  const isPdf = (item.mimeType || "").toLowerCase().includes("pdf");
+  if (isPdf) {
+    const raw = atob(item.dataBase64);
+    const arr = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+    const blob = new Blob([arr], { type: "application/pdf" });
+    const blobUrl = URL.createObjectURL(blob);
+    window.open(blobUrl, "_blank");
+    deleteQuickPrint(item.id, true);
+    return;
+  }
+  document.getElementById("printArea").innerHTML = `
+    <div class="qp-print-page">
+      <img src="data:${esc(item.mimeType)};base64,${item.dataBase64}" alt="">
+    </div>
+  `;
+  window.print();
+  deleteQuickPrint(item.id, true);
+}
+
+function parseDateBoundary(dateStr, endOfDay) {
+  if (!dateStr) return null;
+  const parts = dateStr.split("-").map(Number);
+  if (parts.length !== 3) return null;
+  return endOfDay
+    ? new Date(parts[0], parts[1] - 1, parts[2], 23, 59, 59, 999).getTime()
+    : new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0).getTime();
+}
+
+function getDisplayedList() {
+  if (activeTab === "active") {
+    return allMyVouchers.filter(v => !v.deleted && !v.archived);
+  }
+  if (activeTab === "archive") {
+    const fromMs = parseDateBoundary(document.getElementById("fromDate").value, false);
+    const toMs = parseDateBoundary(document.getElementById("toDate").value, true);
+    return allMyVouchers.filter(v => {
+      if (v.deleted || !v.archived) return false;
+      const ts = Number(v.createdAt || 0);
+      if (fromMs !== null && ts < fromMs) return false;
+      if (toMs !== null && ts > toMs) return false;
+      return true;
+    });
+  }
+  const q = (document.getElementById("searchQuery").value || "").trim().toLowerCase();
+  if (!q) return [];
+  return allMyVouchers.filter(v =>
+    String(v.voucherNo || "").toLowerCase().includes(q) ||
+    String(v.merchantName || "").toLowerCase().includes(q) ||
+    String(v.fromBranch || "").toLowerCase().includes(q) ||
+    String(v.toDestination || "").toLowerCase().includes(q)
+  );
+}
+
+function esc(s) {
+  return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+function formatBranch(b) {
+  const clean = String(b || "").trim();
+  if (!clean) return "فرع";
+  return clean.startsWith("فرع") ? clean : `فرع ${clean}`;
+}
+
+function formatRoute(v) {
+  const fromTxt = `تحويل من ${formatBranch(v.fromBranch)}`;
+  const toTxt = String(v.toDestination || "").trim();
+  return toTxt ? `${fromTxt} ⬅️ إلى ${toTxt}` : fromTxt;
+}
+
+function formatQty(v) {
+  const parts = [];
+  if (Number(v.cartons || 0) > 0) parts.push(`${Number(v.cartons)} كرتون`);
+  if (Number(v.bags || 0) > 0) parts.push(`${Number(v.bags)} كيس`);
+  if (Number(v.parcels || 0) > 0) parts.push(`${Number(v.parcels)} طرد`);
+  if (Number(v.dozens || 0) > 0) parts.push(`${Number(v.dozens)} درزن`);
+  if (Number(v.pieces || 0) > 0) parts.push(`${Number(v.pieces)} حبة`);
+  return parts.length ? parts.join(" + ") : "0 كرتون";
+}
+
+function renderCards() {
+  const grid = document.getElementById("cardsGrid");
+  if (activeTab === "quick") {
+    if (!quickPrintItems.length) {
+      grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px; color:#64748b; font-weight:700;">لا توجد أوراق أو فواتير مرسلة حالياً — أرسل من جوالك وستظهر هنا فوراً</div>`;
+      return;
+    }
+    grid.innerHTML = quickPrintItems.map((item, idx) => {
+      const dt = new Date(item.createdAt || Date.now()).toLocaleString("ar-SA");
+      const isPdf = (item.mimeType || "").toLowerCase().includes("pdf");
+      const preview = isPdf
+        ? `<div class="qp-pdf-box">📄 ملف PDF جاهز للطباعة</div>`
+        : `<img class="qp-thumb" src="data:${esc(item.mimeType)};base64,${item.dataBase64}" alt="">`;
+      return `
+        <div class="v-card">
+          <div class="v-top">
+            <span class="v-no">${esc(item.fileName || "ورقة")}</span>
+            <span class="v-badge badge-active">${isPdf ? "PDF" : "صورة"}</span>
+          </div>
+          ${preview}
+          <div class="v-meta">${esc(dt)}</div>
+          <div class="qp-actions">
+            <button class="btn-green" onclick="printQuickItem(${idx})">🖨️ ${isPdf ? "فتح للطباعة وحذف" : "طباعة فورية وحذف"}</button>
+            <button class="btn-red" onclick="deleteQuickPrint('${esc(item.id)}', true)">🗑️</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+    return;
+  }
+
+  const list = getDisplayedList();
+  if (!list.length) {
+    const emptyMsg = activeTab === "archive"
+      ? "لا توجد سندات مؤرشفة في هذه الفترة"
+      : activeTab === "search"
+        ? ((document.getElementById("searchQuery").value || "").trim() ? "لا توجد نتائج مطابقة للبحث" : "اكتب رقم السند أو اسم التاجر للبحث (المحذوفات مخفية تلقائياً)")
+        : "لا توجد سندات حالية — سجّل سنداً من جوالك وسيظهر هنا فوراً";
+    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px; color:#64748b; font-weight:700;">${emptyMsg}</div>`;
+    return;
+  }
+  grid.innerHTML = list.map((v, idx) => {
+    const dt = new Date(v.createdAt || Date.now()).toLocaleString("ar-SA");
+    let badgeHtml = "";
+    if (activeTab === "search") {
+      if (v.deleted) badgeHtml = `<span class="v-badge badge-del">محذوف (استرجعه من الجوال)</span>`;
+      else if (v.archived) badgeHtml = `<span class="v-badge badge-arch">مؤرشف</span>`;
+      else badgeHtml = `<span class="v-badge badge-active">حالي</span>`;
+    }
+    const pCnt = getPrintCount(v);
+    const printStatusHtml = pCnt > 0
+      ? `<div class="v-print-status v-print-done">✅ تم الطباعة (${pCnt === 1 ? "مرة واحدة" : pCnt + " مرات"})</div>`
+      : `<div class="v-print-status v-print-wait">⏳ لم يُطبع بعد</div>`;
+    return `
+      <div class="v-card ${v.deleted ? "is-deleted" : (pCnt > 0 ? "is-printed" : "")}">
+        ${printStatusHtml}
+        <div class="v-top">
+          <span class="v-no">سند #${esc(v.voucherNo)}</span>
+          ${badgeHtml}
+          <span class="v-carton">${esc(formatQty(v))}</span>
+        </div>
+        <div class="v-route">${esc(formatRoute(v))}</div>
+        <div class="v-merch">التاجر: ${esc(v.merchantName || "—")}</div>
+        ${v.notes ? `<div class="v-meta">ملاحظات: ${esc(v.notes)}</div>` : ""}
+        <div class="v-meta">${esc(dt)}</div>
+        <button class="btn-green" onclick="printOne(${idx})">🖨️ طباعة فورية A4</button>
+      </div>
+    `;
+  }).join("");
+}
+
+function buildPrintHtml(list) {
+  return list.map(v => {
+    const dt = new Date(v.createdAt || Date.now()).toLocaleDateString("ar-SA");
+    let unitLbl = "كرتون";
+    let unitVal = Number(v.cartons || 0);
+    if (unitVal <= 0 && Number(v.bags || 0) > 0) { unitLbl = "كيس"; unitVal = Number(v.bags); }
+    else if (unitVal <= 0 && Number(v.parcels || 0) > 0) { unitLbl = "طرد"; unitVal = Number(v.parcels); }
+    return `
+      <div class="print-page">
+        <img src="logo_watermark.png" class="p-watermark" alt="" onerror="this.style.display='none'">
+        <div class="p-header">
+          <div class="p-brand">
+            <img src="logo_watermark.png" alt="" onerror="this.style.display='none'">
+            <div><p>مجموعة مراكز</p><h2>السعر المنافس</h2></div>
+          </div>
+          <div class="p-meta">
+            <div class="vno-big">رقم السند: ${esc(v.voucherNo)}</div>
+            <div>التاريخ: <span>${esc(dt)}</span></div>
+          </div>
+        </div>
+        <div class="p-route">
+          <span class="from">تحويل من ${esc(formatBranch(v.fromBranch))}</span> &nbsp;⬅️&nbsp; <span>إلى ${esc(v.toDestination)}</span>
+        </div>
+        <div class="p-main">
+          <div class="p-merchant">
+            <div class="lbl">اسم التاجر / المورد</div>
+            <div class="val">${esc(v.merchantName || "—")}</div>
+          </div>
+          <div class="p-carton">
+            <span class="lbl">${unitLbl}</span>
+            <span class="num">${unitVal}</span>
+          </div>
+        </div>
+        ${v.notes ? `<div class="p-notes">ملاحظات: ${esc(v.notes)}</div>` : `<div class="p-notes"></div>`}
+      </div>
+    `;
+  }).join("");
+}
+
+function printOne(idx) {
+  const list = getDisplayedList();
+  const v = list[idx];
+  if (!v) return;
+  document.getElementById("printArea").innerHTML = buildPrintHtml([v]);
+  window.print();
+  markVouchersPrinted([v]);
+}
+
+function printAll() {
+  if (activeTab === "quick") {
+    const imgs = quickPrintItems.filter(x => !(x.mimeType || "").toLowerCase().includes("pdf"));
+    if (!imgs.length) return;
+    document.getElementById("printArea").innerHTML = imgs.map(item => `
+      <div class="qp-print-page" style="page-break-after:always; break-after:page;">
+        <img src="data:${esc(item.mimeType)};base64,${item.dataBase64}" alt="">
+      </div>
+    `).join("");
+    window.print();
+    imgs.forEach(item => deleteQuickPrint(item.id, true));
+    return;
+  }
+  const list = getDisplayedList();
+  if (!list.length) return;
+  document.getElementById("printArea").innerHTML = buildPrintHtml(list);
+  window.print();
+  markVouchersPrinted(list);
+}
+
+function printFinalReport() {
+  const list = getDisplayedList();
+  if (!list.length) return;
+  const todayStr = new Date().toLocaleDateString("ar-SA");
+  const sortedByTime = [...list].sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+  const firstBranch = sortedByTime.length ? formatBranch(sortedByTime[0].fromBranch) : "";
+
+  let rangeHtml = "";
+  if (activeTab === "archive") {
+    const f = document.getElementById("fromDate").value;
+    const t = document.getElementById("toDate").value;
+    if (f || t) {
+      rangeHtml = `<div>الفترة: ${esc(f || "البداية")} إلى ${esc(t || "الآن")}</div>`;
+    }
+  }
+
+  const sumCartons = list.reduce((s, v) => s + Number(v.cartons || 0), 0);
+  const sumBags = list.reduce((s, v) => s + Number(v.bags || 0), 0);
+  const sumParcels = list.reduce((s, v) => s + Number(v.parcels || 0), 0);
+  const rowsHtml = list.map(v => `
+    <tr>
+      <td style="font-weight:900; color:#b91c1c;">${esc(v.voucherNo)}</td>
+      <td style="font-weight:900;">${esc(v.merchantName || "—")}</td>
+      <td style="font-weight:800;">${esc(formatQty(v))}</td>
+      <td>${esc(formatRoute(v))}</td>
+    </tr>
+  `).join("");
+
+  document.getElementById("printArea").innerHTML = `
+    <div class="report-page">
+      <img src="logo_watermark.png" class="rep-watermark" alt="" onerror="this.style.display='none'">
+      <div class="rep-header">
+        <div class="rep-logo">
+          <img src="logo_watermark.png" alt="" onerror="this.style.display='none'">
+          <div><p>مجموعة مراكز</p><h2>السعر المنافس</h2></div>
+        </div>
+        <div class="rep-date">
+          <div>التاريخ: ${esc(todayStr)}</div>
+          <div>التقرير النهائي للسندات</div>
+          ${rangeHtml}
+        </div>
+      </div>
+      ${firstBranch ? `<div class="rep-branch-banner">الفرع المحول منه: ${esc(firstBranch)}</div>` : ""}
+      <table class="rep-table">
+        <thead>
+          <tr>
+            <th>رقم السند</th>
+            <th>اسم التاجر</th>
+            <th>الكمية</th>
+            <th>سبب الإخراج</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <div class="rep-footer">
+        <span>إجمالي السندات: ${list.length}</span>
+        <span>كرتون: ${sumCartons}  •  كيس: ${sumBags}  •  طرد: ${sumParcels}</span>
+      </div>
+    </div>
+  `;
+  window.print();
+}
+
+setInterval(() => {
+  if (deviceId && document.getElementById("autoRefreshChk").checked) {
+    refreshAll();
+  }
+}, 5000);
+
+init();
+updateVouchLockStatusUI();
+resetIdleTimer();
+</script>
+</body>
+</html>
