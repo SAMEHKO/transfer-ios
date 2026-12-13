@@ -1317,7 +1317,11 @@ async function submitNewVoucher() {
     let data = {};
     try { data = JSON.parse(raw); } catch (_) {}
     if (!res.ok) throw new Error(data.error || `فشل الحفظ (HTTP ${res.status}): ${raw.slice(0, 100)}`);
-    await loadVouchers();
+    if (Array.isArray(data.vouchers)) {
+      applyVouchersPayload(data.vouchers);
+    } else {
+      await loadVouchers();
+    }
     if (isEdit) {
       editingVoucherId = "";
       closeAddVoucherModal();
@@ -1340,6 +1344,20 @@ async function submitNewVoucher() {
   }
 }
 
+function applyVouchersPayload(rawList) {
+  const normId = deviceId.trim().toUpperCase();
+  const normLbl = deviceLabel.trim().toLowerCase();
+  allMyVouchers = (Array.isArray(rawList) ? rawList : []).filter(v => {
+    const vId = (v.deviceId || "").trim().toUpperCase();
+    if (vId) return vId === normId;
+    const vBy = (v.createdBy || "").trim().toLowerCase();
+    return (normLbl && vBy === normLbl) || vBy === normId.toLowerCase();
+  });
+  document.getElementById("cntActive").textContent = allMyVouchers.filter(v => !v.deleted && !v.archived).length;
+  document.getElementById("cntArchive").textContent = allMyVouchers.filter(v => !v.deleted && v.archived).length;
+  renderCards();
+}
+
 async function voucherAction(action, id = "") {
   try {
     const res = await fetch(`${WORKER_URL}/vouchers`, {
@@ -1354,7 +1372,11 @@ async function voucherAction(action, id = "") {
       alert("❌ " + (data.error || `خطأ من السيرفر (HTTP ${res.status}): ${raw.slice(0, 100)}`));
       return;
     }
-    await loadVouchers();
+    if (Array.isArray(data.vouchers)) {
+      applyVouchersPayload(data.vouchers);
+    } else {
+      await loadVouchers();
+    }
   } catch (e) {
     alert("❌ تعذر الاتصال بالسيرفر: " + (e && e.message ? e.message : ""));
   }
