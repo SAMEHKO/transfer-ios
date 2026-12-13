@@ -1,6 +1,6 @@
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, X-Device-Id, X-Client-Key"
 };
 
@@ -38,6 +38,57 @@ async function ghPutFile(env, path, base64Content, message) {
   });
 }
 
+function toBase64Utf8(str) {
+  const newBytes = new TextEncoder().encode(str);
+  let bin = "";
+  for (let i = 0; i < newBytes.length; i++) bin += String.fromCharCode(newBytes[i]);
+  return btoa(bin);
+}
+
+async function readQuickPrintList(env, normId) {
+  if (env.LOCKS) {
+    const raw = await env.LOCKS.get(`qp_${normId}`);
+    if (!raw) return [];
+    try {
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+  const res = await ghFetch(env, "quick_print_queue.json");
+  if (!res.ok) return [];
+  try {
+    const all = await res.json();
+    return Array.isArray(all) ? all.filter(x => (x.deviceId || "").trim().toUpperCase() === normId) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function writeQuickPrintList(env, normId, deviceList, msg) {
+  if (env.LOCKS) {
+    if (!deviceList.length) {
+      await env.LOCKS.delete(`qp_${normId}`);
+    } else {
+      await env.LOCKS.put(`qp_${normId}`, JSON.stringify(deviceList), { expirationTtl: 3600 });
+    }
+    return true;
+  }
+  const res = await ghFetch(env, "quick_print_queue.json");
+  let all = [];
+  if (res.ok) {
+    try {
+      const parsed = await res.json();
+      if (Array.isArray(parsed)) all = parsed;
+    } catch (_) {}
+  }
+  const others = all.filter(x => (x.deviceId || "").trim().toUpperCase() !== normId);
+  const merged = [...deviceList, ...others];
+  const putRes = await ghPutFile(env, "quick_print_queue.json", toBase64Utf8(JSON.stringify(merged)), msg);
+  return putRes.ok;
+}
+
 async function verifyDevice(env, deviceId, clientKey) {
   if (!deviceId) return { ok: false, reason: "كود الموظف مطلوب" };
   const normId = deviceId.trim().toUpperCase();
@@ -50,7 +101,7 @@ async function verifyDevice(env, deviceId, clientKey) {
   if (!found) return { ok: false, reason: "كود الموظف غير مفعّل — تواصل مع الإدارة" };
   if (found.isFrozen) return { ok: false, reason: "تم إيقاف صلاحية هذا الحساب من الإدارة" };
 
-  if (env.LOCKS) {
+  if (env.LOCKS && clientKey !== "android_app") {
     if (!clientKey) return { ok: false, reason: "معرّف الجلسة مطلوب" };
     const savedKey = await env.LOCKS.get(normId);
     if (!savedKey) {
@@ -167,10 +218,7 @@ export default {
         try { idx = await idxRes.json(); } catch (_) { idx = {}; }
       }
       idx[key] = remotePath;
-      const newBytes = new TextEncoder().encode(JSON.stringify(idx, null, 2));
-      let bin = "";
-      for (let i = 0; i < newBytes.length; i++) bin += String.fromCharCode(newBytes[i]);
-      const upIdx = await ghPutFile(env, "item_images_index.json", btoa(bin), `Update item_images_index for ${key}`);
+      const upIdx = await ghPutFile(env, "item_images_index.json", toBase64Utf8(JSON.stringify(idx, null, 2)), `Update item_images_index for ${key}`);
       return new Response(JSON.stringify({ ok: upIdx.ok, path: remotePath }), {
         status: upIdx.ok ? 200 : 500,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
@@ -198,10 +246,6 @@ export default {
       if (!Array.isArray(existing)) existing = [];
       existing.unshift(submission);
 
-      const newBytes = new TextEncoder().encode(JSON.stringify(existing, null, 2));
-      let bin = "";
-      for (let i = 0; i < newBytes.length; i++) bin += String.fromCharCode(newBytes[i]);
-
       const putRes = await fetch(`https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/inbox_sheets.json`, {
         method: "PUT",
         headers: {
@@ -212,7 +256,7 @@ export default {
         },
         body: JSON.stringify({
           message: `iPhone transfer from ${auth.device.label || auth.device.deviceId}`,
-          content: btoa(bin),
+          content: toBase64Utf8(JSON.stringify(existing, null, 2)),
           ...(sha ? { sha } : {})
         })
       });
@@ -249,6 +293,61 @@ export default {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
       });
+    }
+
+    if (url.pathname === "/quick-print") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      if (!auth.device.allowBranchVouchers && !devId.startsWith("ADM-")) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية الطباعة السريعة" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      if (request.method === "GET") {
+        const items = await readQuickPrintList(env, devId);
+        return new Response(JSON.stringify({ items }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      if (request.method === "POST") {
+        const body = await request.json();
+        const dataBase64 = String(body.dataBase64 || "");
+        const mimeType = String(body.mimeType || "image/jpeg");
+        const fileName = String(body.fileName || "ورقة");
+        const id = String(body.id || (Date.now() + "_" + Math.random().toString(36).slice(2, 8)));
+        if (!dataBase64) {
+          return new Response(JSON.stringify({ error: "بيانات الملف فارغة" }), {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const current = await readQuickPrintList(env, devId);
+        const newItem = {
+          id,
+          deviceId: devId,
+          fileName,
+          mimeType,
+          dataBase64,
+          createdAt: Number(body.createdAt || Date.now())
+        };
+        const updated = [newItem, ...current].slice(0, 10);
+        const ok = await writeQuickPrintList(env, devId, updated, `Quick print add ${fileName}`);
+        return new Response(JSON.stringify({ ok, id }), {
+          status: ok ? 200 : 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      if (request.method === "DELETE") {
+        const id = (url.searchParams.get("id") || "").trim();
+        const current = await readQuickPrintList(env, devId);
+        const updated = id === "all" ? [] : current.filter(x => x.id !== id);
+        const ok = await writeQuickPrintList(env, devId, updated, `Quick print delete ${id}`);
+        return new Response(JSON.stringify({ ok }), {
+          status: ok ? 200 : 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
     }
 
     return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: corsHeaders });
