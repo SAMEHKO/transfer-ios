@@ -15,7 +15,7 @@
   }
   body::before {
     content: ""; position: fixed; inset: 0;
-    background: url("bg_logo.png") center center / 340px no-repeat;
+    background: url("logo_watermark.png") center center / 340px no-repeat;
     opacity: 0.08; pointer-events: none; z-index: 0;
   }
 
@@ -151,14 +151,18 @@
   .print-page {
     page: landscape_page;
     width: 100%;
-    height: 185mm;
+    height: 176mm;
+    max-height: 176mm;
+    overflow: hidden;
     background: #fff;
     border: 4px solid #0f2942;
     border-radius: 12px;
-    padding: 18px 26px;
+    padding: 14px 22px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    page-break-inside: avoid;
+    break-inside: avoid;
     page-break-after: always;
     break-after: page;
     position: relative;
@@ -168,7 +172,7 @@
     top: 50%; left: 50%;
     transform: translate(-50%, -50%);
     width: 340px; height: auto;
-    opacity: 0.08;
+    opacity: 0.14;
     pointer-events: none;
     z-index: 2;
   }
@@ -180,11 +184,11 @@
   .p-brand p { margin: 0; font-size: 14px; color: #475569; font-weight: 700; }
   .p-meta { display: flex; gap: 24px; font-size: 18px; font-weight: 800; color: #0f2942; }
   .p-route {
-    background: #0f2942; color: #fff; border-radius: 14px; padding: 22px 26px;
-    text-align: center; font-size: 46px; font-weight: 900; line-height: 1.3;
+    background: #0f2942; color: #fff; border-radius: 14px; padding: 14px 22px;
+    text-align: center; font-size: 42px; font-weight: 900; line-height: 1.3;
   }
   .p-route .from { color: #fde68a; }
-  .p-main { display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px; flex: 1; margin: 16px 0; }
+  .p-main { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; flex: 1; margin: 10px 0; }
   .p-merchant {
     background: #f8fafc; border: 3px solid #94a3b8; border-radius: 14px; padding: 16px;
     display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
@@ -195,8 +199,8 @@
     background: #fef2f2; border: 4px solid #b91c1c; border-radius: 14px; padding: 16px;
     display: flex; justify-content: center; align-items: center; gap: 24px;
   }
-  .p-carton .lbl { font-size: 72px; font-weight: 900; color: #991b1b; }
-  .p-carton .num { font-size: 118px; font-weight: 900; color: #fff; background: #b91c1c; padding: 10px 44px; border-radius: 18px; min-width: 150px; text-align: center; line-height: 1.05; }
+  .p-carton .lbl { font-size: 66px; font-weight: 900; color: #991b1b; }
+  .p-carton .num { font-size: 106px; font-weight: 900; color: #fff; background: #b91c1c; padding: 8px 38px; border-radius: 18px; min-width: 140px; text-align: center; line-height: 1.05; }
   .p-notes { font-size: 16px; color: #334155; font-weight: 700; text-align: center; border-top: 2px dashed #cbd5e1; padding-top: 8px; }
 
   /* Quick Print Image Page (A4 Portrait) */
@@ -228,7 +232,7 @@
     top: 50%; left: 50%;
     transform: translate(-50%, -50%);
     width: 380px; height: auto;
-    opacity: 0.10;
+    opacity: 0.14;
     pointer-events: none;
     z-index: 0;
   }
@@ -753,10 +757,10 @@ function buildPrintHtml(list) {
     else if (unitVal <= 0 && Number(v.parcels || 0) > 0) { unitLbl = "طرد"; unitVal = Number(v.parcels); }
     return `
       <div class="print-page">
-        <img src="bg_logo.png" class="p-watermark" alt="" onerror="this.style.display='none'">
+        <img src="logo_watermark.png" class="p-watermark" alt="" onerror="this.style.display='none'">
         <div class="p-header">
           <div class="p-brand">
-            <img src="bg_logo.png" alt="" onerror="this.style.display='none'">
+            <img src="logo_watermark.png" alt="" onerror="this.style.display='none'">
             <div><p>مجموعة مراكز</p><h2>السعر المنافس</h2></div>
           </div>
           <div class="p-meta">
@@ -840,10 +844,10 @@ function printFinalReport() {
 
   document.getElementById("printArea").innerHTML = `
     <div class="report-page">
-      <img src="bg_logo.png" class="rep-watermark" alt="" onerror="this.style.display='none'">
+      <img src="logo_watermark.png" class="rep-watermark" alt="" onerror="this.style.display='none'">
       <div class="rep-header">
         <div class="rep-logo">
-          <img src="bg_logo.png" alt="" onerror="this.style.display='none'">
+          <img src="logo_watermark.png" alt="" onerror="this.style.display='none'">
           <div><p>مجموعة مراكز</p><h2>السعر المنافس</h2></div>
         </div>
         <div class="rep-date">
