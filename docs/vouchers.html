@@ -182,10 +182,12 @@
   .p-brand img { height: 42px; width: auto; object-fit: contain; }
   .p-brand h2 { margin: 0; font-size: 26px; font-weight: 900; color: #b91c1c; }
   .p-brand p { margin: 0; font-size: 14px; color: #475569; font-weight: 700; }
-  .p-meta { display: flex; gap: 24px; font-size: 18px; font-weight: 800; color: #0f2942; }
+  .p-meta { display: flex; gap: 22px; align-items: center; font-size: 18px; font-weight: 800; color: #0f2942; }
+  .p-meta .vno-big { font-size: 30px; font-weight: 900; color: #b91c1c; background: #fef2f2; border: 2px solid #fca5a5; padding: 4px 14px; border-radius: 10px; }
   .p-route {
-    background: #0f2942; color: #fff; border-radius: 14px; padding: 14px 22px;
-    text-align: center; font-size: 42px; font-weight: 900; line-height: 1.3;
+    background: #0f2942; color: #fff; border-radius: 16px; padding: 20px 26px;
+    text-align: center; font-size: 48px; font-weight: 900; line-height: 1.3;
+    letter-spacing: 0.3px;
   }
   .p-route .from { color: #fde68a; }
   .p-main { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; flex: 1; margin: 10px 0; }
@@ -764,7 +766,7 @@ function buildPrintHtml(list) {
             <div><p>مجموعة مراكز</p><h2>السعر المنافس</h2></div>
           </div>
           <div class="p-meta">
-            <div>رقم السند: <span>${esc(v.voucherNo)}</span></div>
+            <div class="vno-big">رقم السند: ${esc(v.voucherNo)}</div>
             <div>التاريخ: <span>${esc(dt)}</span></div>
           </div>
         </div>

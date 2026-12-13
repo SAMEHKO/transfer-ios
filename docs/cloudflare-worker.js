@@ -131,6 +131,48 @@ export default {
       });
     }
 
+    if (url.pathname === "/unlock-device" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const adminTok = String(body.adminToken || "").trim();
+      const devId = (auth.ok && auth.device ? (auth.device.deviceId || "") : "").trim().toUpperCase();
+      let isAdmin = auth.ok && (devId.startsWith("ADM-") || auth.device.deviceRole === "admin");
+      if (!isAdmin && adminTok) {
+        if (env.GITHUB_TOKEN && adminTok === String(env.GITHUB_TOKEN).trim()) {
+          isAdmin = true;
+        } else {
+          try {
+            const ghCheck = await fetch(`https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}`, {
+              headers: { "Authorization": `Bearer ${adminTok}`, "Accept": "application/vnd.github+json", "User-Agent": "TransferApp-iPhone-Worker" }
+            });
+            if (ghCheck.ok) {
+              const repoInfo = await ghCheck.json();
+              if (repoInfo && repoInfo.permissions && repoInfo.permissions.push) isAdmin = true;
+            }
+          } catch (_) {}
+        }
+      }
+      if (!isAdmin) {
+        return new Response(JSON.stringify({ error: "صلاحية فك الربط للمشرف فقط" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const targetId = String(body.targetDeviceId || "").trim().toUpperCase();
+      if (!targetId) {
+        return new Response(JSON.stringify({ error: "كود الجهاز المستهدف مطلوب" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      if (env.LOCKS) {
+        await env.LOCKS.delete(targetId);
+      }
+      return new Response(JSON.stringify({ ok: true, targetDeviceId: targetId }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
     if (!auth.ok) {
       return new Response(JSON.stringify({ error: auth.reason }), {
         status: 403,
@@ -348,31 +390,6 @@ export default {
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
-    }
-
-    if (url.pathname === "/unlock-device" && request.method === "POST") {
-      const devId = (auth.device.deviceId || "").trim().toUpperCase();
-      if (!devId.startsWith("ADM-")) {
-        return new Response(JSON.stringify({ error: "صلاحية فك الربط للمشرف فقط" }), {
-          status: 403,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-        });
-      }
-      const body = await request.json();
-      const targetId = String(body.targetDeviceId || "").trim().toUpperCase();
-      if (!targetId) {
-        return new Response(JSON.stringify({ error: "كود الجهاز المستهدف مطلوب" }), {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-        });
-      }
-      if (env.LOCKS) {
-        await env.LOCKS.delete(targetId);
-      }
-      return new Response(JSON.stringify({ ok: true, targetDeviceId: targetId }), {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-      });
     }
 
     return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: corsHeaders });
