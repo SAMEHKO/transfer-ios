@@ -112,6 +112,13 @@
     display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
   }
   .v-card.is-deleted { border-color: #fca5a5; background: #fff5f5; }
+  .v-card.is-printed { border-color: #86efac; background: #f0fdf4; }
+  .v-print-status {
+    font-size: 11.5px; font-weight: 900; padding: 4px 10px; border-radius: 8px;
+    display: inline-block; align-self: flex-start;
+  }
+  .v-print-done { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+  .v-print-wait { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
   .v-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
   .v-no { font-weight: 900; color: #b91c1c; font-size: 16px; }
   .v-carton { background: #fef2f2; color: #991b1b; border: 1px solid #fca5a5; padding: 4px 10px; border-radius: 8px; font-weight: 900; font-size: 13px; }
@@ -363,6 +370,27 @@ if (!clientKey) {
   localStorage.setItem("vouch_client_key", clientKey);
 }
 let allMyVouchers = [];
+let printCountsMap = {};
+try {
+  printCountsMap = JSON.parse(localStorage.getItem("vouch_print_counts") || "{}") || {};
+} catch (_) {
+  printCountsMap = {};
+}
+function getVoucherKey(v) {
+  return String(v.id || v.voucherNo || "");
+}
+function getPrintCount(v) {
+  return Number(printCountsMap[getVoucherKey(v)] || 0);
+}
+function markVouchersPrinted(list) {
+  list.forEach(v => {
+    const k = getVoucherKey(v);
+    if (k) printCountsMap[k] = Number(printCountsMap[k] || 0) + 1;
+  });
+  localStorage.setItem("vouch_print_counts", JSON.stringify(printCountsMap));
+  renderCards();
+  updateStatusSummary();
+}
 let quickPrintItems = [];
 let activeTab = "active";
 
@@ -563,12 +591,20 @@ async function loadVouchers(fromLogin = false) {
     document.getElementById("cntArchive").textContent = archCnt;
 
     if (activeTab !== "quick") renderCards();
-    const nowStr = new Date().toLocaleTimeString("ar-SA");
-    const namePart = deviceLabel ? ` (${deviceLabel})` : "";
-    document.getElementById("statusText").textContent = `✅ متصل${namePart} • سنداتي النشطة: ${activeCnt} • أوراق للطباعة: ${quickPrintItems.length} • آخر تحديث: ${nowStr}`;
+    updateStatusSummary();
   } catch (e) {
     document.getElementById("statusText").textContent = "⚠️ تعذر الاتصال بالسحابة";
   }
+}
+
+function updateStatusSummary() {
+  const activeList = allMyVouchers.filter(v => !v.deleted && !v.archived);
+  const printedActive = activeList.filter(v => getPrintCount(v) > 0).length;
+  const remainingActive = activeList.length - printedActive;
+  const nowStr = new Date().toLocaleTimeString("ar-SA");
+  const namePart = deviceLabel ? ` (${deviceLabel})` : "";
+  document.getElementById("statusText").textContent =
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr}`;
 }
 
 async function loadQuickPrints() {
@@ -733,8 +769,13 @@ function renderCards() {
       else if (v.archived) badgeHtml = `<span class="v-badge badge-arch">مؤرشف</span>`;
       else badgeHtml = `<span class="v-badge badge-active">حالي</span>`;
     }
+    const pCnt = getPrintCount(v);
+    const printStatusHtml = pCnt > 0
+      ? `<div class="v-print-status v-print-done">✅ تم الطباعة (${pCnt === 1 ? "مرة واحدة" : pCnt + " مرات"})</div>`
+      : `<div class="v-print-status v-print-wait">⏳ لم يُطبع بعد</div>`;
     return `
-      <div class="v-card ${v.deleted ? "is-deleted" : ""}">
+      <div class="v-card ${v.deleted ? "is-deleted" : (pCnt > 0 ? "is-printed" : "")}">
+        ${printStatusHtml}
         <div class="v-top">
           <span class="v-no">سند #${esc(v.voucherNo)}</span>
           ${badgeHtml}
@@ -795,6 +836,7 @@ function printOne(idx) {
   if (!v) return;
   document.getElementById("printArea").innerHTML = buildPrintHtml([v]);
   window.print();
+  markVouchersPrinted([v]);
 }
 
 function printAll() {
@@ -814,6 +856,7 @@ function printAll() {
   if (!list.length) return;
   document.getElementById("printArea").innerHTML = buildPrintHtml(list);
   window.print();
+  markVouchersPrinted(list);
 }
 
 function printFinalReport() {
