@@ -656,6 +656,43 @@
             </div>
           </div>
         </div>
+        <div id="invUploadLabelModal" class="ios-lock-overlay hidden" onclick="if(event.target===this) closeInvUploadLabelModal()">
+          <div class="ios-lock-card" style="text-align:right;max-width:360px;">
+            <h3 style="margin:0 0 8px;text-align:center;">📤 رفع مخزون جديد</h3>
+            <p id="invUploadFileInfo" style="font-size:12px;color:#475569;margin:0 0 8px;text-align:center;"></p>
+            <label style="font-size:12px;font-weight:700;color:#1e293b;">اسم المخزن / الدفعة:</label>
+            <input type="text" id="invUploadLabelInput" placeholder="مثال: مخزون الشوقية" style="margin:4px 0 10px;font-size:14px;" onkeydown="if(event.key==='Enter') submitPendingExcelUpload()">
+            <label style="font-size:12px;font-weight:700;color:#1e293b;">طريقة الرفع:</label>
+            <select id="invUploadMergeMode" style="width:100%;padding:9px;border-radius:8px;border:1px solid #cbd5e1;margin:4px 0 12px;font-size:13px;background:#fff;color:#0f172a;">
+              <option value="merge">➕ إضافة ودمج مع المخزونات الحالية</option>
+              <option value="replace">♻️ استبدال جميع المخزونات السابقة بهذا الملف</option>
+            </select>
+            <div style="display:flex;gap:8px;">
+              <button type="button" id="invUploadGoBtn" class="btn" style="flex:1;background:#107c41;" onclick="submitPendingExcelUpload()">📤 رفع الآن</button>
+              <button type="button" class="btn" style="flex:1;background:#64748b;" onclick="closeInvUploadLabelModal()">إلغاء</button>
+            </div>
+          </div>
+        </div>
+        <div id="iosInvManageModal" class="ios-lock-overlay hidden" onclick="if(event.target===this) closeIosInvManageModal()">
+          <div class="ios-lock-card" style="text-align:right;max-width:420px;max-height:85vh;display:flex;flex-direction:column;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <h3 id="iosInvManageTitle" style="margin:0;font-size:16px;">🗑️ إدارة وحذف المخزونات</h3>
+              <button type="button" onclick="closeIosInvManageModal()" style="border:none;background:transparent;font-size:18px;cursor:pointer;color:#64748b;">✕</button>
+            </div>
+            <div id="iosInvConfirmBox" class="hidden" style="background:#fef2f2;border:1.5px solid #ef4444;border-radius:10px;padding:10px;margin-bottom:10px;">
+              <div id="iosInvConfirmText" style="font-size:12.5px;color:#7f1d1d;font-weight:700;line-height:1.5;margin-bottom:8px;"></div>
+              <div style="display:flex;gap:8px;">
+                <button type="button" id="iosInvConfirmYesBtn" class="btn" style="flex:1;background:#b91c1c;padding:8px;font-size:13px;" onclick="executeIosInvDeleteConfirmed()">نعم، احذف نهائياً</button>
+                <button type="button" class="btn" style="flex:1;background:#64748b;padding:8px;font-size:13px;" onclick="cancelIosInvDeleteConfirm()">إلغاء</button>
+              </div>
+            </div>
+            <div id="iosInvBatchesList" style="overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:8px;max-height:48vh;padding-left:2px;"></div>
+            <div style="margin-top:10px;display:flex;gap:8px;">
+              <button type="button" id="iosInvDeleteAllBtn" class="btn" style="flex:1;background:#991b1b;font-size:13px;" onclick="askIosInvDeleteConfirm('all')">🗑️ حذف جميع المخزونات نهائياً</button>
+              <button type="button" class="btn" style="background:#64748b;font-size:13px;" onclick="closeIosInvManageModal()">إغلاق</button>
+            </div>
+          </div>
+        </div>
         <div class="card">
           <div class="search-row">
             <button class="btn-search-start" onclick="searchExact()">🔍 بحث</button>
@@ -1890,6 +1927,7 @@ function setupIosInvAdminButtons(d) {
   if (bUp) bUp.classList.toggle("hidden", !canUp);
   if (bDel) bDel.classList.toggle("hidden", !canDel);
   if (bar) bar.classList.toggle("hidden", !(canUp || canDel));
+  if (canUp) setTimeout(() => loadSheetJsLib().catch(() => {}), 800);
 }
 
 function loadSheetJsLib() {
@@ -1918,14 +1956,35 @@ async function gzipTextToBase64(text) {
   return btoa(bin);
 }
 
-async function handleIosExcelUpload(event) {
+let pendingExcelFile = null;
+
+function handleIosExcelUpload(event) {
   const file = event.target.files && event.target.files[0];
   event.target.value = "";
   if (!file) return;
+  pendingExcelFile = file;
+  const baseName = String(file.name || "مخزون").replace(/\.(xlsx|xls|csv)$/i, "").trim() || "مخزون";
+  document.getElementById("invUploadFileInfo").textContent = `الملف: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`;
+  document.getElementById("invUploadLabelInput").value = baseName;
+  document.getElementById("invUploadMergeMode").value = "merge";
+  document.getElementById("invUploadLabelModal").classList.remove("hidden");
+  setTimeout(() => document.getElementById("invUploadLabelInput").focus(), 50);
+}
+
+function closeInvUploadLabelModal() {
+  pendingExcelFile = null;
+  document.getElementById("invUploadLabelModal").classList.add("hidden");
+}
+
+async function submitPendingExcelUpload() {
+  const file = pendingExcelFile;
+  if (!file) return;
+  const label = (document.getElementById("invUploadLabelInput").value || "").trim() || "مخزون آيفون";
+  const mergeMode = document.getElementById("invUploadMergeMode").value || "merge";
+  closeInvUploadLabelModal();
   try {
     showMsg("syncBanner", "⏳ جاري قراءة وضغط ملف المخزون...", "");
-    await loadSheetJsLib();
-    const ab = await file.arrayBuffer();
+    const [, ab] = await Promise.all([loadSheetJsLib(), file.arrayBuffer()]);
     const wb = window.XLSX.read(ab, { type: "array" });
     const ws = wb.Sheets[wb.SheetNames[0]];
     const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
@@ -1971,7 +2030,7 @@ async function handleIosExcelUpload(event) {
     }
     if (!outRows.length) throw new Error("لم يتم العثور على أصناف صالحة في الملف");
 
-    showMsg("syncBanner", `⏳ جاري رفع ${outRows.length} صنف إلى السحابة...`, "");
+    showMsg("syncBanner", `⏳ جاري رفع «${label}» (${outRows.length} صنف)...`, "");
     const gzipBase64 = await gzipTextToBase64(JSON.stringify(outRows));
     const res = await fetch(`${state.config.workerUrl}/upload-inventory`, {
       method: "POST",
@@ -1981,11 +2040,11 @@ async function handleIosExcelUpload(event) {
         "X-Client-Key": getClientKey(),
         "X-Inv-Admin-Pass": pendingInvAdminPass
       },
-      body: JSON.stringify({ gzipBase64, count: outRows.length })
+      body: JSON.stringify({ gzipBase64, count: outRows.length, label, mergeMode })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "فشل رفع المخزون");
-    showMsg("syncBanner", `✅ تم رفع ${outRows.length} صنف بنجاح`, "ok");
+    showMsg("syncBanner", `✅ تم رفع «${label}» (${outRows.length} صنف) بنجاح`, "ok");
     await syncInventory(true);
   } catch (err) {
     showMsg("syncBanner", "❌ " + (err && err.message ? err.message : "تعذر رفع الملف"), "err");
@@ -1994,6 +2053,8 @@ async function handleIosExcelUpload(event) {
 
 let pendingInvAdminAction = "";
 let pendingInvAdminPass = "";
+let iosInvBatches = [];
+let pendingIosDeleteTarget = null;
 
 function needsInvAdminPass() {
   const d = state.device || {};
@@ -2007,13 +2068,13 @@ function requestInvAdminAction(action) {
     if (action === "upload") {
       document.getElementById("invExcelInput").click();
     } else if (action === "delete") {
-      handleIosInvDelete();
+      openIosInvManageModal();
     }
     return;
   }
   document.getElementById("invAdminPassInput").value = "";
-  document.getElementById("invAdminAuthTitle").textContent = action === "upload" ? "🔐 إذن المشرف لرفع المخزون" : "🔐 إذن المشرف لحذف المخزون";
-  document.getElementById("invAdminAuthSubmitBtn").textContent = action === "upload" ? "متابعة واختيار Excel" : "تأكيد حذف المخزون";
+  document.getElementById("invAdminAuthTitle").textContent = action === "upload" ? "🔐 إذن المشرف لرفع المخزون" : "🔐 إذن المشرف لإدارة وحذف المخزون";
+  document.getElementById("invAdminAuthSubmitBtn").textContent = action === "upload" ? "متابعة واختيار Excel" : "فتح إدارة المخزونات";
   document.getElementById("invAdminAuthModal").classList.remove("hidden");
   setTimeout(() => document.getElementById("invAdminPassInput").focus(), 50);
 }
@@ -2033,31 +2094,123 @@ function confirmInvAdminAuth() {
   if (pendingInvAdminAction === "upload") {
     document.getElementById("invExcelInput").click();
   } else if (pendingInvAdminAction === "delete") {
-    handleIosInvDelete(true);
+    openIosInvManageModal();
   }
 }
 
-async function handleIosInvDelete(skipConfirm) {
-  if (!skipConfirm && !confirm("هل أنت متأكد من حذف بيانات المخزون بالكامل من السحابة؟")) return;
+function closeIosInvManageModal() {
+  cancelIosInvDeleteConfirm();
+  document.getElementById("iosInvManageModal").classList.add("hidden");
+}
+
+function cancelIosInvDeleteConfirm() {
+  pendingIosDeleteTarget = null;
+  const box = document.getElementById("iosInvConfirmBox");
+  if (box) box.classList.add("hidden");
+}
+
+function renderIosInvBatchesList() {
+  const listEl = document.getElementById("iosInvBatchesList");
+  const titleEl = document.getElementById("iosInvManageTitle");
+  const delAllBtn = document.getElementById("iosInvDeleteAllBtn");
+  if (titleEl) titleEl.textContent = `🗑️ إدارة وحذف المخزونات (${iosInvBatches.length})`;
+  if (!iosInvBatches.length) {
+    listEl.innerHTML = `<div style="padding:14px;text-align:center;color:#64748b;font-size:13px;background:#f8fafc;border-radius:10px;">لا توجد مخزونات مسجلة في السجل حالياً.<br><span style="font-size:11px;">يمكنك استخدام زر حذف الكل لتنظيف أي ملف متبقي نهائياً.</span></div>`;
+    if (delAllBtn) delAllBtn.textContent = "🗑️ حذف أي ملف مخزون متبقي نهائياً";
+    return;
+  }
+  if (delAllBtn) delAllBtn.textContent = `🗑️ حذف جميع المخزونات (${iosInvBatches.length}) نهائياً`;
+  listEl.innerHTML = iosInvBatches.map((b, idx) => {
+    const dt = b.uploadedAt ? new Date(b.uploadedAt).toLocaleString("ar-SA", { dateStyle: "short", timeStyle: "short" }) : "";
+    const badge = idx === 0 ? "🟢 الأحدث (المعتمد)" : `🟡 مخزون قديم #${idx + 1}`;
+    const bg = idx === 0 ? "#ecfdf5" : "#f8fafc";
+    const col = idx === 0 ? "#065f46" : "#b45309";
+    const safeLabel = escapeHtml(b.label || b.id || "مخزون");
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border-radius:10px;background:${bg};border:1px solid #e2e8f0;">
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:12px;font-weight:800;color:${col};word-break:break-word;">${badge}: ${safeLabel}</div>
+          <div style="font-size:11px;color:#475569;margin-top:2px;">${Number(b.itemCount || 0)} صنف ${dt ? "• " + escapeHtml(dt) : ""}</div>
+        </div>
+        <button type="button" onclick="askIosInvDeleteConfirm('one','${escapeHtml(b.id)}')" style="border:none;background:#fee2e2;color:#b91c1c;font-weight:800;font-size:12px;padding:7px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;">🗑️ حذف</button>
+      </div>
+    `;
+  }).join("");
+}
+
+async function openIosInvManageModal() {
+  cancelIosInvDeleteConfirm();
+  const listEl = document.getElementById("iosInvBatchesList");
+  listEl.innerHTML = `<div style="padding:18px;text-align:center;color:#475569;font-size:13px;">⏳ جاري جلب قائمة المخزونات...</div>`;
+  document.getElementById("iosInvManageModal").classList.remove("hidden");
   try {
-    showMsg("syncBanner", "⏳ جاري حذف المخزون...", "");
-    const res = await fetch(`${state.config.workerUrl}/delete-inventory`, {
-      method: "POST",
+    const res = await fetch(`${state.config.workerUrl}/inventory-batches`, {
       headers: {
         "X-Device-Id": state.config.deviceId,
-        "X-Client-Key": getClientKey(),
-        "X-Inv-Admin-Pass": pendingInvAdminPass
+        "X-Client-Key": getClientKey()
       }
     });
     const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "تعذر جلب المخزونات");
+    iosInvBatches = Array.isArray(data.batches) ? data.batches : [];
+    renderIosInvBatchesList();
+  } catch (err) {
+    listEl.innerHTML = `<div style="padding:12px;color:#b91c1c;font-size:13px;text-align:center;">❌ ${escapeHtml(err && err.message ? err.message : "تعذر جلب المخزونات")}</div>`;
+  }
+}
+
+function askIosInvDeleteConfirm(mode, batchId) {
+  const box = document.getElementById("iosInvConfirmBox");
+  const txt = document.getElementById("iosInvConfirmText");
+  if (mode === "one") {
+    const b = iosInvBatches.find(x => x.id === batchId);
+    if (!b) return;
+    pendingIosDeleteTarget = { mode: "one", batchId: b.id, label: b.label || b.id };
+    txt.textContent = `⚠️ تأكيد الحذف النهائي: سيتم حذف مخزون «${b.label || b.id}» (${Number(b.itemCount || 0)} صنف) نهائياً من السحابة وتحديث المخزون المتبقي. لا يمكن التراجع عن الحذف!`;
+  } else {
+    pendingIosDeleteTarget = { mode: "all" };
+    txt.textContent = `⚠️ تحذير الحذف النهائي: سيتم حذف جميع المخزونات (${iosInvBatches.length} مخزن) ومسح ملفات المخزون نهائياً من السحابة ومن جميع الأجهزة!`;
+  }
+  box.classList.remove("hidden");
+}
+
+async function executeIosInvDeleteConfirmed() {
+  if (!pendingIosDeleteTarget) return;
+  const target = pendingIosDeleteTarget;
+  const yesBtn = document.getElementById("iosInvConfirmYesBtn");
+  const origTxt = yesBtn ? yesBtn.textContent : "";
+  if (yesBtn) { yesBtn.disabled = true; yesBtn.textContent = "⏳ جاري الحذف..."; }
+  try {
+    showMsg("syncBanner", target.mode === "one" ? `⏳ جاري حذف مخزون «${target.label}» نهائياً...` : "⏳ جاري حذف جميع المخزونات نهائياً...", "");
+    const res = await fetch(`${state.config.workerUrl}/delete-inventory`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Id": state.config.deviceId,
+        "X-Client-Key": getClientKey(),
+        "X-Inv-Admin-Pass": pendingInvAdminPass
+      },
+      body: JSON.stringify(target.mode === "one" ? { mode: "one", batchId: target.batchId } : { mode: "all" })
+    });
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "فشل حذف المخزون");
-    state.inventory = [];
-    state.byBarcode.clear();
-    state.byModel.clear();
-    await idbSet("inv_raw", []);
-    showMsg("syncBanner", "✅ تم حذف المخزون بنجاح", "ok");
+    cancelIosInvDeleteConfirm();
+    iosInvBatches = Array.isArray(data.batches) ? data.batches : [];
+    renderIosInvBatchesList();
+    if (data.deletedAll) {
+      state.inventory = [];
+      state.byBarcode.clear();
+      state.byModel.clear();
+      await idbSet("inv_raw", []);
+      showMsg("syncBanner", "✅ تم حذف المخزون نهائياً من السحابة بنجاح", "ok");
+    } else {
+      showMsg("syncBanner", `✅ تم حذف «${target.label}» نهائياً وتحديث المخزون (${Number(data.count || 0)} صنف)`, "ok");
+      await syncInventory(true);
+    }
   } catch (err) {
     showMsg("syncBanner", "❌ " + (err && err.message ? err.message : "تعذر حذف المخزون"), "err");
+  } finally {
+    if (yesBtn) { yesBtn.disabled = false; yesBtn.textContent = origTxt || "نعم، احذف نهائياً"; }
   }
 }
 </script>

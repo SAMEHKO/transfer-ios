@@ -45,13 +45,123 @@ function toBase64Utf8(str) {
   return btoa(bin);
 }
 
+async function ghDeleteFile(env, path, message) {
+  const metaRes = await ghFetch(env, path, "application/vnd.github+json");
+  if (metaRes.status === 404) return { ok: true, status: 404 };
+  if (!metaRes.ok) return { ok: false, status: metaRes.status };
+  const meta = await metaRes.json().catch(() => ({}));
+  const sha = meta.sha || "";
+  if (!sha) return { ok: true, status: 200 };
+  const delRes = await fetch(`https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}`, {
+    method: "DELETE",
+    headers: {
+      "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
+      "Accept": "application/vnd.github+json",
+      "Content-Type": "application/json; charset=utf-8",
+      "User-Agent": "TransferApp-iPhone-Worker"
+    },
+    body: JSON.stringify({ message, sha })
+  });
+  return { ok: delRes.ok || delRes.status === 404, status: delRes.status };
+}
+
+function bytesToBase64(bytes) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function gunzipToJson(bufOrBytes) {
+  const ds = new DecompressionStream("gzip");
+  const writer = ds.writable.getWriter();
+  await writer.write(bufOrBytes);
+  await writer.close();
+  const txt = await new Response(ds.readable).text();
+  return JSON.parse(txt);
+}
+
+async function gzipJsonToBase64(obj) {
+  const cs = new CompressionStream("gzip");
+  const writer = cs.writable.getWriter();
+  await writer.write(new TextEncoder().encode(JSON.stringify(obj)));
+  await writer.close();
+  const buf = await new Response(cs.readable).arrayBuffer();
+  return bytesToBase64(new Uint8Array(buf));
+}
+
+async function fetchInventoryHistory(env) {
+  const res = await ghFetch(env, "inventory_history.json");
+  if (!res.ok) return [];
+  try {
+    const arr = await res.json();
+    return Array.isArray(arr) ? arr : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function mergeBatchesToGzipBase64(env, batches, preloadedMap = {}) {
+  const ordered = [...batches].sort((a, b) => (a.uploadedAt || 0) - (b.uploadedAt || 0));
+  const fetched = await Promise.all(ordered.map(async (b) => {
+    if (preloadedMap[b.id]) return preloadedMap[b.id];
+    if (!b.fileName) return [];
+    const res = await ghFetch(env, b.fileName);
+    if (!res.ok) return [];
+    try {
+      if (b.fileName.endsWith(".json.gz")) {
+        const buf = await res.arrayBuffer();
+        const arr = await gunzipToJson(new Uint8Array(buf));
+        return Array.isArray(arr) ? arr : [];
+      }
+      const arr = await res.json();
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }));
+  const mergedMap = new Map();
+  for (const rows of fetched) {
+    for (const r of rows) {
+      if (!Array.isArray(r)) continue;
+      const mod = String(r[1] || "").trim().toLowerCase();
+      const bar = String(r[0] || "").trim();
+      const key = mod || bar;
+      if (key) mergedMap.set(key, r);
+    }
+  }
+  const mergedList = Array.from(mergedMap.values());
+  const gzB64 = await gzipJsonToBase64(mergedList);
+  return { gzB64, count: mergedList.length };
+}
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+function pruneOlderThan7Days(list) {
+  if (!Array.isArray(list)) return [];
+  const cutoff = Date.now() - SEVEN_DAYS_MS;
+  return list.filter(x => {
+    const ts = Number(x && (x.createdAt || x.updatedAt || 0));
+    return !ts || ts >= cutoff;
+  });
+}
+
 async function readTransferSheetsList(env, normId) {
   if (!env.LOCKS) return [];
   const raw = await env.LOCKS.get(`ts_${normId}`);
   if (!raw) return [];
   try {
     const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr : [];
+    return pruneOlderThan7Days(arr);
   } catch (_) {
     return [];
   }
@@ -59,10 +169,11 @@ async function readTransferSheetsList(env, normId) {
 
 async function writeTransferSheetsList(env, normId, list) {
   if (!env.LOCKS) return false;
-  if (!list.length) {
+  const pruned = pruneOlderThan7Days(list);
+  if (!pruned.length) {
     await env.LOCKS.delete(`ts_${normId}`);
   } else {
-    await env.LOCKS.put(`ts_${normId}`, JSON.stringify(list), { expirationTtl: 14 * 24 * 60 * 60 });
+    await env.LOCKS.put(`ts_${normId}`, JSON.stringify(pruned), { expirationTtl: 7 * 24 * 60 * 60 });
   }
   return true;
 }
@@ -135,6 +246,16 @@ async function verifyDevice(env, deviceId, clientKey) {
   return { ok: true, device: found };
 }
 
+const STATIC_DOCS_ASSETS = {
+  "/": { path: "docs/index.html", type: "text/html; charset=utf-8" },
+  "/index.html": { path: "docs/index.html", type: "text/html; charset=utf-8" },
+  "/vouchers.html": { path: "docs/vouchers.html", type: "text/html; charset=utf-8" },
+  "/manifest.json": { path: "docs/manifest.json", type: "application/json; charset=utf-8" },
+  "/logo_watermark.png": { path: "docs/logo_watermark.png", type: "image/png" },
+  "/bg_logo.png": { path: "docs/bg_logo.png", type: "image/png" },
+  "/apple-touch-icon.png": { path: "docs/apple-touch-icon.png", type: "image/png" }
+};
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -142,6 +263,31 @@ export default {
     }
 
     const url = new URL(request.url);
+    if (request.method === "GET") {
+      const cleanPath = url.pathname.replace(/^\/docs\//, "/");
+      const asset = STATIC_DOCS_ASSETS[cleanPath];
+      if (asset) {
+        const webOwner = env.GITHUB_OWNER || "SAMEHKO";
+        const webUrl = `https://api.github.com/repos/${webOwner}/transfer-ios/contents/${asset.path}?t=${Date.now()}`;
+        const ghRes = await fetch(webUrl, {
+          headers: {
+            "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
+            "Accept": "application/vnd.github.raw",
+            "User-Agent": "TransferApp-iPhone-Worker"
+          }
+        });
+        if (!ghRes.ok) {
+          return new Response(`Not found (${ghRes.status})`, { status: ghRes.status, headers: corsHeaders });
+        }
+        return new Response(ghRes.body, {
+          status: 200,
+          headers: {
+            "Content-Type": asset.type,
+            "Cache-Control": "no-store, no-cache, must-revalidate"
+          }
+        });
+      }
+    }
     const deviceId = request.headers.get("X-Device-Id") || url.searchParams.get("deviceId") || "";
     const clientKey = request.headers.get("X-Client-Key") || "";
     const auth = await verifyDevice(env, deviceId, clientKey);
@@ -455,7 +601,12 @@ export default {
         }
         let list = [];
         try { list = await vRes.json(); } catch (_) { list = []; }
-        return new Response(JSON.stringify({ vouchers: Array.isArray(list) ? list : [] }), {
+        const rawList = Array.isArray(list) ? list : [];
+        const pruned = pruneOlderThan7Days(rawList);
+        if (pruned.length < rawList.length) {
+          await ghPutFile(env, "branch_vouchers.json", toBase64Utf8(JSON.stringify(pruned)), "Auto-purge vouchers older than 7 days").catch(() => {});
+        }
+        return new Response(JSON.stringify({ vouchers: pruned }), {
           status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
         });
@@ -521,6 +672,7 @@ export default {
             headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }
+        list = pruneOlderThan7Days(list);
         const putRes = await ghPutFile(env, "branch_vouchers.json", toBase64Utf8(JSON.stringify(list)), `Web voucher ${action} by ${devId}`);
         if (!putRes.ok) {
           const errTxt = await putRes.text().catch(() => "");
@@ -591,6 +743,22 @@ export default {
       }
     }
 
+    if (url.pathname === "/inventory-batches" && request.method === "GET") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      if (!auth.device.allowInventoryDelete && !auth.device.allowInventoryUpload && !devId.startsWith("ADM-")) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية إدارة المخزون" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const batches = await fetchInventoryHistory(env);
+      const sorted = [...batches].sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0));
+      return new Response(JSON.stringify({ batches: sorted }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
     if (url.pathname === "/upload-inventory" && request.method === "POST") {
       const devId = (auth.device.deviceId || "").trim().toUpperCase();
       if (!auth.device.allowInventoryUpload && !devId.startsWith("ADM-")) {
@@ -612,20 +780,54 @@ export default {
       const body = await request.json().catch(() => ({}));
       const gzipBase64 = String(body.gzipBase64 || "").trim();
       const count = Number(body.count || 0);
+      const rawLabel = String(body.label || "").trim() || "مخزون آيفون";
+      const mergeMode = String(body.mergeMode || "merge").trim();
       if (!gzipBase64) {
         return new Response(JSON.stringify({ error: "بيانات المخزون فارغة" }), {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
-      const upRes = await ghPutFile(
-        env,
-        "inventory_fast.json.gz",
-        gzipBase64,
-        `Upload inventory (${count} items) from iPhone Web (${auth.device.label || devId})`
-      );
-      return new Response(JSON.stringify({ ok: upRes.ok, count }), {
-        status: upRes.ok ? 200 : 500,
+      const now = Date.now();
+      const batchId = `inv_${now}`;
+      const batchFile = `inventory_batches/${batchId}.json.gz`;
+      const existing = mergeMode === "replace" ? [] : await fetchInventoryHistory(env);
+      const oldToDelete = mergeMode === "replace" ? await fetchInventoryHistory(env) : [];
+      const newBatch = {
+        id: batchId,
+        uploadedAt: now,
+        itemCount: count,
+        fileName: batchFile,
+        label: rawLabel
+      };
+      const allBatches = [...existing, newBatch];
+
+      let mergedGzB64 = gzipBase64;
+      let totalCount = count;
+      if (existing.length > 0) {
+        try {
+          const parsedNew = await gunzipToJson(base64ToBytes(gzipBase64));
+          const mergedRes = await mergeBatchesToGzipBase64(env, allBatches, { [batchId]: Array.isArray(parsedNew) ? parsedNew : [] });
+          mergedGzB64 = mergedRes.gzB64;
+          totalCount = mergedRes.count;
+        } catch (_) {}
+      }
+
+      const [upBatchRes, upHistRes, upFastRes] = await Promise.all([
+        ghPutFile(env, batchFile, gzipBase64, `Upload batch ${rawLabel} from iPhone Web`),
+        ghPutFile(env, "inventory_history.json", toBase64Utf8(JSON.stringify(allBatches, null, 2)), `Update inventory history (${rawLabel})`),
+        ghPutFile(env, "inventory_fast.json.gz", mergedGzB64, `Publish inventory (${totalCount} items) from iPhone Web (${auth.device.label || devId})`),
+        ...oldToDelete.filter(b => b.fileName).map(b => ghDeleteFile(env, b.fileName, `Replace old batch ${b.id}`))
+      ]);
+
+      const ok = upBatchRes.ok && upHistRes.ok && upFastRes.ok;
+      return new Response(JSON.stringify({
+        ok,
+        count: totalCount,
+        batch: newBatch,
+        batches: [...allBatches].sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0))
+      }), {
+        status: ok ? 200 : 500,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
       });
     }
@@ -648,27 +850,61 @@ export default {
           });
         }
       }
-      const cs = new CompressionStream("gzip");
-      const writer = cs.writable.getWriter();
-      await writer.write(new TextEncoder().encode("[]"));
-      await writer.close();
-      const gzBuf = await new Response(cs.readable).arrayBuffer();
-      const bytes = new Uint8Array(gzBuf);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      const emptyGzB64 = btoa(bin);
-      const delRes = await ghPutFile(
-        env,
-        "inventory_fast.json.gz",
-        emptyGzB64,
-        `Clear inventory from iPhone Web (${auth.device.label || devId})`
-      );
-      return new Response(JSON.stringify({ ok: delRes.ok }), {
-        status: delRes.ok ? 200 : 500,
+      const body = await request.json().catch(() => ({}));
+      const mode = String(body.mode || (body.batchId ? "one" : "all")).trim();
+      const batchId = String(body.batchId || "").trim();
+      const batches = await fetchInventoryHistory(env);
+
+      if (mode === "one" && batchId) {
+        const target = batches.find(b => b.id === batchId);
+        const remaining = batches.filter(b => b.id !== batchId);
+        if (target && target.fileName) {
+          await ghDeleteFile(env, target.fileName, `Delete inventory batch ${target.label || batchId} from iPhone Web`);
+        }
+        if (remaining.length === 0) {
+          await Promise.all([
+            ghDeleteFile(env, "inventory_history.json", `Clear inventory history from iPhone Web (${auth.device.label || devId})`),
+            ghDeleteFile(env, "inventory_fast.json.gz", `Delete inventory_fast permanently from iPhone Web (${auth.device.label || devId})`),
+            ghDeleteFile(env, "inventory.xlsx", `Delete inventory.xlsx permanently from iPhone Web`)
+          ]);
+          return new Response(JSON.stringify({ ok: true, deletedAll: true, batches: [], count: 0 }), {
+            status: 200,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const merged = await mergeBatchesToGzipBase64(env, remaining);
+        const [histRes, fastRes] = await Promise.all([
+          ghPutFile(env, "inventory_history.json", toBase64Utf8(JSON.stringify(remaining, null, 2)), `Remove batch ${batchId} from history`),
+          ghPutFile(env, "inventory_fast.json.gz", merged.gzB64, `Rebuild inventory (${merged.count} items) after batch delete`)
+        ]);
+        const ok = histRes.ok && fastRes.ok;
+        return new Response(JSON.stringify({
+          ok,
+          deletedAll: false,
+          count: merged.count,
+          batches: [...remaining].sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0))
+        }), {
+          status: ok ? 200 : 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+
+      const delCalls = [
+        ...batches.filter(b => b.fileName).map(b => ghDeleteFile(env, b.fileName, `Delete batch ${b.id} permanently`)),
+        ghDeleteFile(env, "inventory_history.json", `Delete inventory_history permanently from iPhone Web (${auth.device.label || devId})`),
+        ghDeleteFile(env, "inventory_fast.json.gz", `Delete inventory_fast permanently from iPhone Web (${auth.device.label || devId})`),
+        ghDeleteFile(env, "inventory.xlsx", `Delete inventory.xlsx permanently from iPhone Web`)
+      ];
+      await Promise.all(delCalls);
+      return new Response(JSON.stringify({ ok: true, deletedAll: true, batches: [], count: 0 }), {
+        status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
       });
     }
 
-    return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: corsHeaders });
+    return new Response(JSON.stringify({ error: "Not found" }), {
+      status: 404,
+      headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+    });
   }
 };
