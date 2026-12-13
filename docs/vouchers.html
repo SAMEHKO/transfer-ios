@@ -386,6 +386,17 @@
   </div>
 </div>
 
+<div id="confirmActionModal" class="lock-overlay" style="display:none;" onclick="if(event.target===this) closeConfirmModal()">
+  <div class="lock-card" style="max-width:360px;">
+    <h3 id="confirmModalTitle" style="margin:0 0 8px;color:#b91c1c;">تأكيد الإجراء</h3>
+    <p id="confirmModalMsg" style="font-size:13px;color:#334155;margin:0 0 16px;"></p>
+    <div style="display:flex;gap:8px;">
+      <button type="button" id="confirmModalYesBtn" class="btn-red" style="flex:1;">نعم، تأكيد</button>
+      <button type="button" style="flex:1;background:#64748b;color:#fff;border:0;border-radius:10px;padding:10px;font-weight:700;cursor:pointer;" onclick="closeConfirmModal()">إلغاء</button>
+    </div>
+  </div>
+</div>
+
 <div class="screen-only">
   <div id="authSection" class="auth-box" style="display:none;">
     <h2>🖨️ الطباعة السريعة للسندات</h2>
@@ -790,7 +801,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr}`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v159`;
 }
 
 async function loadQuickPrints() {
@@ -1382,14 +1393,33 @@ async function voucherAction(action, id = "") {
   }
 }
 
+let pendingConfirmFn = null;
+function openConfirmModal(title, msg, onYes) {
+  document.getElementById("confirmModalTitle").textContent = title;
+  document.getElementById("confirmModalMsg").textContent = msg;
+  pendingConfirmFn = onYes;
+  document.getElementById("confirmModalYesBtn").onclick = () => {
+    const fn = pendingConfirmFn;
+    closeConfirmModal();
+    if (fn) fn();
+  };
+  document.getElementById("confirmActionModal").style.display = "flex";
+}
+function closeConfirmModal() {
+  document.getElementById("confirmActionModal").style.display = "none";
+  pendingConfirmFn = null;
+}
+
 function deleteVoucherWithConfirm(id, vNo) {
-  if (!confirm(`هل أنت متأكد من نقل السند #${vNo} إلى سلة المحذوفات؟`)) return;
-  voucherAction("delete", id);
+  openConfirmModal("🗑️ تأكيد الحذف", `هل أنت متأكد من نقل السند #${vNo} إلى سلة المحذوفات؟`, () => {
+    voucherAction("delete", id);
+  });
 }
 
 function archiveAllActiveVouchers() {
-  if (!confirm("هل تريد نقل جميع السندات الحالية للأرشيف وبدء كشف جديد؟")) return;
-  voucherAction("archive_all");
+  openConfirmModal("🧹 تفريغ التقرير الحالي", "هل تريد نقل جميع السندات الحالية للأرشيف وبدء كشف جديد؟", () => {
+    voucherAction("archive_all");
+  });
 }
 
 function exportVouchersExcel() {
