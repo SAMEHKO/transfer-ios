@@ -297,8 +297,15 @@
 <div id="vouchLockSettingsModal" class="lock-overlay" style="display:none;" onclick="if(event.target===this) closeLockSettings()">
   <div class="lock-card" style="text-align:right;max-width:360px;">
     <h3 style="margin:0 0 10px;text-align:center;">🔒 إعدادات قفل الشاشة</h3>
-    <label style="font-size:12px;font-weight:700;color:#334155;display:block;">كلمة المرور (اتركها فارغة لإلغاء القفل):</label>
-    <input type="password" id="vouchSetPinInput" placeholder="أدخل كلمة المرور" style="margin:6px 0 10px;letter-spacing:1px;font-size:15px;">
+    <div id="vouchCurPinWrap" style="display:none;">
+      <label style="font-size:12px;font-weight:700;color:#b91c1c;display:block;">كلمة المرور الحالية (مطلوبة للتغيير أو الإلغاء):</label>
+      <input type="password" id="vouchCurPinInput" placeholder="أدخل كلمة المرور الحالية" style="margin:6px 0 10px;letter-spacing:1px;font-size:15px;">
+    </div>
+    <label id="vouchNewPinLbl" style="font-size:12px;font-weight:700;color:#334155;display:block;">كلمة المرور الجديدة:</label>
+    <input type="password" id="vouchSetPinInput" placeholder="أدخل كلمة المرور" style="margin:6px 0 8px;letter-spacing:1px;font-size:15px;">
+    <label id="vouchRemovePinWrap" style="display:none;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#b91c1c;margin-bottom:10px;cursor:pointer;">
+      <input type="checkbox" id="vouchRemovePinChk" style="width:auto;margin:0;"> إلغاء قفل الشاشة (حذف كلمة المرور)
+    </label>
     <label style="font-size:12px;font-weight:700;color:#334155;display:block;">القفل التلقائي بعد (بالدقائق):</label>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;">
       <button type="button" style="padding:5px 10px;border-radius:999px;border:0;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer;" onclick="document.getElementById('vouchSetMinsInput').value='1'">1 د</button>
@@ -488,7 +495,13 @@ function lockNow() {
 function openLockSettings() {
   const curPin = localStorage.getItem("vouch_pc_pin") || "";
   const curMins = getVouchTimeoutMins();
-  document.getElementById("vouchSetPinInput").value = curPin;
+  document.getElementById("vouchCurPinInput").value = "";
+  document.getElementById("vouchSetPinInput").value = "";
+  document.getElementById("vouchRemovePinChk").checked = false;
+  document.getElementById("vouchCurPinWrap").style.display = curPin ? "block" : "none";
+  document.getElementById("vouchRemovePinWrap").style.display = curPin ? "flex" : "none";
+  document.getElementById("vouchNewPinLbl").textContent = curPin ? "كلمة المرور الجديدة (اتركها فارغة للإبقاء على الحالية):" : "كلمة المرور:";
+  document.getElementById("vouchSetPinInput").placeholder = curPin ? "اتركها فارغة لعدم التغيير" : "أدخل كلمة المرور";
   document.getElementById("vouchSetMinsInput").value = String(curMins);
   document.getElementById("vouchLockSettingsModal").style.display = "flex";
 }
@@ -498,28 +511,42 @@ function closeLockSettings() {
 }
 
 function saveLockSettings() {
+  const curPin = localStorage.getItem("vouch_pc_pin") || "";
+  const enteredCur = (document.getElementById("vouchCurPinInput").value || "").trim();
   const np = (document.getElementById("vouchSetPinInput").value || "").trim();
+  const removePin = !!(curPin && document.getElementById("vouchRemovePinChk").checked);
   const minsRaw = Number((document.getElementById("vouchSetMinsInput").value || "0").trim());
   if (!Number.isFinite(minsRaw) || minsRaw < 0) {
     alert("❌ أدخل رقماً صحيحاً للدقائق (0 لإيقاف التلقائي)");
     return;
   }
+  if (curPin && (np || removePin)) {
+    if (!enteredCur) {
+      alert("❌ أدخل كلمة المرور الحالية أولاً قبل التغيير أو الإلغاء");
+      return;
+    }
+    if (enteredCur !== curPin) {
+      alert("❌ كلمة المرور الحالية غير صحيحة");
+      return;
+    }
+  }
   localStorage.setItem("vouch_lock_minutes", String(minsRaw));
-  if (!np) {
+  if (removePin) {
     localStorage.removeItem("vouch_pc_pin");
     sessionStorage.removeItem("vouch_unlocked");
-  } else {
+  } else if (np) {
     localStorage.setItem("vouch_pc_pin", np);
     sessionStorage.setItem("vouch_unlocked", "1");
   }
+  const hasPinNow = !!(localStorage.getItem("vouch_pc_pin") || "");
   closeLockSettings();
   updateVouchLockStatusUI();
   vouchLastActivity = Date.now();
   resetIdleTimer();
-  if (!np) {
+  if (!hasPinNow) {
     alert("✅ تم إلغاء كلمة المرور");
   } else if (minsRaw === 0) {
-    alert("✅ تم حفظ كلمة المرور (القفل اليدوي فقط)");
+    alert("✅ تم الحفظ (القفل اليدوي فقط)");
   } else {
     alert(`✅ تم الحفظ: سيتم قفل الشاشة تلقائياً بعد ${minsRaw} دقيقة`);
   }

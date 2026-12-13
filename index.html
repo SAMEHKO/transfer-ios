@@ -574,8 +574,15 @@
   <div id="iosLockSettingsModal" class="ios-lock-overlay hidden" onclick="if(event.target===this) closeIosLockSettings()">
     <div class="ios-lock-card" style="text-align:right;max-width:360px;">
       <h3 style="margin:0 0 10px;text-align:center;">🔒 إعدادات قفل الشاشة</h3>
-      <label style="font-size:12px;font-weight:700;color:#334155;">كلمة المرور (اتركها فارغة لإلغاء القفل):</label>
-      <input type="password" id="iosSetPinInput" placeholder="أدخل كلمة المرور" style="margin:6px 0 10px;letter-spacing:1px;font-size:15px;">
+      <div id="iosCurPinWrap" class="hidden">
+        <label style="font-size:12px;font-weight:700;color:#b91c1c;">كلمة المرور الحالية (مطلوبة للتغيير أو الإلغاء):</label>
+        <input type="password" id="iosCurPinInput" placeholder="أدخل كلمة المرور الحالية" style="margin:6px 0 10px;letter-spacing:1px;font-size:15px;">
+      </div>
+      <label id="iosNewPinLbl" style="font-size:12px;font-weight:700;color:#334155;">كلمة المرور الجديدة:</label>
+      <input type="password" id="iosSetPinInput" placeholder="أدخل كلمة المرور" style="margin:6px 0 8px;letter-spacing:1px;font-size:15px;">
+      <label id="iosRemovePinWrap" class="hidden" style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#b91c1c;margin-bottom:10px;cursor:pointer;">
+        <input type="checkbox" id="iosRemovePinChk" style="width:auto;margin:0;"> إلغاء قفل الشاشة (حذف كلمة المرور)
+      </label>
       <label style="font-size:12px;font-weight:700;color:#334155;">القفل التلقائي بعد (بالدقائق):</label>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;">
         <button type="button" class="pill-btn" style="background:#e2e8f0;color:#0f172a;" onclick="document.getElementById('iosSetMinsInput').value='1'">1 د</button>
@@ -1773,7 +1780,13 @@ function lockIosNow() {
 function openIosLockSettings() {
   const curPin = localStorage.getItem("ios_lock_pin") || "";
   const curMins = getIosTimeoutMins();
-  document.getElementById("iosSetPinInput").value = curPin;
+  document.getElementById("iosCurPinInput").value = "";
+  document.getElementById("iosSetPinInput").value = "";
+  document.getElementById("iosRemovePinChk").checked = false;
+  document.getElementById("iosCurPinWrap").classList.toggle("hidden", !curPin);
+  document.getElementById("iosRemovePinWrap").classList.toggle("hidden", !curPin);
+  document.getElementById("iosNewPinLbl").textContent = curPin ? "كلمة المرور الجديدة (اتركها فارغة للإبقاء على الحالية):" : "كلمة المرور:";
+  document.getElementById("iosSetPinInput").placeholder = curPin ? "اتركها فارغة لعدم التغيير" : "أدخل كلمة المرور";
   document.getElementById("iosSetMinsInput").value = String(curMins);
   document.getElementById("iosLockSettingsModal").classList.remove("hidden");
 }
@@ -1783,28 +1796,42 @@ function closeIosLockSettings() {
 }
 
 function saveIosLockSettings() {
+  const curPin = localStorage.getItem("ios_lock_pin") || "";
+  const enteredCur = (document.getElementById("iosCurPinInput").value || "").trim();
   const np = (document.getElementById("iosSetPinInput").value || "").trim();
+  const removePin = !!(curPin && document.getElementById("iosRemovePinChk").checked);
   const minsRaw = Number((document.getElementById("iosSetMinsInput").value || "0").trim());
   if (!Number.isFinite(minsRaw) || minsRaw < 0) {
     alert("❌ أدخل رقماً صحيحاً للدقائق (0 لإيقاف التلقائي)");
     return;
   }
+  if (curPin && (np || removePin)) {
+    if (!enteredCur) {
+      alert("❌ أدخل كلمة المرور الحالية أولاً قبل التغيير أو الإلغاء");
+      return;
+    }
+    if (enteredCur !== curPin) {
+      alert("❌ كلمة المرور الحالية غير صحيحة");
+      return;
+    }
+  }
   localStorage.setItem("ios_lock_minutes", String(minsRaw));
-  if (!np) {
+  if (removePin) {
     localStorage.removeItem("ios_lock_pin");
     sessionStorage.removeItem("ios_unlocked");
-  } else {
+  } else if (np) {
     localStorage.setItem("ios_lock_pin", np);
     sessionStorage.setItem("ios_unlocked", "1");
   }
+  const hasPinNow = !!(localStorage.getItem("ios_lock_pin") || "");
   closeIosLockSettings();
   updateIosLockStatusUI();
   iosLastActivity = Date.now();
   resetIosIdleTimer();
-  if (!np) {
+  if (!hasPinNow) {
     alert("✅ تم إلغاء كلمة مرور القفل");
   } else if (minsRaw === 0) {
-    alert("✅ تم حفظ كلمة المرور (القفل اليدوي فقط)");
+    alert("✅ تم الحفظ (القفل اليدوي فقط)");
   } else {
     alert(`✅ تم الحفظ: سيتم قفل الشاشة تلقائياً بعد ${minsRaw} دقيقة`);
   }
