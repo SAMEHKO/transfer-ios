@@ -125,7 +125,14 @@ export default {
     const auth = await verifyDevice(env, deviceId, clientKey);
 
     if (url.pathname === "/auth") {
-      return new Response(JSON.stringify(auth), {
+      const safeAuth = auth.ok && auth.device ? {
+        ...auth,
+        device: (() => {
+          const { invAdminPassword, ...rest } = auth.device;
+          return { ...rest, requireInvAdminPass: !!(invAdminPassword && String(invAdminPassword).trim()) };
+        })()
+      } : auth;
+      return new Response(JSON.stringify(safeAuth), {
         status: auth.ok ? 200 : 403,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
       });
@@ -400,6 +407,16 @@ export default {
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
+      const reqInvPass = String(auth.device.invAdminPassword || "").trim();
+      if (reqInvPass && !devId.startsWith("ADM-")) {
+        const givenPass = String(request.headers.get("X-Inv-Admin-Pass") || "").trim();
+        if (givenPass !== reqInvPass) {
+          return new Response(JSON.stringify({ error: "🔐 كلمة مرور المشرف غير صحيحة — يلزم إذن المشرف للرفع" }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+      }
       const body = await request.json().catch(() => ({}));
       const gzipBase64 = String(body.gzipBase64 || "").trim();
       const count = Number(body.count || 0);
@@ -428,6 +445,16 @@ export default {
           status: 403,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
+      }
+      const reqInvPass = String(auth.device.invAdminPassword || "").trim();
+      if (reqInvPass && !devId.startsWith("ADM-")) {
+        const givenPass = String(request.headers.get("X-Inv-Admin-Pass") || "").trim();
+        if (givenPass !== reqInvPass) {
+          return new Response(JSON.stringify({ error: "🔐 كلمة مرور المشرف غير صحيحة — يلزم إذن المشرف للحذف" }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
       }
       const cs = new CompressionStream("gzip");
       const writer = cs.writable.getWriter();

@@ -642,8 +642,19 @@
       <div id="checkTab">
         <div id="invAdminBar" class="hidden" style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
           <input type="file" id="invExcelInput" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleIosExcelUpload(event)" />
-          <button id="btnIosInvUpload" class="btn hidden" style="flex:1;min-width:140px;background:#107c41;" onclick="document.getElementById('invExcelInput').click()">📤 رفع مخزون (Excel)</button>
-          <button id="btnIosInvDelete" class="btn hidden" style="flex:1;min-width:140px;background:#b91c1c;" onclick="handleIosInvDelete()">🗑️ حذف المخزون</button>
+          <button id="btnIosInvUpload" class="btn hidden" style="flex:1;min-width:140px;background:#107c41;" onclick="requestInvAdminAction('upload')">📤 رفع مخزون (Excel)</button>
+          <button id="btnIosInvDelete" class="btn hidden" style="flex:1;min-width:140px;background:#b91c1c;" onclick="requestInvAdminAction('delete')">🗑️ حذف المخزون</button>
+        </div>
+        <div id="invAdminAuthModal" class="ios-lock-overlay hidden" onclick="if(event.target===this) closeInvAdminAuth()">
+          <div class="ios-lock-card" style="text-align:right;max-width:350px;">
+            <h3 id="invAdminAuthTitle" style="margin:0 0 8px;text-align:center;">🔐 إذن المشرف مطلوب</h3>
+            <p style="font-size:12px;color:#475569;margin:0 0 8px;text-align:center;">أدخل كلمة مرور المشرف لإتمام العملية</p>
+            <input type="password" id="invAdminPassInput" placeholder="كلمة مرور المشرف" style="margin:6px 0 12px;font-size:15px;" onkeydown="if(event.key==='Enter') confirmInvAdminAuth()">
+            <div style="display:flex;gap:8px;">
+              <button type="button" id="invAdminAuthSubmitBtn" class="btn" style="flex:1;" onclick="confirmInvAdminAuth()">متابعة</button>
+              <button type="button" class="btn" style="flex:1;background:#64748b;" onclick="closeInvAdminAuth()">إلغاء</button>
+            </div>
+          </div>
         </div>
         <div class="card">
           <div class="search-row">
@@ -1967,7 +1978,8 @@ async function handleIosExcelUpload(event) {
       headers: {
         "Content-Type": "application/json",
         "X-Device-Id": state.config.deviceId,
-        "X-Client-Key": getClientKey()
+        "X-Client-Key": getClientKey(),
+        "X-Inv-Admin-Pass": pendingInvAdminPass
       },
       body: JSON.stringify({ gzipBase64, count: outRows.length })
     });
@@ -1980,15 +1992,61 @@ async function handleIosExcelUpload(event) {
   }
 }
 
-async function handleIosInvDelete() {
-  if (!confirm("هل أنت متأكد من حذف بيانات المخزون بالكامل من السحابة؟")) return;
+let pendingInvAdminAction = "";
+let pendingInvAdminPass = "";
+
+function needsInvAdminPass() {
+  const d = state.device || {};
+  return !!(d.requireInvAdminPass || (d.invAdminPassword && String(d.invAdminPassword).trim()));
+}
+
+function requestInvAdminAction(action) {
+  pendingInvAdminAction = action;
+  if (!needsInvAdminPass()) {
+    pendingInvAdminPass = "";
+    if (action === "upload") {
+      document.getElementById("invExcelInput").click();
+    } else if (action === "delete") {
+      handleIosInvDelete();
+    }
+    return;
+  }
+  document.getElementById("invAdminPassInput").value = "";
+  document.getElementById("invAdminAuthTitle").textContent = action === "upload" ? "🔐 إذن المشرف لرفع المخزون" : "🔐 إذن المشرف لحذف المخزون";
+  document.getElementById("invAdminAuthSubmitBtn").textContent = action === "upload" ? "متابعة واختيار Excel" : "تأكيد حذف المخزون";
+  document.getElementById("invAdminAuthModal").classList.remove("hidden");
+  setTimeout(() => document.getElementById("invAdminPassInput").focus(), 50);
+}
+
+function closeInvAdminAuth() {
+  document.getElementById("invAdminAuthModal").classList.add("hidden");
+}
+
+function confirmInvAdminAuth() {
+  const pass = (document.getElementById("invAdminPassInput").value || "").trim();
+  if (!pass) {
+    alert("❌ أدخل كلمة مرور المشرف أولاً");
+    return;
+  }
+  pendingInvAdminPass = pass;
+  closeInvAdminAuth();
+  if (pendingInvAdminAction === "upload") {
+    document.getElementById("invExcelInput").click();
+  } else if (pendingInvAdminAction === "delete") {
+    handleIosInvDelete(true);
+  }
+}
+
+async function handleIosInvDelete(skipConfirm) {
+  if (!skipConfirm && !confirm("هل أنت متأكد من حذف بيانات المخزون بالكامل من السحابة؟")) return;
   try {
     showMsg("syncBanner", "⏳ جاري حذف المخزون...", "");
     const res = await fetch(`${state.config.workerUrl}/delete-inventory`, {
       method: "POST",
       headers: {
         "X-Device-Id": state.config.deviceId,
-        "X-Client-Key": getClientKey()
+        "X-Client-Key": getClientKey(),
+        "X-Inv-Admin-Pass": pendingInvAdminPass
       }
     });
     const data = await res.json().catch(() => ({}));
