@@ -529,15 +529,62 @@
       background: #e3f2fd;
       color: #0d47a1;
     }
+    .ios-dots-wrap { position: relative; display: inline-block; }
+    .ios-dots-btn {
+      background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 999px; width: 32px; height: 32px; font-size: 18px; font-weight: 900;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+    }
+    .ios-dots-menu {
+      position: absolute; top: 38px; left: 0; background: #fff; color: #0f172a;
+      border: 1px solid #cbd5e1; border-radius: 12px; min-width: 215px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.25); z-index: 600; overflow: hidden; display: none;
+    }
+    .ios-dots-menu.open { display: block; }
+    .ios-dots-item {
+      width: 100%; background: #fff; color: #0f172a; border: 0; border-bottom: 1px solid #f1f5f9;
+      padding: 11px 14px; text-align: right; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .ios-dots-item:last-child { border-bottom: 0; }
+    .ios-lock-overlay {
+      position: fixed; inset: 0; background: rgba(15, 41, 66, 0.96); z-index: 9999;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .ios-lock-overlay.hidden { display: none; }
+    .ios-lock-card {
+      background: #fff; border-radius: 16px; padding: 22px; max-width: 340px; width: 100%;
+      text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+    }
+    .ios-lock-card input {
+      width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px;
+      font-size: 18px; text-align: center; margin: 12px 0; letter-spacing: 3px;
+    }
   </style>
 </head>
 <body>
+  <div id="iosLockOverlay" class="ios-lock-overlay hidden">
+    <div class="ios-lock-card">
+      <h2 style="margin:0 0 6px;">🔒 الشاشة مقفلة</h2>
+      <p style="font-size:13px;color:#475569;margin:0;">أدخل كلمة المرور لفتح الصفحة</p>
+      <input type="password" id="iosUnlockInput" placeholder="كلمة المرور" onkeydown="if(event.key==='Enter') unlockIosScreen()">
+      <button class="btn" style="width:100%;" onclick="unlockIosScreen()">فتح الشاشة</button>
+      <p id="iosUnlockErr" style="color:#b91c1c;font-size:12px;margin-top:8px;"></p>
+    </div>
+  </div>
   <img src="./bg_logo.png" alt="السعر المنافس" class="bg-watermark" />
   <header>
     <h1>🔍 تشييك الفروع</h1>
     <div class="hdr-actions">
       <span id="lastUpdateBadge" class="hidden" style="font-size:11px;color:rgba(255,255,255,0.92);font-weight:600;white-space:nowrap;"></span>
       <button class="pill-btn hidden" id="btnRefresh" onclick="syncInventory(true)">🔄 تحديث</button>
+      <div id="iosLockMenuWrap" class="ios-dots-wrap hidden">
+        <button class="ios-dots-btn" onclick="toggleIosMenu(event)" title="قفل الشاشة">⋮</button>
+        <div id="iosDotsMenu" class="ios-dots-menu">
+          <button class="ios-dots-item" onclick="closeIosMenu(); manageIosPin();">🔑 ضبط / تغيير كلمة المرور</button>
+          <button class="ios-dots-item" onclick="closeIosMenu(); setIosTimeout();">⏱️ مهلة القفل التلقائي (<span id="iosTimeoutLbl">10</span> د)</button>
+          <button class="ios-dots-item" onclick="closeIosMenu(); lockIosNow();">🔒 قفل الشاشة الآن</button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -717,6 +764,7 @@ async function enterApp() {
   document.getElementById("btnRefresh").classList.remove("hidden");
 
   const d = state.device;
+  setupIosWebLock(!!d.allowWebLock);
   const canTransfer = !!(d.allowTransferTab && d.allowSubmissions);
   document.getElementById("tabsBar").classList.toggle("hidden", !canTransfer);
   document.getElementById("tabTransferBtn").classList.toggle("hidden", !canTransfer);
@@ -1607,6 +1655,127 @@ window.addEventListener("DOMContentLoaded", async () => {
       localStorage.removeItem("transfer_ios_cfg");
     }
   }
+});
+
+let iosCanLock = false;
+let iosIdleTimer = null;
+
+function toggleIosMenu(e) {
+  e.stopPropagation();
+  document.getElementById("iosDotsMenu").classList.toggle("open");
+}
+function closeIosMenu() {
+  const m = document.getElementById("iosDotsMenu");
+  if (m) m.classList.remove("open");
+}
+document.addEventListener("click", () => closeIosMenu());
+
+function getIosTimeoutMins() {
+  const raw = localStorage.getItem("ios_lock_minutes");
+  const n = raw === null ? 10 : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 10;
+}
+
+function setupIosWebLock(allowed) {
+  iosCanLock = !!allowed;
+  const wrap = document.getElementById("iosLockMenuWrap");
+  if (wrap) wrap.classList.toggle("hidden", !iosCanLock);
+  const lbl = document.getElementById("iosTimeoutLbl");
+  if (lbl) lbl.textContent = getIosTimeoutMins();
+  checkIosLockOnBoot();
+  resetIosIdleTimer();
+}
+
+function checkIosLockOnBoot() {
+  const ov = document.getElementById("iosLockOverlay");
+  if (!ov) return;
+  const pin = localStorage.getItem("ios_lock_pin") || "";
+  if (iosCanLock && pin && sessionStorage.getItem("ios_unlocked") !== "1") {
+    ov.classList.remove("hidden");
+    document.getElementById("iosUnlockInput").value = "";
+    document.getElementById("iosUnlockErr").textContent = "";
+  } else {
+    ov.classList.add("hidden");
+  }
+}
+
+function unlockIosScreen() {
+  const pin = localStorage.getItem("ios_lock_pin") || "";
+  const val = document.getElementById("iosUnlockInput").value;
+  if (val === pin) {
+    sessionStorage.setItem("ios_unlocked", "1");
+    document.getElementById("iosLockOverlay").classList.add("hidden");
+    resetIosIdleTimer();
+  } else {
+    document.getElementById("iosUnlockErr").textContent = "❌ كلمة المرور غير صحيحة";
+  }
+}
+
+function lockIosNow() {
+  if (!iosCanLock) return;
+  const pin = localStorage.getItem("ios_lock_pin") || "";
+  if (!pin) {
+    manageIosPin();
+    return;
+  }
+  sessionStorage.removeItem("ios_unlocked");
+  checkIosLockOnBoot();
+}
+
+function manageIosPin() {
+  const cur = localStorage.getItem("ios_lock_pin") || "";
+  if (cur) {
+    const v = prompt("أدخل كلمة المرور الحالية لتغييرها أو حذفها:");
+    if (v === null) return;
+    if (v !== cur) { alert("❌ كلمة المرور الحالية غير صحيحة"); return; }
+  }
+  const np = prompt("أدخل كلمة المرور الجديدة (اتركها فارغة لإلغاء القفل):");
+  if (np === null) return;
+  if (!np.trim()) {
+    localStorage.removeItem("ios_lock_pin");
+    sessionStorage.removeItem("ios_unlocked");
+    alert("✅ تم إلغاء كلمة المرور");
+  } else {
+    localStorage.setItem("ios_lock_pin", np.trim());
+    sessionStorage.setItem("ios_unlocked", "1");
+    alert("✅ تم حفظ كلمة المرور بنجاح");
+  }
+  resetIosIdleTimer();
+}
+
+function setIosTimeout() {
+  const cur = getIosTimeoutMins();
+  const ans = prompt("أدخل مهلة القفل التلقائي بالدقائق (مثلاً: 1 أو 5 أو 10، أو 0 لإلغاء التلقائي):", String(cur));
+  if (ans === null) return;
+  const mins = Number(ans.trim());
+  if (!Number.isFinite(mins) || mins < 0) {
+    alert("❌ أدخل رقماً صحيحاً بالدقائق");
+    return;
+  }
+  localStorage.setItem("ios_lock_minutes", String(mins));
+  const lbl = document.getElementById("iosTimeoutLbl");
+  if (lbl) lbl.textContent = mins;
+  alert(mins === 0 ? "✅ تم إيقاف القفل التلقائي" : `✅ سيتم القفل تلقائياً بعد ${mins} دقيقة من عدم الاستخدام`);
+  resetIosIdleTimer();
+}
+
+function resetIosIdleTimer() {
+  if (iosIdleTimer) clearTimeout(iosIdleTimer);
+  if (!iosCanLock) return;
+  const pin = localStorage.getItem("ios_lock_pin") || "";
+  const mins = getIosTimeoutMins();
+  if (!pin || mins <= 0) return;
+  const ov = document.getElementById("iosLockOverlay");
+  if (ov && !ov.classList.contains("hidden")) return;
+  iosIdleTimer = setTimeout(() => {
+    if (iosCanLock && (localStorage.getItem("ios_lock_pin") || "")) {
+      sessionStorage.removeItem("ios_unlocked");
+      checkIosLockOnBoot();
+    }
+  }, mins * 60 * 1000);
+}
+["mousemove", "mousedown", "keydown", "touchstart", "scroll", "click"].forEach(ev => {
+  document.addEventListener(ev, resetIosIdleTimer, { passive: true });
 });
 </script>
 </body>
