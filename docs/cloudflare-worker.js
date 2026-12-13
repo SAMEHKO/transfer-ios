@@ -350,6 +350,31 @@ export default {
       }
     }
 
+    if (url.pathname === "/unlock-device" && request.method === "POST") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      if (!devId.startsWith("ADM-")) {
+        return new Response(JSON.stringify({ error: "صلاحية فك الربط للمشرف فقط" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const body = await request.json();
+      const targetId = String(body.targetDeviceId || "").trim().toUpperCase();
+      if (!targetId) {
+        return new Response(JSON.stringify({ error: "كود الجهاز المستهدف مطلوب" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      if (env.LOCKS) {
+        await env.LOCKS.delete(targetId);
+      }
+      return new Response(JSON.stringify({ ok: true, targetDeviceId: targetId }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
     return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: corsHeaders });
   }
 };
