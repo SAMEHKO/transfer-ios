@@ -1610,6 +1610,26 @@ export default {
       });
     }
 
+    if (url.pathname === "/inventory-version" && request.method === "GET") {
+      let etag = "";
+      let updatedAt = 0;
+      let size = 0;
+      if (hasR2(env)) {
+        try {
+          const head = await env.R2.head("inventory_fast.json.gz");
+          if (head) {
+            etag = head.httpEtag || (`"${head.etag || ""}"`);
+            updatedAt = head.uploaded ? head.uploaded.getTime() : 0;
+            size = head.size || 0;
+          }
+        } catch (_) {}
+      }
+      return new Response(JSON.stringify({ etag, updatedAt, size }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
     if (url.pathname === "/inventory") {
       if (auth.device.allowInventory === false) {
         return new Response(JSON.stringify({ error: "صلاحية المخزون موقوفة من الإدارة" }), {

@@ -256,7 +256,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v184)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v185)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -313,7 +313,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v184</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v185</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -1299,15 +1299,74 @@ async function doAdminLogin(withOtp) {
   } finally { btn.disabled = false; }
 }
 
+function openInvCacheDb() {
+  return new Promise((resolve) => {
+    if (!window.indexedDB) return resolve(null);
+    try {
+      const req = indexedDB.open("cpc_inv_cache_v1", 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("store")) db.createObjectStore("store");
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (_) { resolve(null); }
+  });
+}
+async function idbGetInv() {
+  const db = await openInvCacheDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("store", "readonly");
+      const req = tx.objectStore("store").get("main");
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    } catch (_) { resolve(null); }
+  });
+}
+async function idbPutInv(payload) {
+  const db = await openInvCacheDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction("store", "readwrite");
+    tx.objectStore("store").put(payload, "main");
+  } catch (_) {}
+}
+function applyBranchOptionsFromInv(bSet) {
+  branchNames = Array.from(bSet);
+  const bOpts = branchNames.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  document.getElementById("tbBranch1").innerHTML = bOpts;
+  document.getElementById("tbBranch2").innerHTML = bOpts;
+  if (branchNames.length > 1) document.getElementById("tbBranch2").selectedIndex = 1;
+}
 async function loadInventoryFromR2(force) {
   const pill = document.getElementById("invStatusPill");
-  pill.textContent = "⏳ جاري تحميل المخزون...";
+  let cachedEtag = "";
+  if (!force) {
+    const cached = await idbGetInv();
+    if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+      inventory = cached.items;
+      cachedEtag = cached.etag || "";
+      applyBranchOptionsFromInv(new Set(cached.branches || []));
+      pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡`;
+    } else {
+      pill.textContent = "⏳ جاري تحميل المخزون...";
+    }
+  } else {
+    pill.textContent = "⏳ جاري تحديث المخزون...";
+  }
   try {
-    const res = await fetch(`${WORKER_URL}/inventory${force ? "?t=" + Date.now() : ""}`, {
-      headers: { "X-Admin-Session": adminSessionToken }
-    });
+    const hdrs = { "X-Admin-Session": adminSessionToken };
+    if (!force && cachedEtag) hdrs["If-None-Match"] = cachedEtag;
+    const res = await fetch(`${WORKER_URL}/inventory${force ? "?t=" + Date.now() : ""}`, { headers: hdrs });
+    if (res.status === 304) {
+      pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡`;
+      return;
+    }
     if (res.status === 403) return lockNow("انتهت الجلسة");
     if (!res.ok) throw new Error("لا يوجد مخزون");
+    const newEtag = res.headers.get("ETag") || "";
     const ds = new DecompressionStream("gzip");
     const decompressed = await new Response(res.body.pipeThrough(ds)).json();
     const bSet = new Set();
@@ -1331,11 +1390,8 @@ async function loadInventoryFromR2(force) {
         supplierCode: String(r[13] || "").trim()
       };
     });
-    branchNames = Array.from(bSet);
-    const bOpts = branchNames.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
-    document.getElementById("tbBranch1").innerHTML = bOpts;
-    document.getElementById("tbBranch2").innerHTML = bOpts;
-    if (branchNames.length > 1) document.getElementById("tbBranch2").selectedIndex = 1;
+    applyBranchOptionsFromInv(bSet);
+    idbPutInv({ etag: newEtag, items: inventory, branches: Array.from(bSet), savedAt: Date.now() });
     pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف`;
   } catch (_) {
     pill.textContent = "⚠️ لا يوجد مخزون مرفوع";
