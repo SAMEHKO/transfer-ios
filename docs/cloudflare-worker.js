@@ -2304,9 +2304,30 @@ export default {
           }
         } catch (_) {}
       }
-      for (const r of deltaRows) {
+      const mergeTwoRows = (prev, next) => {
+        if (!prev) return next;
+        const out = [...prev];
+        for (let i = 0; i < 14; i++) {
+          if (i === 12) {
+            const nextBr = Array.isArray(next[12]) ? next[12] : [];
+            if (nextBr.length > 0) out[12] = nextBr;
+            else if (!Array.isArray(out[12])) out[12] = [];
+          } else {
+            const nv = String(next[i] ?? "").trim();
+            if (nv !== "") out[i] = nv;
+            else if (out[i] === undefined) out[i] = "";
+          }
+        }
+        return out;
+      };
+      for (let i = 0; i < deltaRows.length; i++) {
+        const r = deltaRows[i];
         const k = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
-        if (k) mergedMap.set(k, r);
+        if (k) {
+          const mergedRow = mergeTwoRows(mergedMap.get(k), r);
+          mergedMap.set(k, mergedRow);
+          deltaRows[i] = mergedRow;
+        }
       }
       const mergedList = Array.from(mergedMap.values());
       const mergedGzB64 = await gzipJsonToBase64(mergedList);
