@@ -701,6 +701,13 @@
               <button class="clear-btn hidden" id="clearSearchBtn" onclick="clearSearch()" title="مسح">✕</button>
             </div>
           </div>
+          <div class="search-row" style="margin-top:6px;">
+            <div class="search-box-wrap" style="width:100%;">
+              <input id="supplierCodeInput" type="text" placeholder="🏷️ بحث سريع برقم المورد / التاجر..." oninput="onSupplierCodeInput()" onkeydown="if(event.key==='Enter') onSupplierCodeInput()" />
+              <button class="clear-btn hidden" id="clearSupCodeBtn" onclick="clearSupplierCodeSearch()" title="مسح">✕</button>
+            </div>
+          </div>
+          <div id="supplierCodeBanner" class="hidden" style="margin-top:6px;padding:7px 10px;border-radius:8px;font-size:12px;font-weight:700;"></div>
           <div class="action-pills">
             <button class="pill-action pill-cam" id="camBtn" onclick="toggleCamera()">📷 كاميرا</button>
             <button class="pill-action pill-gal" onclick="document.getElementById('galleryInput').click()">🖼️ المعرض</button>
@@ -751,6 +758,7 @@ let state = {
   inventory: [],
   byBarcode: new Map(),
   byModel: new Map(),
+  bySupplierCode: new Map(),
   scanner: null,
   scanning: false,
   transferRows: []
@@ -950,6 +958,7 @@ async function syncInventory(force) {
         state.inventory = [];
         state.byBarcode.clear();
         state.byModel.clear();
+  state.bySupplierCode.clear();
         await idbSet("inv_raw", []);
         localStorage.removeItem("transfer_ios_cfg");
         document.getElementById("appView").classList.add("hidden");
@@ -965,6 +974,7 @@ async function syncInventory(force) {
       state.inventory = [];
       state.byBarcode.clear();
       state.byModel.clear();
+  state.bySupplierCode.clear();
       await idbSet("inv_raw", []);
       document.getElementById("checkTab").classList.add("hidden");
       showMsg("syncBanner", "صلاحية المخزون موقوفة من الإدارة", "err");
@@ -1031,6 +1041,7 @@ function buildIndex(raw) {
   state.inventory = new Array(raw.length);
   state.byBarcode.clear();
   state.byModel.clear();
+  state.bySupplierCode.clear();
   for (let i = 0; i < raw.length; i++) {
     const row = raw[i];
     const barcode = String(row[0] || "").trim();
@@ -1041,6 +1052,7 @@ function buildIndex(raw) {
       itemNumber,
       name,
       supplier: String(row[3] || "").trim(),
+      supplierCode: String(row[13] || "").trim(),
       unit: String(row[4] || "").trim(),
       packSize: String(row[5] || "").trim(),
       cost: String(row[6] || "").trim(),
@@ -1054,7 +1066,7 @@ function buildIndex(raw) {
         balance: String(b[1] || "0").trim(),
         received: String(b[2] || "0").trim()
       })) : [],
-      _q: normAr(barcode + " " + itemNumber + " " + name)
+      _q: normAr(barcode + " " + itemNumber + " " + name + " " + String(row[13] || "") + " " + String(row[3] || ""))
     };
     state.inventory[i] = item;
     if (barcode) {
@@ -1069,6 +1081,72 @@ function buildIndex(raw) {
       }
     }
     if (itemNumber) state.byModel.set(itemNumber.toUpperCase(), item);
+    const supCodeClean = String(row[13] || "").trim().toUpperCase();
+    if (supCodeClean) {
+      if (!state.bySupplierCode.has(supCodeClean)) state.bySupplierCode.set(supCodeClean, []);
+      state.bySupplierCode.get(supCodeClean).push(item);
+    }
+  }
+}
+
+function clearSupplierCodeSearch() {
+  const inp = document.getElementById("supplierCodeInput");
+  if (inp) inp.value = "";
+  const cb = document.getElementById("clearSupCodeBtn");
+  if (cb) cb.classList.add("hidden");
+  const bn = document.getElementById("supplierCodeBanner");
+  if (bn) bn.classList.add("hidden");
+  document.getElementById("suggestions").classList.add("hidden");
+}
+
+function onSupplierCodeInput() {
+  const inp = document.getElementById("supplierCodeInput");
+  const cb = document.getElementById("clearSupCodeBtn");
+  const bn = document.getElementById("supplierCodeBanner");
+  const sug = document.getElementById("suggestions");
+  const raw = (inp ? inp.value : "").trim();
+  if (cb) cb.classList.toggle("hidden", !raw);
+  if (!raw) {
+    if (bn) bn.classList.add("hidden");
+    sug.classList.add("hidden");
+    return;
+  }
+  const key = raw.toUpperCase();
+  let matches = state.bySupplierCode.get(key) || [];
+  if (!matches.length) {
+    matches = state.inventory.filter(p => (p.supplierCode || "").toUpperCase().includes(key)).slice(0, 150);
+  }
+  const supName = (matches.find(x => x.supplier) || {}).supplier || "";
+  if (bn) {
+    bn.classList.remove("hidden");
+    if (matches.length) {
+      bn.style.background = "#ecfdf5";
+      bn.style.color = "#065f46";
+      bn.textContent = `🏢 المورد: ${supName || "غير مسمى"} • رقم: ${raw} • (${matches.length} صنف)`;
+    } else {
+      bn.style.background = "#fef2f2";
+      bn.style.color = "#b91c1c";
+      bn.textContent = `لم يتم العثور على مورد بهذا الرقم (${raw})`;
+    }
+  }
+  if (!matches.length) {
+    sug.classList.add("hidden");
+    return;
+  }
+  sug.innerHTML = matches.slice(0, 80).map((it, idx) => `
+    <div class="sug-item" onclick="selectSuggestionByCode('${escapeHtml(it.itemNumber)}','${escapeHtml(it.barcode)}')">
+      <div class="sug-title">${escapeHtml(it.name || it.itemNumber)}</div>
+      <div class="sug-sub">صنف: ${escapeHtml(it.itemNumber)} • باركود: ${escapeHtml(it.barcode)} • السعر: ${escapeHtml(it.sellingPrice)}</div>
+    </div>
+  `).join("");
+  sug.classList.remove("hidden");
+}
+
+function selectSuggestionByCode(itemNum, bar) {
+  const found = state.inventory.find(x => x.itemNumber === itemNum && x.barcode === bar) || state.inventory.find(x => x.itemNumber === itemNum);
+  if (found) {
+    document.getElementById("suggestions").classList.add("hidden");
+    renderProduct(found);
   }
 }
 
@@ -1995,7 +2073,8 @@ async function submitPendingExcelUpload() {
     const cBar = findCol(["باركود", "barcode", "Barcode"]);
     const cMod = findCol(["رقم الصنف", "الموديل", "الصنف", "itemNumber"]);
     const cName = findCol(["اسم الصنف", "البيان", "الاسم", "name"]);
-    const cSup = findCol(["المورد", "التاجر", "supplier"]);
+    const cSupCode = findCol(["رقم المورد", "كود المورد", "رقم التاجر", "كود التاجر", "supplierCode", "vendorCode"]);
+    const cSup = findCol(["اسم المورد", "المورد", "اسم التاجر", "التاجر", "supplier"]);
     const cUnit = findCol(["الوحدة", "unit"]);
     const cPack = findCol(["الشد", "التعبئة", "pack"]);
     const cCost = findCol(["التكلفة", "سعر الشراء", "cost"]);
@@ -2025,7 +2104,8 @@ async function submitPendingExcelUpload() {
         cRec >= 0 ? String(r[cRec] || "0").trim() : "0",
         cLastBuy >= 0 ? String(r[cLastBuy] || "").trim() : "",
         cLastSale >= 0 ? String(r[cLastSale] || "").trim() : "",
-        []
+        [],
+        cSupCode >= 0 ? String(r[cSupCode] || "").trim() : ""
       ]);
     }
     if (!outRows.length) throw new Error("لم يتم العثور على أصناف صالحة في الملف");
@@ -2201,6 +2281,7 @@ async function executeIosInvDeleteConfirmed() {
       state.inventory = [];
       state.byBarcode.clear();
       state.byModel.clear();
+  state.bySupplierCode.clear();
       await idbSet("inv_raw", []);
       showMsg("syncBanner", "✅ تم حذف المخزون نهائياً من السحابة بنجاح", "ok");
     } else {

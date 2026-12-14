@@ -447,6 +447,8 @@
       <span>إلى تاريخ:</span>
       <input type="date" id="toDate" onchange="renderCards()">
       <button class="btn-light" onclick="clearDateFilter()">الكل</button>
+      <span style="color:#64748b;font-size:11px;font-weight:700;">⏳ تُحذف السندات تلقائياً بعد 7 أيام</span>
+      <button class="btn-red" onclick="bulkDeleteArchivedVouchers()" style="margin-right:auto;">🗑️ حذف جماعي للأرشيف</button>
     </div>
 
     <div id="searchFilterBar" class="filter-bar" style="display:none;">
@@ -801,7 +803,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v159`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v162`;
 }
 
 async function loadQuickPrints() {
@@ -1019,6 +1021,7 @@ function renderCards() {
             <span class="v-badge badge-active">${isPdf ? "PDF" : "صورة"}</span>
           </div>
           ${preview}
+          ${item.note ? `<div class="v-meta" style="color:#0f2942; font-weight:700;">📝 ${esc(item.note)}</div>` : ""}
           <div class="v-meta">${esc(dt)}</div>
           <div class="qp-actions">
             <button class="btn-green" onclick="printQuickItem(${idx})">🖨️ ${isPdf ? "فتح للطباعة وحذف" : "طباعة فورية وحذف"}</button>
@@ -1419,6 +1422,14 @@ function deleteVoucherWithConfirm(id, vNo) {
 function archiveAllActiveVouchers() {
   openConfirmModal("🧹 تفريغ التقرير الحالي", "هل تريد نقل جميع السندات الحالية للأرشيف وبدء كشف جديد؟", () => {
     voucherAction("archive_all");
+  });
+}
+
+function bulkDeleteArchivedVouchers() {
+  const list = getDisplayedList();
+  if (!list.length) { alert("لا توجد سندات في الأرشيف لحذفها"); return; }
+  openConfirmModal("🗑️ حذف جماعي للأرشيف", `هل أنت متأكد من حذف جميع السندات المعروضة في الأرشيف (${list.length} سند) نهائياً؟ لا يمكن التراجع!`, () => {
+    voucherAction("bulk_delete_archive", "", { ids: list.map(v => v.id) });
   });
 }
 

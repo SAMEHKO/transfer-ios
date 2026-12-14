@@ -179,12 +179,13 @@ async function writeTransferSheetsList(env, normId, list) {
 }
 
 async function readQuickPrintList(env, normId) {
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
   if (env.LOCKS) {
     const raw = await env.LOCKS.get(`qp_${normId}`);
     if (!raw) return [];
     try {
       const arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr : [];
+      return Array.isArray(arr) ? arr.filter(x => Number(x && x.createdAt ? x.createdAt : Date.now()) >= cutoff) : [];
     } catch (_) {
       return [];
     }
@@ -193,7 +194,7 @@ async function readQuickPrintList(env, normId) {
   if (!res.ok) return [];
   try {
     const all = await res.json();
-    return Array.isArray(all) ? all.filter(x => (x.deviceId || "").trim().toUpperCase() === normId) : [];
+    return Array.isArray(all) ? all.filter(x => (x.deviceId || "").trim().toUpperCase() === normId && Number(x && x.createdAt ? x.createdAt : Date.now()) >= cutoff) : [];
   } catch (_) {
     return [];
   }
@@ -666,6 +667,15 @@ export default {
             }
             return x;
           });
+        } else if (action === "bulk_delete_archive") {
+          const isAdm = devId.startsWith("ADM-") || auth.device.deviceRole === "admin";
+          const targetIds = new Set(Array.isArray(body.ids) ? body.ids.map(String) : []);
+          list = list.filter(x => {
+            const belongs = isAdm || (x.deviceId || "").trim().toUpperCase() === devId;
+            if (!belongs) return true;
+            if (targetIds.size > 0) return !targetIds.has(String(x.id));
+            return !(x.archived && !x.deleted);
+          });
         } else {
           return new Response(JSON.stringify({ error: "إجراء غير صالح" }), {
             status: 400,
@@ -690,8 +700,9 @@ export default {
 
     if (url.pathname === "/quick-print") {
       const devId = (auth.device.deviceId || "").trim().toUpperCase();
-      if (!auth.device.allowBranchVouchers && !devId.startsWith("ADM-")) {
-        return new Response(JSON.stringify({ error: "ليست لديك صلاحية الطباعة السريعة" }), {
+      const allowWa = devId.startsWith("ADM-") || (auth.device.allowWhatsAppShare !== false && (auth.device.allowWhatsAppShare === true || auth.device.allowBranchVouchers === true || devId.startsWith("ACC-")));
+      if (!allowWa && !auth.device.allowBranchVouchers) {
+        return new Response(JSON.stringify({ error: "صلاحية إرسال فواتير الواتساب والطباعة ملغية لهذا الجهاز من قبل المشرف" }), {
           status: 403,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
@@ -704,10 +715,18 @@ export default {
         });
       }
       if (request.method === "POST") {
+        if (!allowWa) {
+          return new Response(JSON.stringify({ error: "صلاحية إرسال فواتير الواتساب للطباعة ملغية لهذا الجهاز من قبل المشرف" }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
         const body = await request.json();
         const dataBase64 = String(body.dataBase64 || "");
         const mimeType = String(body.mimeType || "image/jpeg");
-        const fileName = String(body.fileName || "ورقة");
+        const fileName = String(body.fileName || "فاتورة");
+        const note = String(body.note || "").trim();
+        const source = String(body.source || "").trim();
         const id = String(body.id || (Date.now() + "_" + Math.random().toString(36).slice(2, 8)));
         if (!dataBase64) {
           return new Response(JSON.stringify({ error: "بيانات الملف فارغة" }), {
@@ -722,9 +741,11 @@ export default {
           fileName,
           mimeType,
           dataBase64,
+          note,
+          source,
           createdAt: Number(body.createdAt || Date.now())
         };
-        const updated = [newItem, ...current].slice(0, 10);
+        const updated = [newItem, ...current].slice(0, 25);
         const ok = await writeQuickPrintList(env, devId, updated, `Quick print add ${fileName}`);
         return new Response(JSON.stringify({ ok, id }), {
           status: ok ? 200 : 500,
