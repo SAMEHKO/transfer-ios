@@ -387,7 +387,8 @@ async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC
       let list = idxRaw ? JSON.parse(idxRaw) : [];
       if (!Array.isArray(list)) list = [];
       list = list.filter(item => item && item.sid !== sid && item.exp > Date.now()).slice(-29);
-      list.push({ sid, role: safeRole, ownerId: safeOwner, pcId: cleanPcId, label: sessData.label, createdAt: sessData.createdAt, exp });
+      const ownerName = String((deviceObj && deviceObj.label) || (safeRole === "admin" ? "المشرف الرئيسي" : safeOwner)).trim().slice(0, 60);
+      list.push({ sid, role: safeRole, ownerId: safeOwner, ownerName, pcId: cleanPcId, label: sessData.label, createdAt: sessData.createdAt, exp });
       await env.LOCKS.put("pc_sessions_index", JSON.stringify(list), { expirationTtl: 86400 });
     } catch (_) {}
   }
@@ -481,6 +482,69 @@ export default {
     const isAdminSessionValid = Boolean(pcSession && pcSession.role === "admin");
     const isAnyPcSessionValid = Boolean(pcSession);
     const clientIp = (request.headers.get("CF-Connecting-IP") || "pc").trim();
+
+    // === PUBLIC ACTIVE PC SESSION SUMMARY & FORCE LOGOUT FOR NEW PC LINK ===
+    if (url.pathname === "/pc-active-summary" && request.method === "GET") {
+      if (!env.LOCKS) return new Response(JSON.stringify({ active: [] }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const idxRaw = await env.LOCKS.get("pc_sessions_index");
+      let list = [];
+      try { list = idxRaw ? JSON.parse(idxRaw) : []; } catch (_) {}
+      if (!Array.isArray(list)) list = [];
+      const active = [];
+      const kept = [];
+      for (const item of list) {
+        if (!item || !item.sid || item.exp <= Date.now()) continue;
+        const rawSess = await env.LOCKS.get(`pc_sess_${item.sid}`);
+        if (!rawSess) continue;
+        let ownerName = item.ownerName || "";
+        if (!ownerName) {
+          try {
+            const parsed = JSON.parse(rawSess);
+            ownerName = (parsed.device && parsed.device.label) || (parsed.role === "admin" ? "المشرف الرئيسي" : parsed.ownerId) || "صاحب الحساب";
+          } catch (_) {
+            ownerName = item.role === "admin" ? "المشرف الرئيسي" : (item.ownerId || "صاحب الحساب");
+          }
+        }
+        kept.push({ ...item, ownerName });
+        active.push({
+          sid: item.sid,
+          ownerName,
+          label: item.label || "كمبيوتر",
+          createdAt: item.createdAt || 0,
+          exp: item.exp || 0
+        });
+      }
+      if (kept.length !== list.length) {
+        await env.LOCKS.put("pc_sessions_index", JSON.stringify(kept), { expirationTtl: 86400 });
+      }
+      return new Response(JSON.stringify({ active }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/pc-force-logout" && request.method === "POST") {
+      if (!env.LOCKS) return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const body = await request.json().catch(() => ({}));
+      const targetSid = String(body.sid || "").trim();
+      const idxRaw = await env.LOCKS.get("pc_sessions_index");
+      let list = [];
+      try { list = idxRaw ? JSON.parse(idxRaw) : []; } catch (_) {}
+      if (!Array.isArray(list)) list = [];
+      const kept = [];
+      for (const item of list) {
+        if (!item || !item.sid) continue;
+        if (!targetSid || item.sid === targetSid) {
+          await env.LOCKS.delete(`pc_sess_${item.sid}`);
+        } else {
+          kept.push(item);
+        }
+      }
+      if (targetSid) await env.LOCKS.delete(`pc_sess_${targetSid}`);
+      await env.LOCKS.put("pc_sessions_index", JSON.stringify(kept), { expirationTtl: 86400 });
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
 
     // === PC QR LOGIN & REMOTE SESSION MANAGEMENT (WHATSAPP-WEB STYLE) ===
     if (url.pathname === "/pc-qr-new" && request.method === "GET") {

@@ -210,6 +210,10 @@
 
       <button id="loginBtn" class="btn btn-primary" style="width:100%; padding:11px;" onclick="doAdminLogin()">🔓 دخول</button>
       <div id="loginMsg" class="msg hidden"></div>
+      <div id="activePcSessionBox" class="hidden" style="margin-top:12px; padding:10px 12px; border-radius:12px; background:#fffbeb; border:1px solid #fde68a; text-align:right;">
+        <div id="activePcOwnerText" style="font-size:12px; font-weight:800; color:#92400e; margin-bottom:8px;"></div>
+        <button id="forceLogoutLastBtn" class="btn btn-red" style="width:100%; font-size:12px; padding:8px 12px;" onclick="forceLogoutLastSession()">🚪 تسجيل خروج من آخر جلسة وربط هذا الجهاز</button>
+      </div>
     </div>
 
     <!-- LEFT: WHATSAPP-WEB STYLE QR LOGIN -->
@@ -235,7 +239,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v174)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v175)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -292,7 +296,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v174</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v175</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -935,7 +939,7 @@ async function startQrLogin() {
     if (window.QRCode) {
       new QRCode(box, { text: data.qrText, width: 170, height: 170, colorDark: "#0f2942", colorLight: "#ffffff" });
     } else {
-      box.innerHTML = `<div style="font-size:11px;word-break:break-all;">${esc(data.qrText)}</div>`;
+      box.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=170x170&data=${encodeURIComponent(data.qrText)}" width="170" height="170" alt="QR" style="border-radius:6px;display:block;" />`;
     }
     qrSecondsLeft = Number(data.expiresIn || 60);
     st.textContent = `📷 جاهز للمسح (${qrSecondsLeft} ث)`;
@@ -1050,8 +1054,54 @@ function setMsg(id, txt, type) {
 }
 function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
 
+let lastActiveSessionSid = "";
+async function loadActivePcSummary() {
+  const box = document.getElementById("activePcSessionBox");
+  const txt = document.getElementById("activePcOwnerText");
+  if (!box || !txt) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-active-summary?t=${Date.now()}`);
+    const data = await res.json().catch(() => ({}));
+    const arr = Array.isArray(data.active) ? data.active : [];
+    if (arr.length > 0) {
+      const last = arr[arr.length - 1];
+      lastActiveSessionSid = last.sid || "";
+      const when = last.createdAt ? new Date(last.createdAt).toLocaleString("ar-SA") : "";
+      txt.innerHTML = `👤 آخر جلسة مرتبطة: <span style="color:#0f2942;">${esc(last.ownerName || "صاحب الحساب")}</span>` + (when ? `<div style="font-size:11px;font-weight:600;color:#78350f;margin-top:2px;">🕒 ${esc(when)}</div>` : "");
+      box.classList.remove("hidden");
+    } else {
+      lastActiveSessionSid = "";
+      box.classList.add("hidden");
+    }
+  } catch (_) {}
+}
+async function forceLogoutLastSession() {
+  if (!confirm("هل تريد تسجيل الخروج من آخر جلسة مرتبطة وفتح الربط لهذا الجهاز؟")) return;
+  const btn = document.getElementById("forceLogoutLastBtn");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-force-logout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sid: lastActiveSessionSid || "" })
+    });
+    if (res.ok) {
+      document.getElementById("activePcSessionBox")?.classList.add("hidden");
+      lastActiveSessionSid = "";
+      setMsg("loginMsg", "✅ تم تسجيل الخروج من آخر جلسة — يمكنك الآن الدخول أو مسح الباركود لربط هذا الجهاز", "ok");
+      startQrLogin();
+    } else {
+      setMsg("loginMsg", "❌ تعذر تسجيل الخروج من الجلسة السابقة", "err");
+    }
+  } catch (_) {
+    setMsg("loginMsg", "❌ تعذر الاتصال بالسيرفر", "err");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 async function initLoginStatus() {
   saveLockMinutes(lockMinutes);
+  loadActivePcSummary();
   try {
     const res = await fetch(`${WORKER_URL}/admin-status?t=${Date.now()}`);
     const data = await res.json();
@@ -1071,7 +1121,7 @@ async function doAdminLogin() {
       body: JSON.stringify({ code, password, pcId: pcDeviceId, ttlMinutes: 720 })
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.token) return setMsg("loginMsg", data.error || "فشل الدخول", "err");
+    if (!res.ok || !data.token) { if (res.status === 409) loadActivePcSummary(); return setMsg("loginMsg", data.error || "فشل الدخول", "err"); }
     completePcLogin(data.token, data.role || "admin", data.ownerId || code.toUpperCase() || "ADM-PC", data.permissions || {});
   } catch (_) {
     setMsg("loginMsg", "❌ تعذر الاتصال بالسيرفر", "err");
@@ -1865,6 +1915,7 @@ async function changeAdminPassword() {
 }
 
 initLoginStatus();
+startQrLogin();
 </script>
 </body>
 </html>
