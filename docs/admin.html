@@ -256,7 +256,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v187)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v189)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -313,7 +313,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v187</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v189</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -1993,16 +1993,61 @@ function extractCompactRows(rows, barcodeMap = null) {
   }
   return out;
 }
+function filterCompactChangedAgainstRam(compact) {
+  if (!Array.isArray(inventory) || inventory.length === 0) return compact;
+  const ramMap = new Map();
+  for (const it of inventory) {
+    const k = (it.itemNumber || "").trim().toLowerCase() || (it.barcode || "").trim();
+    if (!k) continue;
+    const sig = `${it.barcode || ""}|${it.name || ""}|${Number(it.cost || 0)}|${Number(it.price || 0)}|${Number(it.balance || 0)}|${JSON.stringify(it.branches || [])}`;
+    ramMap.set(k, sig);
+  }
+  const changed = [];
+  for (const r of compact) {
+    const k = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
+    if (!k) continue;
+    const sig = `${String(r[0] || "").trim()}|${String(r[2] || "").trim()}|${parseFloat(r[6]) || 0}|${parseFloat(r[7]) || 0}|${parseFloat(r[8]) || 0}|${JSON.stringify(Array.isArray(r[12]) ? r[12] : [])}`;
+    if (ramMap.get(k) !== sig) changed.push(r);
+  }
+  return changed;
+}
+
 async function handleSingleExcel(file) {
   if (!file) return;
   const label = (document.getElementById("singleLabelInput").value || "").trim() || "مخزون ويندوز";
   const mergeMode = document.getElementById("singleMergeMode").value;
   try {
-    setMsg("singleStatus", "⏳ جاري قراءة وضغط الملف...", "info");
+    setMsg("singleStatus", "⏳ جاري قراءة وفحص الملف...", "info");
     const [, ab] = await Promise.all([loadSheetJs(), file.arrayBuffer()]);
     const rows = parseExcelRows(ab);
     const compact = extractCompactRows(rows);
     if (!compact.length) throw new Error("لا توجد أصناف صالحة");
+
+    if (mergeMode === "merge" && inventory.length > 0) {
+      const changed = filterCompactChangedAgainstRam(compact);
+      if (changed.length === 0) {
+        setMsg("singleStatus", `⚡ لا توجد أي تغييرات جديدة عن المخزون الحالي (${compact.length} صنف) — لم يتم التكرار`, "ok");
+        return;
+      }
+      const chunkSize = 20000;
+      let totalAfter = inventory.length;
+      for (let i = 0; i < changed.length; i += chunkSize) {
+        const chunk = changed.slice(i, i + chunkSize);
+        const gzipBase64 = await gzipTextToBase64(JSON.stringify(chunk));
+        const res = await fetch(`${WORKER_URL}/upload-inventory-delta`, {
+          method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+          body: JSON.stringify({ gzipBase64, label })
+        });
+        if (res.status === 403) return lockNow("انتهت الجلسة");
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "فشل الرفع التفاضلي");
+        if (data.totalCount) totalAfter = data.totalCount;
+      }
+      setMsg("singleStatus", `⚡ تم تحديث ${changed.length} صنف متغير فقط عبر التحديث التفاضلي (الإجمالي: ${totalAfter})`, "ok");
+      loadInventoryFromR2(false);
+      return;
+    }
+
     const gzipBase64 = await gzipTextToBase64(JSON.stringify(compact));
     const res = await fetch(`${WORKER_URL}/upload-inventory`, {
       method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
@@ -2012,7 +2057,7 @@ async function handleSingleExcel(file) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "فشل الرفع");
     setMsg("singleStatus", `✅ تم نشر «${label}» (${compact.length} صنف) إلى R2`, "ok");
-    loadBatches(); loadInventoryFromR2(true);
+    loadBatches(); loadInventoryFromR2(false);
   } catch (e) { setMsg("singleStatus", "❌ " + (e.message || "خطأ"), "err"); }
 }
 async function handleTwoFileMerge() {
@@ -2044,6 +2089,30 @@ async function handleTwoFileMerge() {
       bMap.set(mod, cur);
     }
     const compact = extractCompactRows(rows1, bMap);
+    if (mergeMode === "merge" && inventory.length > 0) {
+      const changed = filterCompactChangedAgainstRam(compact);
+      if (changed.length === 0) {
+        setMsg("mergeStatus", `⚡ لا توجد أي تغييرات جديدة عن المخزون الحالي (${compact.length} صنف) — لم يتم التكرار`, "ok");
+        return;
+      }
+      const chunkSize = 20000;
+      let totalAfter = inventory.length;
+      for (let i = 0; i < changed.length; i += chunkSize) {
+        const chunk = changed.slice(i, i + chunkSize);
+        const gzipBase64 = await gzipTextToBase64(JSON.stringify(chunk));
+        const res = await fetch(`${WORKER_URL}/upload-inventory-delta`, {
+          method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+          body: JSON.stringify({ gzipBase64, label })
+        });
+        if (res.status === 403) return lockNow("انتهت الجلسة");
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "فشل الدمج التفاضلي");
+        if (data.totalCount) totalAfter = data.totalCount;
+      }
+      setMsg("mergeStatus", `⚡ تم دمج وتحديث ${changed.length} صنف متغير فقط عبر التحديث التفاضلي (الإجمالي: ${totalAfter})`, "ok");
+      loadInventoryFromR2(false);
+      return;
+    }
     const gzipBase64 = await gzipTextToBase64(JSON.stringify(compact));
     const res = await fetch(`${WORKER_URL}/upload-inventory`, {
       method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
@@ -2053,7 +2122,7 @@ async function handleTwoFileMerge() {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "فشل الدمج");
     setMsg("mergeStatus", `✅ تم دمج ونشر «${label}» (${compact.length} صنف)`, "ok");
-    loadBatches(); loadInventoryFromR2(true);
+    loadBatches(); loadInventoryFromR2(false);
   } catch (e) { setMsg("mergeStatus", "❌ " + (e.message || "خطأ"), "err"); }
 }
 const dropEl = document.getElementById("singleDrop");
