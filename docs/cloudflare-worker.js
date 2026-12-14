@@ -395,6 +395,150 @@ async function revokeAccountPcSessions(env, role, ownerId, targetSid = "") {
   await writeActivePcSessions(env, kept);
 }
 
+const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+function generateCryptoOtp(digits = 7) {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  const min = Math.pow(10, digits - 1);
+  const span = Math.pow(10, digits) - min;
+  return String(min + (arr[0] % span));
+}
+
+async function readAppMail(env) {
+  let list = [];
+  if (env.R2) {
+    try {
+      const obj = await env.R2.get("_system/app_mail.json");
+      if (obj) {
+        const parsed = JSON.parse(await obj.text());
+        if (Array.isArray(parsed)) list = parsed;
+      }
+    } catch (_) {}
+  }
+  const now = Date.now();
+  const cutoff = now - ONE_WEEK_MS;
+  const fresh = list.filter(x => {
+    if (!x || !x.id) return false;
+    const created = Number(x.createdAt || 0);
+    if (created && created < cutoff) return false;
+    if (x.exp && Number(x.exp) <= now) return false;
+    return true;
+  });
+  // Auto-prune expired or >7-day messages from R2 to save cloud storage
+  if (fresh.length !== list.length && env.R2) {
+    try {
+      await env.R2.put("_system/app_mail.json", JSON.stringify(fresh.slice(-100)), {
+        httpMetadata: { contentType: "application/json; charset=utf-8" }
+      });
+    } catch (_) {}
+  }
+  return fresh;
+}
+
+async function pushAppMail(env, item) {
+  const list = await readAppMail(env);
+  const now = Date.now();
+  const maxExp = now + ONE_WEEK_MS;
+  const reqExp = Number(item.exp || maxExp);
+  const entry = {
+    id: (crypto.randomUUID ? crypto.randomUUID() : (now.toString(36) + Math.random().toString(36).slice(2, 8))).replace(/[^a-zA-Z0-9_-]/g, ""),
+    target: String(item.target || "ALL").trim().toUpperCase(),
+    type: item.type || "note",
+    title: String(item.title || "إشعار").slice(0, 120),
+    otp: item.otp ? String(item.otp) : "",
+    body: String(item.body || "").slice(0, 1000),
+    sender: String(item.sender || "المشرف الرئيسي").slice(0, 80),
+    createdAt: now,
+    exp: Math.min(reqExp, maxExp)
+  };
+  list.push(entry);
+  const clean = list.slice(-100);
+  if (env.R2) {
+    try { await env.R2.put("_system/app_mail.json", JSON.stringify(clean), { httpMetadata: { contentType: "application/json; charset=utf-8" } }); } catch (_) {}
+  }
+  return entry;
+}
+
+async function issuePcLoginOtp(env, targetCode, label) {
+  const code = generateCryptoOtp(7); // 7-digit cryptographically random one-time password
+  const targetKey = String(targetCode || "ALL_ADMIN").trim().toUpperCase();
+  const exp = Date.now() + 10 * 60 * 1000;
+  const payload = JSON.stringify({ code, targetKey, exp, attempts: 0 });
+  if (env.R2) {
+    try { await env.R2.put(`_system/pc_otp_${targetKey}.json`, payload, { httpMetadata: { contentType: "application/json" } }); } catch (_) {}
+  }
+  if (env.LOCKS) {
+    try { await env.LOCKS.put(`pc_otp_${targetKey}`, payload, { expirationTtl: 600 }); } catch (_) {}
+  }
+  // Remove any previous unused OTP mail for this same account so only the newest one-time code remains
+  const existingMail = await readAppMail(env);
+  const pruned = existingMail.filter(m => !(m.type === "otp" && String(m.target || "").toUpperCase() === targetKey));
+  if (pruned.length !== existingMail.length && env.R2) {
+    try { await env.R2.put("_system/app_mail.json", JSON.stringify(pruned), { httpMetadata: { contentType: "application/json; charset=utf-8" } }); } catch (_) {}
+  }
+  await pushAppMail(env, {
+    target: targetKey,
+    type: "otp",
+    title: "🔐 كلمة مرور لمرة واحدة لدخول الكمبيوتر",
+    otp: code,
+    body: `كلمة المرور لمرة واحدة لحساب (${label || targetKey}): ${code} — صالحة لمرة واحدة فقط خلال 10 دقائق.`,
+    sender: "نظام الأمان",
+    exp
+  });
+  return code;
+}
+
+async function verifyPcLoginOtp(env, targetCode, enteredCode) {
+  const targetKey = String(targetCode || "ALL_ADMIN").trim().toUpperCase();
+  const cleanEntered = String(enteredCode || "").trim();
+  if (!cleanEntered) return false;
+  let raw = null;
+  if (env.R2) {
+    try {
+      const obj = await env.R2.get(`_system/pc_otp_${targetKey}.json`);
+      if (obj) raw = await obj.text();
+    } catch (_) {}
+  }
+  if (!raw && env.LOCKS) {
+    try { raw = await env.LOCKS.get(`pc_otp_${targetKey}`); } catch (_) {}
+  }
+  if (!raw) return false;
+  const burnOtp = async () => {
+    if (env.R2) { try { await env.R2.delete(`_system/pc_otp_${targetKey}.json`); } catch (_) {} }
+    if (env.LOCKS) { try { await env.LOCKS.delete(`pc_otp_${targetKey}`); } catch (_) {} }
+    // Also remove the used OTP message from app_mail.json immediately
+    const list = await readAppMail(env);
+    const kept = list.filter(m => !(m.type === "otp" && String(m.target || "").toUpperCase() === targetKey));
+    if (kept.length !== list.length && env.R2) {
+      try { await env.R2.put("_system/app_mail.json", JSON.stringify(kept), { httpMetadata: { contentType: "application/json; charset=utf-8" } }); } catch (_) {}
+    }
+  };
+  try {
+    const parsed = JSON.parse(raw);
+    if (Date.now() > Number(parsed.exp || 0)) {
+      await burnOtp();
+      return false;
+    }
+    if (String(parsed.code) !== cleanEntered) {
+      const nextAttempts = Number(parsed.attempts || 0) + 1;
+      if (nextAttempts >= 5) {
+        await burnOtp();
+      } else {
+        const upd = JSON.stringify({ ...parsed, attempts: nextAttempts });
+        if (env.R2) { try { await env.R2.put(`_system/pc_otp_${targetKey}.json`, upd, { httpMetadata: { contentType: "application/json" } }); } catch (_) {} }
+        if (env.LOCKS) { try { await env.LOCKS.put(`pc_otp_${targetKey}`, upd, { expirationTtl: 600 }); } catch (_) {} }
+      }
+      return false;
+    }
+    // Single-use: burn immediately on success
+    await burnOtp();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 async function checkSinglePcConflict(env, role, ownerId, pcId) {
   // Automatically revoke any previous session for this account so the new PC links cleanly (1 active PC per account)
   await revokeAccountPcSessions(env, role, ownerId);
@@ -513,6 +657,58 @@ export default {
     const isAdminSessionValid = Boolean(pcSession && pcSession.role === "admin");
     const isAnyPcSessionValid = Boolean(pcSession);
     const clientIp = (request.headers.get("CF-Connecting-IP") || "pc").trim();
+
+    // === IN-APP MAILBOX & OTP ENDPOINTS ===
+    if (url.pathname === "/app-mail" && request.method === "GET") {
+      const devId = (url.searchParams.get("deviceId") || "").trim().toUpperCase();
+      const ghToken = (request.headers.get("X-Admin-Token") || url.searchParams.get("ghToken") || "").trim();
+      const isAdminApp = url.searchParams.get("isAdminApp") === "1";
+      const isAdminCaller = Boolean(isAdminSessionValid) || (isAdminApp && Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim())) || devId.startsWith("ADM-");
+      const list = await readAppMail(env);
+      const filtered = list.filter(item => {
+        const t = String(item.target || "").toUpperCase();
+        if (t === "ALL") return true;
+        if (devId && t === devId) return true;
+        if (isAdminCaller && (t === "ALL_ADMIN" || t.startsWith("ADM-"))) return true;
+        return false;
+      }).reverse();
+      return new Response(JSON.stringify({ messages: filtered }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/app-mail-send" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const ghToken = String(body.ghToken || request.headers.get("X-Admin-Token") || "").trim();
+      const isAdminApp = Boolean(body.isAdminApp);
+      const isAdminCaller = Boolean(isAdminSessionValid) || (isAdminApp && Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim()));
+      if (!isAdminCaller) {
+        return new Response(JSON.stringify({ error: "غير مصرح — للمشرف فقط" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const target = String(body.target || "ALL").trim().toUpperCase();
+      const title = String(body.title || "ملاحظة من المشرف").trim();
+      const msgBody = String(body.body || "").trim();
+      if (!msgBody) {
+        return new Response(JSON.stringify({ error: "اكتب نص الملاحظة أولاً" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const entry = await pushAppMail(env, { target, type: "note", title, body: msgBody, sender: "المشرف الرئيسي" });
+      return new Response(JSON.stringify({ ok: true, item: entry }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (url.pathname === "/app-mail-delete" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const id = String(body.id || "").trim();
+      if (id && env.R2) {
+        const list = await readAppMail(env);
+        const kept = list.filter(x => x.id !== id);
+        try { await env.R2.put("_system/app_mail.json", JSON.stringify(kept), { httpMetadata: { contentType: "application/json; charset=utf-8" } }); } catch (_) {}
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
 
     // === PUBLIC ACTIVE PC SESSION SUMMARY & FORCE LOGOUT FOR NEW PC LINK ===
     if (url.pathname === "/pc-active-summary" && request.method === "GET") {
@@ -835,6 +1031,23 @@ export default {
             status: 409, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }
+        if (!existingSamePc) {
+          const otpCode = String(body.otpCode || "").trim();
+          if (!otpCode) {
+            await issuePcLoginOtp(env, accCode, chk.device.label || accCode);
+            return new Response(JSON.stringify({
+              requiresOtp: true,
+              target: accCode,
+              message: "📩 تم إرسال كلمة مرور التحقق داخل تطبيق المحاسب (خانة البريد)"
+            }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+          }
+          const otpOk = await verifyPcLoginOtp(env, accCode, otpCode);
+          if (!otpOk) {
+            return new Response(JSON.stringify({ error: "❌ رمز التحقق من التطبيق غير صحيح أو منتهي الصلاحية" }), {
+              status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+        }
         const sess = await createPcSession(env, "accountant", accCode, ttlMinutes, `محاسب (${chk.device.label || accCode})`, request.headers.get("User-Agent") || "", chk.device, pcId);
         return new Response(JSON.stringify({ ok: true, token: sess.token, role: "accountant", ownerId: accCode, permissions: chk.device, exp: sess.exp }), {
           status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
@@ -924,7 +1137,25 @@ export default {
           status: 409, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
-      const sess = await createPcSession(env, "admin", "ADM-PC", ttlMinutes, "المشرف (كلمة مرور)", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE, pcId);
+      if (!existingSamePc) {
+        const otpTarget = upperCode.startsWith("ADM-") ? upperCode : "ALL_ADMIN";
+        const otpCode = String(body.otpCode || "").trim();
+        if (!otpCode) {
+          await issuePcLoginOtp(env, otpTarget, otpTarget === "ALL_ADMIN" ? "المشرف الرئيسي" : otpTarget);
+          return new Response(JSON.stringify({
+            requiresOtp: true,
+            target: otpTarget,
+            message: "📩 تم إرسال كلمة مرور التحقق داخل تطبيق المشرف (خانة البريد)"
+          }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        }
+        const otpOk = await verifyPcLoginOtp(env, otpTarget, otpCode);
+        if (!otpOk) {
+          return new Response(JSON.stringify({ error: "❌ رمز التحقق من التطبيق غير صحيح أو منتهي الصلاحية" }), {
+            status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+      }
+      const sess = await createPcSession(env, "admin", upperCode.startsWith("ADM-") ? upperCode : "ADM-PC", ttlMinutes, "المشرف (كلمة مرور)", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE, pcId);
       return new Response(JSON.stringify({ ok: true, ...sess }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }

@@ -208,7 +208,16 @@
         </select>
       </div>
 
+      <div style="font-size:11px; color:#0369a1; font-weight:700; margin:6px 0 8px; text-align:right;">🔐 التحقق بكلمة مرور التطبيق (يُرسل رمز التحقق داخل خانة البريد في التطبيق عند ربط رمز جديد)</div>
       <button id="loginBtn" class="btn btn-primary" style="width:100%; padding:11px;" onclick="doAdminLogin()">🔓 دخول</button>
+      <div id="otpVerifyBox" class="hidden" style="margin-top:10px; padding:12px; border-radius:12px; background:#eff6ff; border:1px solid #93c5fd; text-align:right;">
+        <div id="otpVerifyLabel" style="font-size:12px; font-weight:800; color:#1e40af; margin-bottom:6px;">📩 تم إرسال كلمة المرور داخل التطبيق (خانة البريد)</div>
+        <input id="appOtpInput" type="text" inputmode="numeric" maxlength="8" placeholder="أدخل رمز التحقق من التطبيق (7 أرقام)" style="margin-bottom:8px; text-align:center; font-size:16px; font-weight:900; letter-spacing:3px;" />
+        <div style="display:flex; gap:8px;">
+          <button id="confirmOtpBtn" class="btn btn-primary" style="flex:1; padding:9px;" onclick="doAdminLogin(true)">✅ تأكيد التحقق والدخول</button>
+          <button class="btn btn-ghost" style="padding:9px 12px; font-size:12px;" onclick="resendAppOtp()">🔄 إعادة إرسال</button>
+        </div>
+      </div>
       <div id="loginMsg" class="msg hidden"></div>
       <div id="activePcSessionBox" class="hidden" style="margin-top:12px; padding:10px 12px; border-radius:12px; background:#fffbeb; border:1px solid #fde68a; text-align:right;">
         <div id="activePcOwnerText" style="font-size:12px; font-weight:800; color:#92400e; margin-bottom:8px;"></div>
@@ -239,7 +248,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v177)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v179)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -296,7 +305,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v177</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v179</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -732,6 +741,14 @@
           </div>
           <div id="broadcastStatus" class="msg hidden"></div>
         </div>
+        <div class="card" style="max-width:600px; margin-top:14px;">
+          <h3 style="color:var(--navy); margin-bottom:8px;">📬 إرسال ملاحظة إلى بريد التطبيق</h3>
+          <input id="appMailTarget" type="text" placeholder="المستلم (اتركه ALL للجميع، أو اكتب ACC-... / ADM-...)" value="ALL" style="margin-bottom:8px;" />
+          <input id="appMailTitle" type="text" placeholder="عنوان الملاحظة" style="margin-bottom:8px;" />
+          <textarea id="appMailBody" rows="3" placeholder="اكتب الملاحظة أو التوجيه المراد إرساله لبريد التطبيق..."></textarea>
+          <button class="btn btn-primary" style="margin-top:10px;" onclick="sendAppMailNote()">✉️ إرسال إلى بريد التطبيق</button>
+          <div id="appMailStatus" class="msg hidden"></div>
+        </div>
       </section>
 
       <!-- 20. VIEW: SECURITY -->
@@ -1049,6 +1066,8 @@ function lockNow(reason, isLogout) {
   document.getElementById("appScreen").classList.add("hidden");
   document.getElementById("loginScreen").classList.remove("hidden");
   document.getElementById("adminPassInput").value = "";
+  const _otpBox = document.getElementById("otpVerifyBox"); if (_otpBox) _otpBox.classList.add("hidden");
+  const _otpIn = document.getElementById("appOtpInput"); if (_otpIn) _otpIn.value = "";
   setLoginMode(true);
   initLoginStatus();
   startQrLogin();
@@ -1116,18 +1135,34 @@ async function initLoginStatus() {
   } catch (_) {}
 }
 
-async function doAdminLogin() {
+async function resendAppOtp() {
+  const otpEl = document.getElementById("appOtpInput");
+  if (otpEl) otpEl.value = "";
+  await doAdminLogin(false);
+}
+async function doAdminLogin(withOtp) {
   const code = (document.getElementById("unifiedCodeInput").value || "").trim();
   const password = (document.getElementById("adminPassInput").value || "").trim();
   if (password.length < 6) return setMsg("loginMsg", "❌ كلمة المرور قصيرة جداً", "err");
+  const otpBox = document.getElementById("otpVerifyBox");
+  const otpEl = document.getElementById("appOtpInput");
+  const otpCode = (withOtp || (otpBox && !otpBox.classList.contains("hidden"))) && otpEl ? otpEl.value.trim() : "";
+  if (withOtp && !otpCode) return setMsg("loginMsg", "❌ أدخل رمز التحقق المرسل داخل التطبيق", "err");
   const btn = document.getElementById("loginBtn"); btn.disabled = true;
   try {
     const res = await fetch(`${WORKER_URL}/admin-login`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, password, pcId: pcDeviceId, ttlMinutes: 720 })
+      body: JSON.stringify({ code, password, pcId: pcDeviceId, ttlMinutes: 720, otpCode })
     });
     const data = await res.json().catch(() => ({}));
+    if (data.requiresOtp) {
+      if (otpBox) otpBox.classList.remove("hidden");
+      if (otpEl) { otpEl.value = ""; otpEl.focus(); }
+      return setMsg("loginMsg", data.message || "📩 تم إرسال كلمة المرور داخل التطبيق (خانة البريد)", "info");
+    }
     if (!res.ok || !data.token) { if (res.status === 409) loadActivePcSummary(); return setMsg("loginMsg", data.error || "فشل الدخول", "err"); }
+    if (otpBox) otpBox.classList.add("hidden");
+    if (otpEl) otpEl.value = "";
     completePcLogin(data.token, data.role || "admin", data.ownerId || code.toUpperCase() || "ADM-PC", data.permissions || {});
   } catch (_) {
     setMsg("loginMsg", "❌ تعذر الاتصال بالسيرفر", "err");
@@ -1911,6 +1946,23 @@ async function saveBroadcast() {
 async function clearBroadcast() {
   document.getElementById("broadcastInput").value = "";
   await saveBroadcast();
+}
+async function sendAppMailNote() {
+  const target = (document.getElementById("appMailTarget").value || "ALL").trim().toUpperCase();
+  const title = (document.getElementById("appMailTitle").value || "ملاحظة من المشرف").trim();
+  const body = (document.getElementById("appMailBody").value || "").trim();
+  if (!body) return setMsg("appMailStatus", "❌ اكتب نص الملاحظة أولاً", "err");
+  const res = await fetch(`${WORKER_URL}/app-mail-send`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ target, title, body })
+  });
+  const d = await res.json().catch(() => ({}));
+  setMsg("appMailStatus", res.ok ? "✅ تم الإرسال إلى بريد التطبيق" : (d.error || "❌ فشل الإرسال"), res.ok ? "ok" : "err");
+  if (res.ok) {
+    document.getElementById("appMailTitle").value = "";
+    document.getElementById("appMailBody").value = "";
+  }
 }
 
 async function changeAdminPassword() {
