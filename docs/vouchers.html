@@ -422,6 +422,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v171)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
@@ -1648,6 +1649,10 @@ function exportPrCsv() {
   a.href = URL.createObjectURL(blob);
   a.download = `مراجعة_الأسعار_${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
+}
+
+function hardRefreshVouchPage() {
+  window.location.replace(window.location.pathname + "?v=" + Date.now());
 }
 </script>
 </body>
