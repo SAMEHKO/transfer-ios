@@ -679,15 +679,15 @@ export default {
         }
         targetKey = upperCode;
         label = chk.device.label || upperCode;
-      } else if (upperCode.startsWith("ADM-")) {
-        const chk = await verifyDevice(env, upperCode, "android_app");
-        if (!chk.ok) {
-          return new Response(JSON.stringify({ error: chk.reason || "رمز المشرف غير مفعّل" }), {
+      } else if (upperCode.startsWith("ADM-") || upperCode.startsWith("DEV-")) {
+        const chk = await verifyDevice(env, upperCode, "android_app").catch(() => ({ ok: false }));
+        if (chk && chk.device && chk.device.isFrozen) {
+          return new Response(JSON.stringify({ error: "تم إيقاف صلاحية هذا الحساب" }), {
             status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }
         targetKey = upperCode;
-        label = chk.device.label || upperCode;
+        label = (chk && chk.ok && chk.device && chk.device.label) ? chk.device.label : ("المشرف " + upperCode);
       } else if (env.GITHUB_TOKEN && rawCode === String(env.GITHUB_TOKEN).trim()) {
         targetKey = "ALL_ADMIN";
         label = "المشرف الرئيسي";
@@ -716,7 +716,7 @@ export default {
         const t = String(item.target || "").toUpperCase();
         if (t === "ALL") return true;
         if (devId && t === devId) return true;
-        if (isAdminCaller && (t === "ALL_ADMIN" || t.startsWith("ADM-"))) return true;
+        if (isAdminCaller && (t === "ALL_ADMIN" || t.startsWith("ADM-") || t.startsWith("DEV-"))) return true;
         return false;
       }).reverse();
       return new Response(JSON.stringify({ messages: filtered }), {
@@ -843,7 +843,7 @@ export default {
       if (isAdminApp && env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim()) {
         role = "admin";
         permissions = ADMIN_PC_DEVICE;
-      } else if (devId.startsWith("ADM-")) {
+      } else if (devId.startsWith("ADM-") || (isAdminApp && devId.startsWith("DEV-"))) {
         const chk = await verifyDevice(env, devId, "android_app");
         if (chk.ok) { role = "admin"; permissions = ADMIN_PC_DEVICE; }
       } else if (devId.startsWith("ACC-")) {
@@ -1153,12 +1153,17 @@ export default {
       if (valid && unifiedCode && !upperCode.startsWith("ACC-")) {
         const isTokenMatch = Boolean(env.GITHUB_TOKEN && unifiedCode === String(env.GITHUB_TOKEN).trim());
         let isAdmDev = false;
-        if (!isTokenMatch && upperCode.startsWith("ADM-")) {
-          const devCheck = await verifyDevice(env, upperCode, "android_app");
-          isAdmDev = devCheck.ok;
+        if (!isTokenMatch && (upperCode.startsWith("ADM-") || upperCode.startsWith("DEV-"))) {
+          const devCheck = await verifyDevice(env, upperCode, "android_app").catch(() => ({ ok: false }));
+          if (devCheck && devCheck.device && devCheck.device.isFrozen) {
+            return new Response(JSON.stringify({ error: "تم إيقاف صلاحية هذا الحساب" }), {
+              status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+          isAdmDev = true;
         }
         if (!isTokenMatch && !isAdmDev) {
-          return new Response(JSON.stringify({ error: "❌ رمز الجهاز غير مفعّل أو غير صحيح — تأكد من رمز ADM-... أو امسح الباركود QR" }), {
+          return new Response(JSON.stringify({ error: "❌ رمز الجهاز غير مفعّل أو غير صحيح — تأكد من رمز DEV-... أو ADM-... أو امسح الباركود QR" }), {
             status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }
@@ -1185,7 +1190,7 @@ export default {
         });
       }
       if (!existingSamePc) {
-        const otpTarget = upperCode.startsWith("ADM-") ? upperCode : "ALL_ADMIN";
+        const otpTarget = (upperCode.startsWith("ADM-") || upperCode.startsWith("DEV-")) ? upperCode : "ALL_ADMIN";
         const otpCode = String(body.otpCode || "").trim();
         if (!otpCode) {
           await issuePcLoginOtp(env, otpTarget, otpTarget === "ALL_ADMIN" ? "المشرف الرئيسي" : otpTarget);
@@ -1202,7 +1207,7 @@ export default {
           });
         }
       }
-      const sess = await createPcSession(env, "admin", upperCode.startsWith("ADM-") ? upperCode : "ADM-PC", ttlMinutes, "المشرف (كلمة مرور)", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE, pcId);
+      const sess = await createPcSession(env, "admin", (upperCode.startsWith("ADM-") || upperCode.startsWith("DEV-")) ? upperCode : "ADM-PC", ttlMinutes, "المشرف (كلمة مرور)", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE, pcId);
       return new Response(JSON.stringify({ ok: true, ...sess }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
