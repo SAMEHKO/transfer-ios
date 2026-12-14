@@ -415,12 +415,41 @@ export default {
     const isAdminSessionValid = await verifyAdminSessionToken(env, adminSessionHdr);
     const clientIp = (request.headers.get("CF-Connecting-IP") || "pc").trim();
 
+    const readAdminPassCfg = async () => {
+      if (env.LOCKS) {
+        const kvVal = await env.LOCKS.get("admin_pass_cfg");
+        if (kvVal) return kvVal;
+      }
+      if (env.R2) {
+        try {
+          const obj = await env.R2.get("_system/admin_pass_cfg.json");
+          if (obj) {
+            const r2Val = await obj.text();
+            if (r2Val && env.LOCKS) {
+              try { await env.LOCKS.put("admin_pass_cfg", r2Val); } catch (_) {}
+            }
+            return r2Val;
+          }
+        } catch (_) {}
+      }
+      return null;
+    };
+    const writeAdminPassCfg = async (cfgObj) => {
+      const raw = JSON.stringify(cfgObj);
+      if (env.LOCKS) await env.LOCKS.put("admin_pass_cfg", raw);
+      if (env.R2) {
+        await env.R2.put("_system/admin_pass_cfg.json", raw, {
+          httpMetadata: { contentType: "application/json; charset=utf-8" }
+        });
+      }
+    };
+
     if (url.pathname === "/admin-status" && request.method === "GET") {
       let initialized = Boolean(env.ADMIN_PASSWORD && String(env.ADMIN_PASSWORD).trim());
       let lockedMinutesLeft = 0;
+      const cfgRaw = await readAdminPassCfg();
+      if (cfgRaw) initialized = true;
       if (env.LOCKS) {
-        const cfgRaw = await env.LOCKS.get("admin_pass_cfg");
-        if (cfgRaw) initialized = true;
         const failRaw = await env.LOCKS.get(`admin_fail_${clientIp}`);
         if (failRaw) {
           try {
@@ -466,25 +495,24 @@ export default {
         });
       }
 
-      const cfgRaw = await env.LOCKS.get("admin_pass_cfg");
+      const cfgRaw = await readAdminPassCfg();
       if (!cfgRaw && !(env.ADMIN_PASSWORD && String(env.ADMIN_PASSWORD).trim())) {
-        // First-time setup: verify admCode is an active ADM- device in devices.json
-        if (!admCode.startsWith("ADM-")) {
-          return new Response(JSON.stringify({ error: "أدخل كود المشرف (يبدأ بـ ADM-) لتعيين كلمة المرور لأول مرة" }), {
-            status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-          });
+        const rawCode = String(body.admCode || "").trim();
+        const isTokenMatch = Boolean(env.GITHUB_TOKEN && rawCode === String(env.GITHUB_TOKEN).trim());
+        let isAdmDev = false;
+        if (!isTokenMatch && admCode.startsWith("ADM-")) {
+          const devCheck = await verifyDevice(env, admCode, "android_app");
+          isAdmDev = devCheck.ok;
         }
-        const devCheck = await verifyDevice(env, admCode, "android_app");
-        if (!devCheck.ok) {
-          return new Response(JSON.stringify({ error: devCheck.reason || "كود المشرف غير صحيح" }), {
+        if (!isTokenMatch && !isAdmDev) {
+          return new Response(JSON.stringify({ error: "أدخل كود المشرف المفعّل (ADM-...) أو توكن GitHub لتعيين كلمة المرور لأول مرة" }), {
             status: 403,
             headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }
         const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
         const hash = await sha256Hex(`${salt}:${password}`);
-        await env.LOCKS.put("admin_pass_cfg", JSON.stringify({ salt, hash }));
+        await writeAdminPassCfg({ salt, hash });
         await env.LOCKS.delete(failKey);
         const sess = await createAdminSessionToken(env, ttlMinutes);
         return new Response(JSON.stringify({ ok: true, setup: true, ...sess }), {
@@ -534,7 +562,7 @@ export default {
       }
       const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
       const hash = await sha256Hex(`${salt}:${newPass}`);
-      await env.LOCKS.put("admin_pass_cfg", JSON.stringify({ salt, hash }));
+      await writeAdminPassCfg({ salt, hash });
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
     }
 
@@ -560,6 +588,28 @@ export default {
           status: putRes.ok ? 200 : 500,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
+      }
+    }
+
+    if (url.pathname === "/admin-json") {
+      if (!isAdminSessionValid) {
+        return new Response(JSON.stringify({ error: "انتهت جلسة المشرف — أعد تسجيل الدخول" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const allowed = new Set(["inbox_sheets.json", "reports.json", "help_messages.json", "item_images_index.json", "broadcast_msg.json", "audit_log.json"]);
+      const file = (url.searchParams.get("file") || "").trim();
+      if (!allowed.has(file)) {
+        return new Response(JSON.stringify({ error: "ملف غير مسموح" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      if (request.method === "GET") {
+        const res = await ghFetch(env, file);
+        if (!res.ok) return new Response(JSON.stringify({ data: null }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+        const data = await res.json().catch(() => null);
+        return new Response(JSON.stringify({ data }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+      }
+      if (request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const putRes = await ghPutFile(env, file, toBase64Utf8(JSON.stringify(body.data, null, 2)), `Update ${file} from Windows Admin`);
+        return new Response(JSON.stringify({ ok: putRes.ok }), { status: putRes.ok ? 200 : 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       }
     }
 

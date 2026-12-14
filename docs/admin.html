@@ -3,15 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>مراكز السعر المنافس (مشرف) — لوحة التحكم</title>
+  <title>مراكز السعر المنافس (مشرف) — نظام الإدارة المتكامل للكمبيوتر</title>
   <link rel="manifest" href="manifest-admin.json" />
   <link rel="icon" type="image/png" href="admin-icon.png" />
   <meta name="theme-color" content="#0f2942" />
   <style>
     :root {
       --bg: #f1f5f9; --card: #ffffff; --navy: #0f2942; --navy2: #1e3a5f;
-      --green: #107c41; --red: #b91c1c; --amber: #b45309; --border: #cbd5e1;
-      --text: #0f172a; --muted: #64748b;
+      --green: #107c41; --red: #b91c1c; --amber: #d97706; --blue: #0369a1;
+      --purple: #6d28d9; --border: #cbd5e1; --text: #0f172a; --muted: #64748b;
+      --sidebar-w: 270px;
     }
     * { box-sizing: border-box; font-family: "Segoe UI", Tahoma, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); }
@@ -25,71 +26,103 @@
       padding: 28px; box-shadow: 0 24px 60px rgba(0,0,0,0.45);
     }
     .login-logo { width: 84px; height: 84px; border-radius: 18px; display: block; margin: 0 auto 12px; object-fit: cover; }
-    h1, h2, h3 { margin: 0; }
+    h1, h2, h3, h4 { margin: 0; }
     .topbar {
-      background: var(--navy); color: #fff; padding: 12px 22px;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-      position: sticky; top: 0; z-index: 50; box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+      background: var(--navy); color: #fff; padding: 10px 18px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      position: sticky; top: 0; z-index: 60; box-shadow: 0 4px 14px rgba(0,0,0,0.18);
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; }
-    .brand img { width: 34px; height: 34px; border-radius: 8px; }
-    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .top-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
     .pill {
-      background: rgba(255,255,255,0.13); padding: 6px 12px; border-radius: 999px;
-      font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(255,255,255,0.14); padding: 5px 11px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;
     }
-    .container { max-width: 1220px; margin: 20px auto; padding: 0 18px 40px; }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-    .tab-btn {
-      border: 1px solid var(--border); background: #fff; color: var(--navy);
-      padding: 10px 18px; border-radius: 12px; font-weight: 800; font-size: 14px; cursor: pointer;
+    .layout { display: flex; min-height: calc(100vh - 54px); }
+    .sidebar {
+      width: var(--sidebar-w); flex-shrink: 0; background: #0b1e33; color: #e2e8f0;
+      padding: 12px 10px 30px; overflow-y: auto; border-left: 1px solid #1e3a5f;
+      transition: width 0.2s;
     }
-    .tab-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .sidebar.collapsed { width: 0; padding: 0; overflow: hidden; border: 0; }
+    .sb-group { margin-bottom: 8px; }
+    .sb-group-hdr {
+      width: 100%; border: 0; background: rgba(255,255,255,0.06); color: #f8fafc;
+      padding: 9px 11px; border-radius: 10px; font-size: 13px; font-weight: 800;
+      display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+    }
+    .sb-group-hdr:hover { background: rgba(255,255,255,0.12); }
+    .sb-items { padding: 5px 4px 2px; display: flex; flex-direction: column; gap: 3px; }
+    .sb-item {
+      width: 100%; border: 0; background: transparent; color: #cbd5e1; text-align: right;
+      padding: 8px 11px; border-radius: 8px; font-size: 12.8px; font-weight: 700;
+      cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .sb-item:hover { background: rgba(255,255,255,0.09); color: #fff; }
+    .sb-item.active { background: #eab308; color: #0b1e33; font-weight: 800; }
+    .main { flex: 1; min-width: 0; padding: 18px 20px 50px; overflow-x: hidden; }
     .card {
-      background: var(--card); border: 1px solid #e2e8f0; border-radius: 16px;
-      padding: 18px; box-shadow: 0 4px 16px rgba(15,23,42,0.05); margin-bottom: 16px;
+      background: var(--card); border: 1px solid #e2e8f0; border-radius: 15px;
+      padding: 16px; box-shadow: 0 3px 12px rgba(15,23,42,0.04); margin-bottom: 14px;
     }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
-    label { display: block; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 5px; }
-    input, select {
-      width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px;
-      font-size: 14px; background: #fff; outline: none;
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+    label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 9px;
+      font-size: 13.5px; background: #fff; outline: none;
     }
-    input:focus, select:focus { border-color: var(--navy); }
+    input:focus, select:focus, textarea:focus { border-color: var(--navy); }
     .btn {
-      border: 0; border-radius: 10px; padding: 10px 16px; font-size: 13.5px; font-weight: 800;
-      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 0; border-radius: 9px; padding: 8px 14px; font-size: 13px; font-weight: 800;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
     }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--navy); color: #fff; }
     .btn-green { background: var(--green); color: #fff; }
     .btn-red { background: var(--red); color: #fff; }
-    .btn-amber { background: #d97706; color: #fff; }
+    .btn-amber { background: var(--amber); color: #fff; }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-purple { background: var(--purple); color: #fff; }
     .btn-ghost { background: #e2e8f0; color: #0f172a; }
     .dropzone {
-      border: 2px dashed #94a3b8; border-radius: 14px; padding: 22px; text-align: center;
-      background: #f8fafc; cursor: pointer; transition: 0.15s;
+      border: 2px dashed #94a3b8; border-radius: 13px; padding: 20px; text-align: center;
+      background: #f8fafc; cursor: pointer;
     }
     .dropzone.drag { border-color: var(--green); background: #ecfdf5; }
-    .msg { padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; margin-top: 10px; }
+    .msg { padding: 9px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 700; margin-top: 8px; }
     .msg.ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
     .msg.err { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
     .msg.info { background: #e0f2fe; color: #075985; border: 1px solid #7dd3fc; }
-    .batch-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; margin-top: 8px;
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { border: 1px solid #e2e8f0; padding: 7px 9px; text-align: right; }
+    th { background: #f8fafc; color: var(--navy); font-weight: 800; position: sticky; top: 0; }
+    .tbl-wrap { max-height: 460px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 10px; margin-top: 10px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px;
+      background: #e2e8f0; color: #0f172a; font-size: 12px; font-weight: 700; cursor: pointer; border: 0;
     }
-    .dev-card {
-      border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; margin-bottom: 12px; background: #fff;
+    .chip.active { background: var(--navy); color: #fff; }
+    .sug-item {
+      padding: 9px 12px; border-bottom: 1px solid #e2e8f0; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
     }
-    .dev-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-    .perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px; }
+    .sug-item:hover { background: #f1f5f9; }
+    .branch-box {
+      border: 1px solid #cbd5e1; border-radius: 10px; padding: 9px; background: #f8fafc;
+    }
+    .perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 7px; }
     .perm-chip {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 7px 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 12px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 9px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 12px; font-weight: 700; cursor: pointer;
     }
     .perm-chip.on { background: #ecfdf5; border-color: #34d399; color: #065f46; }
     .perm-chip.off { background: #f8fafc; border-color: #cbd5e1; color: #64748b; }
+    .batch-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 12px; border: 1px solid #e2e8f0; border-radius: 10px; margin-top: 7px;
+    }
   </style>
 </head>
 <body>
@@ -98,11 +131,11 @@
   <div class="login-card">
     <img src="admin-icon.png" class="login-logo" alt="Logo" />
     <h2 style="text-align:center; color:var(--navy); margin-bottom:4px;">مراكز السعر المنافس (مشرف)</h2>
-    <p id="loginSubtitle" style="text-align:center; color:var(--muted); font-size:13px; margin-bottom:18px;">لوحة تحكم المشرف المحمية للكمبيوتر</p>
+    <p id="loginSubtitle" style="text-align:center; color:var(--muted); font-size:13px; margin-bottom:18px;">نسخة الكمبيوتر الكاملة المحمية — طبق الأصل للأندرويد</p>
 
     <div id="setupAdmCodeWrap" class="hidden" style="margin-bottom:12px;">
-      <label>كود المشرف (للتفعيل أول مرة فقط)</label>
-      <input id="admCodeInput" type="text" placeholder="مثال: ADM-..." autocomplete="off" />
+      <label>كود التفعيل أول مرة (كود المشرف ADM- أو توكن GitHub)</label>
+      <input id="admCodeInput" type="text" placeholder="ADM-... أو ghp_..." autocomplete="off" />
     </div>
 
     <div style="margin-bottom:12px;">
@@ -111,7 +144,7 @@
     </div>
 
     <div style="margin-bottom:14px;">
-      <label>وقت القفل التلقائي عند عدم الاستخدام</label>
+      <label>مؤقت القفل التلقائي عند ترك الجهاز</label>
       <select id="loginLockSelect" onchange="saveLockMinutes(this.value)">
         <option value="5">5 دقائق</option>
         <option value="10" selected>10 دقائق</option>
@@ -121,10 +154,10 @@
       </select>
     </div>
 
-    <button id="loginBtn" class="btn btn-primary" style="width:100%; padding:12px;" onclick="doAdminLogin()">🔓 دخول آمن</button>
+    <button id="loginBtn" class="btn btn-primary" style="width:100%; padding:11px;" onclick="doAdminLogin()">🔓 دخول آمن</button>
     <div id="loginMsg" class="msg hidden"></div>
     <p style="font-size:11.5px; color:var(--muted); text-align:center; margin-top:12px;">
-      🛡️ محمي بتشفير الجلسة + حظر تلقائي 15 دقيقة بعد 5 محاولات خاطئة
+      🛡️ محمي بتشفير SHA-256 + حظر تلقائي 15 دقيقة بعد 5 محاولات خاطئة
     </p>
   </div>
 </div>
@@ -132,152 +165,395 @@
 <div id="appScreen" class="hidden">
   <div class="topbar">
     <div class="brand">
+      <button class="btn btn-ghost" style="padding:5px 10px;" onclick="toggleSidebar()">☰ القائمة</button>
       <img src="admin-icon.png" alt="Logo" />
-      <span>مراكز السعر المنافس (مشرف) — ويندوز</span>
+      <span>مراكز السعر المنافس (مشرف)</span>
     </div>
     <div class="top-actions">
-      <span class="pill" id="idleTimerPill">⏱️ قفل تلقائي: 10:00</span>
-      <button id="installPwaBtn" class="btn btn-green hidden" onclick="installWindowsApp()">💻 تثبيت كبرنامج</button>
-      <a href="vouchers.html" target="_blank" class="btn btn-amber" style="text-decoration:none;">🖨️ صفحة الطباعة والواتس</a>
-      <button class="btn btn-red" onclick="lockNow('🔒 تم قفل لوحة المشرف يدوياً')">🔒 قفل الآن</button>
+      <span class="pill" id="invStatusPill">📦 جاري تحميل المخزون...</span>
+      <button class="btn btn-blue" style="padding:5px 10px; font-size:12px;" onclick="loadInventoryFromR2(true)">🔄 تحديث المخزون</button>
+      <span class="pill" id="idleTimerPill">⏱️ 10:00</span>
+      <button id="installPwaBtn" class="btn btn-green hidden" style="padding:5px 10px; font-size:12px;" onclick="installWindowsApp()">💻 تثبيت كبرنامج</button>
+      <a href="vouchers.html" target="_blank" class="btn btn-amber" style="text-decoration:none; padding:5px 10px; font-size:12px;">🖨️ الطباعة والواتس</a>
+      <button class="btn btn-red" style="padding:5px 10px; font-size:12px;" onclick="lockNow('🔒 تم قفل البرنامج يدوياً')">🔒 قفل الآن</button>
     </div>
   </div>
 
-  <div class="container">
-    <div class="tabs">
-      <button id="tabBtnInv" class="tab-btn active" onclick="switchTab('inv')">📦 رفع ودمج المخزون (R2)</button>
-      <button id="tabBtnDevs" class="tab-btn" onclick="switchTab('devs')">👥 الأجهزة والصلاحيات</button>
-      <button id="tabBtnSec" class="tab-btn" onclick="switchTab('sec')">🛡️ الأمان والقفل التلقائي</button>
-    </div>
-
-    <!-- Tab 1: Inventory Upload & Merge -->
-    <div id="tabInv">
-      <div class="grid-2">
-        <div class="card">
-          <h3 style="color:var(--navy); margin-bottom:10px;">📤 رفع مخزون واحد (Excel)</h3>
-          <div style="margin-bottom:10px;">
-            <label>اسم المستودع / الفرع</label>
-            <input id="singleLabelInput" type="text" placeholder="مثال: مستودع الخمرة أو الفرع الرئيسي" />
-          </div>
-          <div style="margin-bottom:10px;">
-            <label>طريقة النشر</label>
-            <select id="singleMergeMode">
-              <option value="merge">دمج مع المخزون الموجود</option>
-              <option value="replace">استبدال كل المخزون بهذا الملف</option>
-            </select>
-          </div>
-          <div id="singleDrop" class="dropzone" onclick="document.getElementById('singleFileInput').click()">
-            <div style="font-size:26px;">📄</div>
-            <div style="font-weight:800; margin-top:4px;">اسحب ملف الإكسل هنا أو اضغط للاختيار</div>
-            <div style="font-size:12px; color:var(--muted); margin-top:4px;">يسحب تلقائياً: الباركود، الصنف، رقم المورد (6 أرقام)، اسم المورد، الأسعار والتواريخ</div>
-            <input id="singleFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleSingleExcel(this.files[0])" />
-          </div>
-          <div id="singleStatus" class="msg hidden"></div>
+  <div class="layout">
+    <aside id="sidebar" class="sidebar">
+      <div class="sb-group">
+        <button class="sb-group-hdr" onclick="toggleSbGroup('grpMain')"><span>📌 العمليات الأساسية</span><span>▾</span></button>
+        <div id="grpMain" class="sb-items">
+          <button class="sb-item active" data-view="viewCheck" onclick="openView('viewCheck', this)">🔍 التشييك وفحص الفروع</button>
+          <button class="sb-item" data-view="viewTransfer" onclick="openView('viewTransfer', this)">📋 ورقة التحويل (<span id="sbTrCount">0</span>)</button>
+          <button class="sb-item" onclick="window.open('vouchers.html', '_blank')">📑 سنداتي وطباعة الواتساب ↗</button>
         </div>
+      </div>
 
+      <div class="sb-group">
+        <button class="sb-group-hdr" onclick="toggleSbGroup('grpSmart')"><span>🚀 الأدوات الذكية المتقدمة</span><span>▾</span></button>
+        <div id="grpSmart" class="sb-items">
+          <button class="sb-item" data-view="viewCritical" onclick="openView('viewCritical', this); runCriticalErrors()">🚨 أخطاء حرجة</button>
+          <button class="sb-item" data-view="viewBulk" onclick="openView('viewBulk', this)">📋 بحث جماعي</button>
+          <button class="sb-item" data-view="viewDanger" onclick="openView('viewDanger', this); runDangerStock()">🔥 أصناف الخطر</button>
+          <button class="sb-item" data-view="viewStagnant" onclick="openView('viewStagnant', this); runStagnant()">🥶 الأصناف الراكدة</button>
+          <button class="sb-item" data-view="viewLowStock" onclick="openView('viewLowStock', this); runLowStock()">🔔 تنبيه النواقص</button>
+          <button class="sb-item" data-view="viewSmartTransfer" onclick="openView('viewSmartTransfer', this); runSmartTransfer()">🔄 التحويل الذكي بين الفروع</button>
+          <button class="sb-item" data-view="viewTwoBranch" onclick="openView('viewTwoBranch', this)">⚖️ توازن فرعين</button>
+          <button class="sb-item" data-view="viewNewPurchases" onclick="openView('viewNewPurchases', this); runNewPurchases()">🆕 المشتريات الجديدة</button>
+          <button class="sb-item" data-view="viewCalc15" onclick="openView('viewCalc15', this)">🧮 حاسبة +15% والربح</button>
+          <button class="sb-item" data-view="viewBagSplit" onclick="openView('viewBagSplit', this)">🧳 تقسيم شنط</button>
+          <button class="sb-item" data-view="viewSuppliers" onclick="openView('viewSuppliers', this); runSupplierHub()">📦 بيانات الموردين</button>
+          <button class="sb-item" data-view="viewPictured" onclick="openView('viewPictured', this); loadPicturedItems()">🖼️ كشف الصور</button>
+        </div>
+      </div>
+
+      <div class="sb-group">
+        <button class="sb-group-hdr" onclick="toggleSbGroup('grpAdmin')"><span>⚙️ الإدارة والمخزون والأمان</span><span>▾</span></button>
+        <div id="grpAdmin" class="sb-items">
+          <button class="sb-item" data-view="viewInvUpload" onclick="openView('viewInvUpload', this); loadBatches()">☁️ رفع / دمج ونشر المخزون</button>
+          <button class="sb-item" data-view="viewDevices" onclick="openView('viewDevices', this); loadDevices()">👥 الأجهزة والصلاحيات</button>
+          <button class="sb-item" data-view="viewInbox" onclick="openView('viewInbox', this); loadInboxSheets()">📥 أوراق العمل المجمعة</button>
+          <button class="sb-item" data-view="viewReports" onclick="openView('viewReports', this); loadReportsAndHelp()">📊 التقارير ورسائل الدعم</button>
+          <button class="sb-item" data-view="viewBroadcast" onclick="openView('viewBroadcast', this); loadBroadcast()">📢 إرسال تعميم للأجهزة</button>
+          <button class="sb-item" data-view="viewSecurity" onclick="openView('viewSecurity', this)">🛡️ الأمان والقفل التلقائي</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- 1. VIEW: CHECK -->
+      <section id="viewCheck" class="view-pane">
         <div class="card">
-          <h3 style="color:var(--navy); margin-bottom:10px;">🔗 دمج ملف البيانات + ملف الباركود ورقم المورد</h3>
-          <div style="margin-bottom:8px;">
-            <label>اسم المستودع</label>
-            <input id="mergeLabelInput" type="text" placeholder="مثال: المخزون الشامل" />
+          <h3 style="color:var(--navy); margin-bottom:10px;">🔍 فحص الفروع (الباركود / رقم الصنف / الاسم)</h3>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input id="chkSearchInput" type="text" style="flex:1; min-width:240px;" placeholder="ابحث بالباركود أو رقم الصنف أو اسم الصنف..." oninput="onCheckSearchInput()" onkeydown="if(event.key==='Enter') runCheckSearch()" />
+            <button class="btn btn-primary" onclick="runCheckSearch()">🔍 بحث</button>
+            <button class="btn btn-ghost" onclick="clearCheckSearch()">✖ مسح</button>
           </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
-            <div>
-              <label>1. ملف البيانات</label>
-              <input id="mergeDataFile" type="file" accept=".xlsx,.xls,.csv" />
-            </div>
-            <div>
-              <label>2. ملف الباركود + رقم المورد</label>
-              <input id="mergeBarcodeFile" type="file" accept=".xlsx,.xls,.csv" />
+          <div id="chkRecentWrap" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;"></div>
+          <div id="chkSuggestions" style="margin-top:8px; max-height:240px; overflow:auto; border:1px solid #e2e8f0; border-radius:10px;" class="hidden"></div>
+        </div>
+        <div id="chkProductCard" class="card hidden"></div>
+      </section>
+
+      <!-- 2. VIEW: TRANSFER SHEET -->
+      <section id="viewTransfer" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+            <h3 style="color:var(--navy);">📋 ورقة التحويل بين الفروع</h3>
+            <div style="display:flex; gap:7px; flex-wrap:wrap;">
+              <button class="btn btn-blue" onclick="addTransferSeparator()">➖ إضافة فاصل فرع</button>
+              <button class="btn btn-green" onclick="exportTransferExcel()">📥 تصدير Excel</button>
+              <button class="btn btn-red" onclick="clearTransferSheet()">🗑️ مسح الورقة</button>
             </div>
           </div>
-          <div style="margin-bottom:10px;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <input id="trSearchInput" type="text" style="flex:1; min-width:220px;" placeholder="أضف صنف لورقة التحويل (باركود / رقم الصنف / الاسم)..." onkeydown="if(event.key==='Enter') addFirstMatchToTransfer()" />
+            <input id="trQtyInput" type="number" value="1" min="1" style="width:90px;" placeholder="الكمية" />
+            <button class="btn btn-primary" onclick="addFirstMatchToTransfer()">➕ إضافة للورقة</button>
+          </div>
+          <div id="trSuggestions" class="hidden" style="border:1px solid #e2e8f0; border-radius:9px; max-height:180px; overflow:auto; margin-bottom:10px;"></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>#</th><th>الباركود</th><th>رقم الصنف</th><th>اسم الصنف</th><th>الكمية</th><th>السعر</th><th>حذف</th></tr></thead>
+              <tbody id="trTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. VIEW: CRITICAL ERRORS -->
+      <section id="viewCritical" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="color:var(--red);">🚨 الأخطاء الحرجة في المخزون</h3>
+            <button class="btn btn-green" onclick="exportTableArrayExcel('اخطاء_حرجة.xlsx', lastToolRows)">📥 تصدير Excel</button>
+          </div>
+          <div id="criticalSummary" class="msg info"></div>
+          <div class="tbl-wrap"><table><thead><tr><th>رقم الصنف</th><th>الاسم</th><th>الباركود</th><th>التكلفة</th><th>السعر</th><th>الرصيد</th><th>نوع الخطأ</th></tr></thead><tbody id="criticalBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 4. VIEW: BULK SEARCH -->
+      <section id="viewBulk" class="view-pane hidden">
+        <div class="card">
+          <h3 style="color:var(--navy); margin-bottom:8px;">📋 بحث جماعي (الصق باركودات أو أرقام أصناف — كل صنف في سطر)</h3>
+          <textarea id="bulkInput" rows="5" placeholder="مثال:&#10;628100123456&#10;10452"></textarea>
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <button class="btn btn-primary" onclick="runBulkSearch()">🔍 تنفيذ البحث الجماعي</button>
+            <button class="btn btn-green" onclick="exportTableArrayExcel('بحث_جماعي.xlsx', lastToolRows)">📥 تصدير Excel</button>
+          </div>
+          <div class="tbl-wrap"><table><thead><tr><th>البحث</th><th>رقم الصنف</th><th>الاسم</th><th>الباركود</th><th>السعر</th><th>الرصيد</th><th>المورد</th></tr></thead><tbody id="bulkBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 5. VIEW: DANGER STOCK -->
+      <section id="viewDanger" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="color:var(--amber);">🔥 أصناف الخطر (رصيد حرج أقل من أو يساوي 2)</h3>
+            <button class="btn btn-green" onclick="exportTableArrayExcel('اصناف_الخطر.xlsx', lastToolRows)">📥 تصدير Excel</button>
+          </div>
+          <div class="tbl-wrap"><table><thead><tr><th>رقم الصنف</th><th>الاسم</th><th>الرصيد</th><th>الوارد</th><th>آخر بيع</th><th>المورد</th></tr></thead><tbody id="dangerBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 6. VIEW: STAGNANT -->
+      <section id="viewStagnant" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="color:var(--blue);">🥶 كشف الأصناف الراكدة</h3>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <select id="stagnantDays" style="width:150px;" onchange="runStagnant()">
+                <option value="30">أكثر من 30 يوم</option>
+                <option value="60" selected>أكثر من 60 يوم</option>
+                <option value="90">أكثر من 90 يوم</option>
+                <option value="180">أكثر من 180 يوم</option>
+              </select>
+              <button class="btn btn-green" onclick="exportTableArrayExcel('الاصناف_الراكدة.xlsx', lastToolRows)">📥 تصدير Excel</button>
+            </div>
+          </div>
+          <div class="tbl-wrap"><table><thead><tr><th>رقم الصنف</th><th>الاسم</th><th>الرصيد</th><th>التكلفة</th><th>آخر بيع</th><th>المورد</th></tr></thead><tbody id="stagnantBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 7. VIEW: LOW STOCK -->
+      <section id="viewLowStock" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="color:var(--navy);">🔔 تنبيه النواقص</h3>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <label style="margin:0;">أقل من:</label>
+              <input id="lowStockLimit" type="number" value="5" style="width:80px;" onchange="runLowStock()" />
+              <button class="btn btn-green" onclick="exportTableArrayExcel('النواقص.xlsx', lastToolRows)">📥 تصدير Excel</button>
+            </div>
+          </div>
+          <div class="tbl-wrap"><table><thead><tr><th>رقم الصنف</th><th>الاسم</th><th>الرصيد</th><th>السعر</th><th>آخر بيع</th></tr></thead><tbody id="lowStockBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 8. VIEW: SMART TRANSFER -->
+      <section id="viewSmartTransfer" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="color:var(--green);">🔄 التحويل الذكي بين الفروع (فائض مقابل عجز)</h3>
+            <button class="btn btn-green" onclick="exportTableArrayExcel('التحويل_الذكي.xlsx', lastToolRows)">📥 تصدير Excel</button>
+          </div>
+          <div class="tbl-wrap"><table><thead><tr><th>رقم الصنف</th><th>الاسم</th><th>من فرع (فائض)</th><th>إلى فرع (ناقص)</th><th>الكمية المقترحة</th></tr></thead><tbody id="smartTransferBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 9. VIEW: TWO BRANCH -->
+      <section id="viewTwoBranch" class="view-pane hidden">
+        <div class="card">
+          <h3 style="color:var(--navy); margin-bottom:10px;">⚖️ مقارنة وتوازن فرعين</h3>
+          <div class="grid-3">
+            <div><label>الفرع الأول</label><select id="tbBranch1"></select></div>
+            <div><label>الفرع الثاني</label><select id="tbBranch2"></select></div>
+            <div style="display:flex; align-items:end; gap:6px;">
+              <button class="btn btn-primary" onclick="runTwoBranch()">⚖️ مقارنة</button>
+              <button class="btn btn-green" onclick="exportTableArrayExcel('توازن_الفروع.xlsx', lastToolRows)">📥 Excel</button>
+            </div>
+          </div>
+          <div class="tbl-wrap"><table><thead><tr><th>رقم الصنف</th><th>الاسم</th><th>الفرع 1</th><th>الفرع 2</th><th>الفرق</th></tr></thead><tbody id="twoBranchBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 10. VIEW: NEW PURCHASES -->
+      <section id="viewNewPurchases" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="color:var(--navy);">🆕 المشتريات الجديدة</h3>
+            <div style="display:flex; gap:8px;">
+              <select id="newPurchDays" style="width:140px;" onchange="runNewPurchases()">
+                <option value="7">آخر 7 أيام</option>
+                <option value="14">آخر 14 يوم</option>
+                <option value="30" selected>آخر 30 يوم</option>
+              </select>
+              <button class="btn btn-green" onclick="exportTableArrayExcel('المشتريات_الجديدة.xlsx', lastToolRows)">📥 Excel</button>
+            </div>
+          </div>
+          <div class="tbl-wrap"><table><thead><tr><th>رقم الصنف</th><th>الاسم</th><th>تاريخ الشراء</th><th>الوارد</th><th>التكلفة</th><th>المورد</th></tr></thead><tbody id="newPurchBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 11. VIEW: CALC +15% -->
+      <section id="viewCalc15" class="view-pane hidden">
+        <div class="card" style="max-width:520px;">
+          <h3 style="color:var(--navy); margin-bottom:10px;">🧮 حاسبة +15% ضريبة والربح</h3>
+          <label>التكلفة أو المبلغ الأساسي</label>
+          <input id="calcBaseInput" type="number" placeholder="أدخل المبلغ..." oninput="runCalc15()" />
+          <label style="margin-top:8px;">نسبة الربح % (اختياري)</label>
+          <input id="calcMarginInput" type="number" value="0" oninput="runCalc15()" />
+          <div id="calc15Result" class="msg info" style="margin-top:12px;">أدخل المبلغ للحساب الفوري</div>
+        </div>
+      </section>
+
+      <!-- 12. VIEW: BAG SPLIT -->
+      <section id="viewBagSplit" class="view-pane hidden">
+        <div class="card" style="max-width:560px;">
+          <h3 style="color:var(--navy); margin-bottom:10px;">🧳 تقسيم الشنط / الكراتين على الفروع</h3>
+          <div class="grid-2">
+            <div><label>إجمالي الكمية</label><input id="bagTotalInput" type="number" value="100" oninput="runBagSplit()" /></div>
+            <div><label>عدد الفروع</label><input id="bagBranchesInput" type="number" value="4" min="1" oninput="runBagSplit()" /></div>
+          </div>
+          <div id="bagSplitResult" class="msg ok" style="margin-top:12px;"></div>
+        </div>
+      </section>
+
+      <!-- 13. VIEW: SUPPLIERS -->
+      <section id="viewSuppliers" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="color:var(--navy);">📦 بيانات الموردين (الاسم أو رقم المورد 6 أرقام)</h3>
+            <div style="display:flex; gap:8px;">
+              <input id="supFilterInput" type="text" style="width:240px;" placeholder="ابحث باسم المورد أو رقمه..." oninput="runSupplierHub()" />
+              <button class="btn btn-green" onclick="exportTableArrayExcel('بيانات_الموردين.xlsx', lastToolRows)">📥 Excel</button>
+            </div>
+          </div>
+          <div class="tbl-wrap"><table><thead><tr><th>رقم المورد</th><th>اسم المورد</th><th>عدد الأصناف</th><th>إجمالي الرصيد</th><th>قيمة التكلفة</th></tr></thead><tbody id="supHubBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 14. VIEW: PICTURED -->
+      <section id="viewPictured" class="view-pane hidden">
+        <div class="card">
+          <h3 style="color:var(--navy); margin-bottom:10px;">🖼️ كشف الأصناف المصوّرة</h3>
+          <div id="picturedGrid" class="grid-3"></div>
+        </div>
+      </section>
+
+      <!-- 15. VIEW: INVENTORY UPLOAD & MERGE -->
+      <section id="viewInvUpload" class="view-pane hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="color:var(--navy); margin-bottom:10px;">📤 رفع مخزون واحد (Excel -> R2)</h3>
+            <label>اسم المستودع / الفرع</label>
+            <input id="singleLabelInput" type="text" placeholder="مثال: مستودع الخمرة" style="margin-bottom:8px;" />
             <label>طريقة النشر</label>
-            <select id="mergePublishMode">
+            <select id="singleMergeMode" style="margin-bottom:10px;">
               <option value="merge">دمج مع المخزون الموجود</option>
               <option value="replace">استبدال كل المخزون</option>
             </select>
+            <div id="singleDrop" class="dropzone" onclick="document.getElementById('singleFileInput').click()">
+              <div style="font-size:24px;">📄</div>
+              <div style="font-weight:800;">اسحب ملف الإكسل هنا أو اضغط للاختيار</div>
+              <div style="font-size:11.5px; color:var(--muted); margin-top:4px;">يسحب رقم المورد (6 أرقام) واسمه والباركود تلقائياً</div>
+              <input id="singleFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleSingleExcel(this.files[0])" />
+            </div>
+            <div id="singleStatus" class="msg hidden"></div>
           </div>
-          <button class="btn btn-green" style="width:100%;" onclick="handleTwoFileMerge()">🚀 دمج ونشر إلى Cloudflare R2</button>
-          <div id="mergeStatus" class="msg hidden"></div>
+          <div class="card">
+            <h3 style="color:var(--navy); margin-bottom:10px;">🔗 دمج ملف البيانات + ملف الباركود ورقم المورد</h3>
+            <label>اسم المستودع</label>
+            <input id="mergeLabelInput" type="text" placeholder="مثال: المخزون الشامل" style="margin-bottom:8px;" />
+            <div class="grid-2" style="margin-bottom:8px;">
+              <div><label>1. ملف البيانات</label><input id="mergeDataFile" type="file" accept=".xlsx,.xls,.csv" /></div>
+              <div><label>2. الباركود + رقم المورد</label><input id="mergeBarcodeFile" type="file" accept=".xlsx,.xls,.csv" /></div>
+            </div>
+            <label>طريقة النشر</label>
+            <select id="mergePublishMode" style="margin-bottom:10px;">
+              <option value="merge">دمج مع المخزون الموجود</option>
+              <option value="replace">استبدال كل المخزون</option>
+            </select>
+            <button class="btn btn-green" style="width:100%;" onclick="handleTwoFileMerge()">🚀 دمج ونشر إلى Cloudflare R2</button>
+            <div id="mergeStatus" class="msg hidden"></div>
+          </div>
         </div>
-      </div>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="color:var(--navy);">🗂️ المخزونات المرفوعة حالياً</h3>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-ghost" onclick="loadBatches()">🔄 تحديث</button>
+              <button class="btn btn-red" onclick="deleteAllBatches()">🗑️ حذف كل المخزون نهائياً</button>
+            </div>
+          </div>
+          <div id="batchesList"></div>
+        </div>
+      </section>
 
-      <div class="card">
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
-          <h3 style="color:var(--navy);">🗂️ المخزونات المرفوعة حالياً</h3>
-          <div style="display:flex; gap:8px;">
-            <button class="btn btn-ghost" onclick="loadBatches()">🔄 تحديث</button>
-            <button class="btn btn-red" onclick="deleteAllBatches()">🗑️ حذف كل المخزون نهائياً</button>
+      <!-- 16. VIEW: DEVICES -->
+      <section id="viewDevices" class="view-pane hidden">
+        <div class="card">
+          <h3 style="color:var(--navy); margin-bottom:10px;">➕ إضافة جهاز جديد</h3>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px; align-items:end;">
+            <div><label>كود الجهاز</label><input id="newDevId" type="text" placeholder="ACC-01 أو STF-05" /></div>
+            <div><label>اسم الموظف</label><input id="newDevLabel" type="text" placeholder="مثال: المحاسب" /></div>
+            <div><label>التصنيف</label><select id="newDevRole"><option value="accountant">محاسب (ACC-)</option><option value="employee">موظف (STF-)</option><option value="web">متصفح ويب (WEB-)</option></select></div>
+            <button class="btn btn-green" onclick="addNewDevice()">➕ إضافة وحفظ</button>
           </div>
         </div>
-        <div id="batchesList"><div style="color:var(--muted); font-size:13px;">جاري التحميل...</div></div>
-      </div>
-    </div>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h3 style="color:var(--navy);">👥 إدارة صلاحيات الأجهزة</h3>
+            <div style="display:flex; gap:8px;">
+              <input id="devSearchInput" type="text" style="width:220px;" placeholder="بحث..." oninput="renderDevices()" />
+              <button class="btn btn-primary" onclick="saveDevicesToCloud()">💾 حفظ التغييرات</button>
+            </div>
+          </div>
+          <div id="devsStatus" class="msg hidden"></div>
+          <div id="devicesContainer"></div>
+        </div>
+      </section>
 
-    <!-- Tab 2: Devices & Permissions -->
-    <div id="tabDevs" class="hidden">
-      <div class="card">
-        <h3 style="color:var(--navy); margin-bottom:10px;">➕ إضافة جهاز جديد</h3>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; align-items:end;">
-          <div>
-            <label>كود الجهاز</label>
-            <input id="newDevId" type="text" placeholder="ACC-01 أو STF-05" />
+      <!-- 17. VIEW: INBOX -->
+      <section id="viewInbox" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="color:var(--navy);">📥 أوراق العمل المجمعة (من الموظفين والمحاسبين)</h3>
+            <button class="btn btn-ghost" onclick="loadInboxSheets()">🔄 تحديث</button>
           </div>
-          <div>
-            <label>اسم الموظف / الجهاز</label>
-            <input id="newDevLabel" type="text" placeholder="مثال: جهاز المحاسب" />
+          <div id="inboxList" style="margin-top:10px;"></div>
+        </div>
+      </section>
+
+      <!-- 18. VIEW: REPORTS & HELP -->
+      <section id="viewReports" class="view-pane hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="color:var(--navy); margin-bottom:8px;">📊 التقارير المحفوظة</h3>
+            <div id="reportsList"></div>
           </div>
-          <div>
-            <label>التصنيف</label>
-            <select id="newDevRole">
-              <option value="accountant">محاسب (ACC-)</option>
-              <option value="employee">موظف (STF-)</option>
-              <option value="web">متصفح ويب/آيفون (WEB-)</option>
+          <div class="card">
+            <h3 style="color:var(--navy); margin-bottom:8px;">📩 شكاوى ورسائل المساعدة</h3>
+            <div id="helpMsgsList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 19. VIEW: BROADCAST -->
+      <section id="viewBroadcast" class="view-pane hidden">
+        <div class="card" style="max-width:600px;">
+          <h3 style="color:var(--navy); margin-bottom:8px;">📢 إرسال تعميم لجميع الأجهزة</h3>
+          <textarea id="broadcastInput" rows="4" placeholder="اكتب نص التعميم..."></textarea>
+          <div style="display:flex; gap:8px; margin-top:10px;">
+            <button class="btn btn-primary" onclick="saveBroadcast()">📢 نشر التعميم</button>
+            <button class="btn btn-red" onclick="clearBroadcast()">🗑️ مسح التعميم</button>
+          </div>
+          <div id="broadcastStatus" class="msg hidden"></div>
+        </div>
+      </section>
+
+      <!-- 20. VIEW: SECURITY -->
+      <section id="viewSecurity" class="view-pane hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="color:var(--navy); margin-bottom:10px;">⏱️ مؤقت القفل التلقائي</h3>
+            <select id="secLockSelect" onchange="saveLockMinutes(this.value)">
+              <option value="5">5 دقائق</option><option value="10">10 دقائق</option>
+              <option value="15">15 دقيقة</option><option value="30">30 دقيقة</option><option value="60">ساعة واحدة</option>
             </select>
           </div>
-          <button class="btn btn-green" onclick="addNewDevice()">➕ إضافة وحفظ</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
-          <h3 style="color:var(--navy);">👥 إدارة صلاحيات الأجهزة</h3>
-          <div style="display:flex; gap:8px; flex:1; max-width:460px;">
-            <input id="devSearchInput" type="text" placeholder="بحث بالكود أو الاسم..." oninput="renderDevices()" />
-            <button class="btn btn-primary" onclick="saveDevicesToCloud()">💾 حفظ التغييرات</button>
+          <div class="card">
+            <h3 style="color:var(--navy); margin-bottom:10px;">🔑 تغيير كلمة مرور المشرف</h3>
+            <input id="newAdminPassInput" type="password" placeholder="8 أحرف/أرقام فأكثر" style="margin-bottom:10px;" />
+            <button class="btn btn-primary" onclick="changeAdminPassword()">💾 حفظ كلمة المرور</button>
+            <div id="secStatus" class="msg hidden"></div>
           </div>
         </div>
-        <div id="devsStatus" class="msg hidden" style="margin-bottom:10px;"></div>
-        <div id="devicesContainer"></div>
-      </div>
-    </div>
-
-    <!-- Tab 3: Security & Auto-Lock -->
-    <div id="tabSec" class="hidden">
-      <div class="grid-2">
-        <div class="card">
-          <h3 style="color:var(--navy); margin-bottom:10px;">⏱️ مؤقت القفل التلقائي</h3>
-          <p style="font-size:13px; color:var(--muted);">يقفل اللوحة تلقائياً ويمسح الجلسة إذا تركت الكمبيوتر بدون استخدام.</p>
-          <select id="secLockSelect" onchange="saveLockMinutes(this.value)">
-            <option value="5">5 دقائق</option>
-            <option value="10">10 دقائق</option>
-            <option value="15">15 دقيقة</option>
-            <option value="30">30 دقيقة</option>
-            <option value="60">ساعة واحدة</option>
-          </select>
-        </div>
-        <div class="card">
-          <h3 style="color:var(--navy); margin-bottom:10px;">🔑 تغيير كلمة مرور المشرف</h3>
-          <div style="margin-bottom:10px;">
-            <label>كلمة المرور الجديدة (8 أحرف/أرقام فأكثر)</label>
-            <input id="newAdminPassInput" type="password" placeholder="أدخل كلمة مرور قوية" />
-          </div>
-          <button class="btn btn-primary" onclick="changeAdminPassword()">💾 تحديث كلمة المرور</button>
-          <div id="secStatus" class="msg hidden"></div>
-        </div>
-      </div>
-    </div>
+      </section>
+    </main>
   </div>
 </div>
 
@@ -288,20 +564,33 @@ let lockMinutes = Number(localStorage.getItem("adm_lock_mins") || 10);
 let idleSecondsLeft = lockMinutes * 60;
 let idleInterval = null;
 let allDevices = [];
+let inventory = [];
+let branchNames = [];
+let transferRows = JSON.parse(localStorage.getItem("adm_tr_rows") || "[]");
+let recentSearches = JSON.parse(localStorage.getItem("adm_recent_chk") || "[]");
+let lastToolRows = [];
 let deferredPrompt = null;
 
 window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  deferredPrompt = e;
+  e.preventDefault(); deferredPrompt = e;
   document.getElementById("installPwaBtn").classList.remove("hidden");
 });
-
 async function installWindowsApp() {
   if (!deferredPrompt) return;
-  deferredPrompt.prompt();
-  await deferredPrompt.userChoice;
-  deferredPrompt = null;
+  deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null;
   document.getElementById("installPwaBtn").classList.add("hidden");
+}
+
+function toggleSidebar() { document.getElementById("sidebar").classList.toggle("collapsed"); }
+function toggleSbGroup(id) { document.getElementById(id).classList.toggle("hidden"); }
+function openView(id, btn) {
+  document.querySelectorAll(".view-pane").forEach(el => el.classList.add("hidden"));
+  const target = document.getElementById(id);
+  if (target) target.classList.remove("hidden");
+  if (btn) {
+    document.querySelectorAll(".sb-item").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+  }
 }
 
 function saveLockMinutes(val) {
@@ -311,111 +600,438 @@ function saveLockMinutes(val) {
   document.getElementById("secLockSelect").value = String(lockMinutes);
   resetIdleTimer();
 }
-
-function resetIdleTimer() {
-  idleSecondsLeft = lockMinutes * 60;
-  updateIdleDisplay();
-}
-
+function resetIdleTimer() { idleSecondsLeft = lockMinutes * 60; updateIdleDisplay(); }
 function updateIdleDisplay() {
   const m = String(Math.floor(idleSecondsLeft / 60)).padStart(2, "0");
   const s = String(idleSecondsLeft % 60).padStart(2, "0");
   const el = document.getElementById("idleTimerPill");
-  if (el) el.textContent = `⏱️ قفل تلقائي: ${m}:${s}`;
+  if (el) el.textContent = `⏱️ ${m}:${s}`;
 }
-
 ["mousemove", "mousedown", "keydown", "scroll", "touchstart"].forEach(ev => {
-  window.addEventListener(ev, () => {
-    if (adminSessionToken) resetIdleTimer();
-  }, { passive: true });
+  window.addEventListener(ev, () => { if (adminSessionToken) resetIdleTimer(); }, { passive: true });
 });
-
 function startIdleLoop() {
   if (idleInterval) clearInterval(idleInterval);
   resetIdleTimer();
   idleInterval = setInterval(() => {
     if (!adminSessionToken) return;
-    idleSecondsLeft--;
-    updateIdleDisplay();
-    if (idleSecondsLeft <= 0) {
-      lockNow("⏱️ تم القفل التلقائي لانتهاء وقت الخمول حمايةً للنظام");
-    }
+    idleSecondsLeft--; updateIdleDisplay();
+    if (idleSecondsLeft <= 0) lockNow("⏱️ تم القفل التلقائي لانتهاء وقت الخمول");
   }, 1000);
 }
-
+function setLoginMode(isInitialized) {
+  const wrap = document.getElementById("setupAdmCodeWrap");
+  if (isInitialized) {
+    wrap.classList.add("hidden");
+    document.getElementById("admCodeInput").value = "";
+    document.getElementById("loginSubtitle").textContent = "أدخل كلمة مرور المشرف المحفوظة للدخول";
+    document.getElementById("passLabel").textContent = "كلمة مرور المشرف";
+    document.getElementById("loginBtn").textContent = "🔓 دخول المشرف";
+  } else {
+    wrap.classList.remove("hidden");
+    document.getElementById("loginSubtitle").textContent = "تفعيل أول مرة: أدخل كود المشرف ADM- أو توكن GitHub";
+    document.getElementById("passLabel").textContent = "تعيين كلمة مرور المشرف الجديدة";
+    document.getElementById("loginBtn").textContent = "🛡️ حفظ كلمة المرور والدخول";
+  }
+}
 function lockNow(reason) {
   adminSessionToken = "";
   if (idleInterval) clearInterval(idleInterval);
   document.getElementById("appScreen").classList.add("hidden");
   document.getElementById("loginScreen").classList.remove("hidden");
   document.getElementById("adminPassInput").value = "";
+  setLoginMode(true);
+  initLoginStatus();
   if (reason) setMsg("loginMsg", reason, "info");
 }
-
 function setMsg(id, txt, type) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.textContent = txt;
-  el.className = "msg " + (type || "info");
-  el.classList.remove("hidden");
+  const el = document.getElementById(id); if (!el) return;
+  el.textContent = txt; el.className = "msg " + (type || "info"); el.classList.remove("hidden");
 }
+function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
 
 async function initLoginStatus() {
   saveLockMinutes(lockMinutes);
   try {
     const res = await fetch(`${WORKER_URL}/admin-status?t=${Date.now()}`);
     const data = await res.json();
-    if (!data.initialized) {
-      document.getElementById("setupAdmCodeWrap").classList.remove("hidden");
-      document.getElementById("loginSubtitle").textContent = "إعداد أول مرة: أدخل كود المشرف (ADM-) واختر كلمة مرور قوية";
-      document.getElementById("passLabel").textContent = "تعيين كلمة مرور المشرف الجديدة";
-      document.getElementById("loginBtn").textContent = "🛡️ حفظ كلمة المرور والدخول";
-    }
-    if (data.lockedMinutesLeft > 0) {
-      setMsg("loginMsg", `🔒 المحاولات محظورة مؤقتاً لمدة ${data.lockedMinutesLeft} دقيقة.`, "err");
-    }
+    setLoginMode(Boolean(data.initialized));
+    if (data.lockedMinutesLeft > 0) setMsg("loginMsg", `🔒 محظور مؤقتاً لمدة ${data.lockedMinutesLeft} دقيقة`, "err");
   } catch (_) {}
 }
 
 async function doAdminLogin() {
   const password = (document.getElementById("adminPassInput").value || "").trim();
-  const admCode = (document.getElementById("admCodeInput").value || "").trim().toUpperCase();
-  if (password.length < 8) {
-    setMsg("loginMsg", "❌ كلمة المرور يجب أن تكون 8 أحرف/أرقام على الأقل", "err");
-    return;
-  }
-  const btn = document.getElementById("loginBtn");
-  btn.disabled = true;
+  const admCode = (document.getElementById("admCodeInput").value || "").trim();
+  if (password.length < 8) return setMsg("loginMsg", "❌ كلمة المرور يجب أن تكون 8 أحرف/أرقام فأكثر", "err");
+  const btn = document.getElementById("loginBtn"); btn.disabled = true;
   try {
     const res = await fetch(`${WORKER_URL}/admin-login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password, admCode, ttlMinutes: Math.max(lockMinutes * 2, 30) })
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.token) {
-      setMsg("loginMsg", data.error || "فشل الدخول", "err");
-      return;
-    }
+    if (!res.ok || !data.token) return setMsg("loginMsg", data.error || "فشل الدخول", "err");
     adminSessionToken = data.token;
+    setLoginMode(true);
     document.getElementById("loginScreen").classList.add("hidden");
     document.getElementById("appScreen").classList.remove("hidden");
     document.getElementById("loginMsg").classList.add("hidden");
     startIdleLoop();
-    loadBatches();
-    loadDevices();
-  } catch (e) {
+    renderTransferTable();
+    renderRecentChecks();
+    loadInventoryFromR2(false);
+  } catch (_) {
     setMsg("loginMsg", "❌ تعذر الاتصال بالسيرفر", "err");
-  } finally {
-    btn.disabled = false;
+  } finally { btn.disabled = false; }
+}
+
+async function loadInventoryFromR2(force) {
+  const pill = document.getElementById("invStatusPill");
+  pill.textContent = "⏳ جاري تحميل المخزون...";
+  try {
+    const res = await fetch(`${WORKER_URL}/inventory${force ? "?t=" + Date.now() : ""}`, {
+      headers: { "X-Admin-Session": adminSessionToken }
+    });
+    if (res.status === 403) return lockNow("انتهت الجلسة");
+    if (!res.ok) throw new Error("لا يوجد مخزون");
+    const ds = new DecompressionStream("gzip");
+    const decompressed = await new Response(res.body.pipeThrough(ds)).json();
+    const bSet = new Set();
+    inventory = (Array.isArray(decompressed) ? decompressed : []).map(r => {
+      const branches = Array.isArray(r[12]) ? r[12] : [];
+      branches.forEach(b => { if (b && b[0]) bSet.add(String(b[0])); });
+      return {
+        barcode: String(r[0] || "").trim(),
+        itemNumber: String(r[1] || "").trim(),
+        name: String(r[2] || "").trim(),
+        supplier: String(r[3] || "").trim(),
+        unit: String(r[4] || "").trim(),
+        pack: String(r[5] || "").trim(),
+        cost: parseFloat(r[6]) || 0,
+        price: parseFloat(r[7]) || 0,
+        balance: parseFloat(r[8]) || 0,
+        received: parseFloat(r[9]) || 0,
+        lastBuy: String(r[10] || "").trim(),
+        lastSale: String(r[11] || "").trim(),
+        branches,
+        supplierCode: String(r[13] || "").trim()
+      };
+    });
+    branchNames = Array.from(bSet);
+    const bOpts = branchNames.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+    document.getElementById("tbBranch1").innerHTML = bOpts;
+    document.getElementById("tbBranch2").innerHTML = bOpts;
+    if (branchNames.length > 1) document.getElementById("tbBranch2").selectedIndex = 1;
+    pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف`;
+  } catch (_) {
+    pill.textContent = "⚠️ لا يوجد مخزون مرفوع";
   }
 }
 
-function switchTab(tab) {
-  ["inv", "devs", "sec"].forEach(t => {
-    document.getElementById("tab" + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle("hidden", t !== tab);
-    document.getElementById("tabBtn" + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle("active", t === tab);
-  });
+function findMatches(q, limit = 40) {
+  const k = String(q || "").trim().toLowerCase();
+  if (!k) return [];
+  const res = [];
+  for (let i = 0; i < inventory.length; i++) {
+    const p = inventory[i];
+    if (p.barcode.toLowerCase().includes(k) || p.itemNumber.toLowerCase().includes(k) || p.name.toLowerCase().includes(k)) {
+      res.push(p);
+      if (res.length >= limit) break;
+    }
+  }
+  return res;
+}
+
+function onCheckSearchInput() {
+  const q = document.getElementById("chkSearchInput").value.trim();
+  const box = document.getElementById("chkSuggestions");
+  if (!q) { box.classList.add("hidden"); return; }
+  const matches = findMatches(q, 25);
+  if (!matches.length) { box.classList.add("hidden"); return; }
+  box.innerHTML = matches.map((p, i) => `
+    <div class="sug-item" onclick='selectCheckProduct(${JSON.stringify(p.itemNumber || p.barcode)})'>
+      <div><strong>${esc(p.name)}</strong> <span style="color:var(--muted); font-size:11.5px;">(${esc(p.itemNumber)} | ${esc(p.barcode)})</span></div>
+      <div style="font-weight:800; color:var(--green);">${p.price} ر.س • رصيد: ${p.balance}</div>
+    </div>
+  `).join("");
+  box.classList.remove("hidden");
+}
+
+function runCheckSearch() {
+  const q = document.getElementById("chkSearchInput").value.trim();
+  const matches = findMatches(q, 1);
+  if (matches.length) showCheckProduct(matches[0]);
+}
+
+function clearCheckSearch() {
+  document.getElementById("chkSearchInput").value = "";
+  document.getElementById("chkSuggestions").classList.add("hidden");
+  document.getElementById("chkProductCard").classList.add("hidden");
+}
+
+function selectCheckProduct(key) {
+  const p = inventory.find(x => x.itemNumber === key || x.barcode === key);
+  if (p) showCheckProduct(p);
+}
+
+function renderRecentChecks() {
+  const wrap = document.getElementById("chkRecentWrap");
+  wrap.innerHTML = recentSearches.map(nm => `<button class="chip" onclick="document.getElementById('chkSearchInput').value='${esc(nm)}'; runCheckSearch()">🕒 ${esc(nm)}</button>`).join("");
+}
+
+function showCheckProduct(p) {
+  document.getElementById("chkSuggestions").classList.add("hidden");
+  if (p.name) {
+    recentSearches = [p.name, ...recentSearches.filter(x => x !== p.name)].slice(0, 6);
+    localStorage.setItem("adm_recent_chk", JSON.stringify(recentSearches));
+    renderRecentChecks();
+  }
+  const brHtml = p.branches.map(b => `
+    <div class="branch-box">
+      <div style="font-weight:800; color:var(--navy); font-size:12.5px;">${esc(b[0])}</div>
+      <div style="font-size:13px; margin-top:3px;">الرصيد: <strong>${esc(b[1])}</strong> • الوارد: <strong>${esc(b[2] || 0)}</strong></div>
+    </div>
+  `).join("");
+  const imgKey = encodeURIComponent(p.itemNumber || p.barcode);
+  const card = document.getElementById("chkProductCard");
+  card.innerHTML = `
+    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px;">
+      <div style="flex:1; min-width:260px;">
+        <h2 style="color:var(--navy);">${esc(p.name)}</h2>
+        <div style="margin-top:6px; font-size:13px; color:#334155; display:flex; flex-wrap:wrap; gap:12px;">
+          <span>🔖 رقم الصنف: <strong>${esc(p.itemNumber)}</strong></span>
+          <span>📊 الباركود: <strong>${esc(p.barcode)}</strong></span>
+          <span>🏢 المورد: <strong>${esc(p.supplier || "-")}</strong> ${p.supplierCode ? `(${esc(p.supplierCode)})` : ""}</span>
+        </div>
+        <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:10px;">
+          <span class="pill" style="background:#dcfce7; color:#166534;">سعر البيع: ${p.price}</span>
+          <span class="pill" style="background:#e0f2fe; color:#075985;">التكلفة: ${p.cost}</span>
+          <span class="pill" style="background:#fef3c7; color:#92400e;">إجمالي الرصيد: ${p.balance}</span>
+          <span class="pill" style="background:#f1f5f9; color:#334155;">آخر شراء: ${esc(p.lastBuy || "-")} | آخر بيع: ${esc(p.lastSale || "-")}</span>
+        </div>
+        <div style="margin-top:10px;">
+          <button class="btn btn-primary" onclick='addProductToTransfer(${JSON.stringify(p.itemNumber || p.barcode)}, 1)'>➕ إضافة لورقة التحويل</button>
+        </div>
+      </div>
+      <div style="width:150px; text-align:center;">
+        <img src="${WORKER_URL}/item-image?key=${imgKey}&deviceId=ADM-PC" onerror="this.style.display='none'" style="width:140px; height:140px; object-fit:cover; border-radius:12px; border:1px solid #cbd5e1;" />
+      </div>
+    </div>
+    <h4 style="margin-top:14px; margin-bottom:8px; color:var(--navy);">🏬 كميات الفروع:</h4>
+    <div class="grid-3">${brHtml || "<div style='color:var(--muted)'>لا توجد تفاصيل فروع</div>"}</div>
+  `;
+  card.classList.remove("hidden");
+}
+
+function addProductToTransfer(key, qty) {
+  const p = inventory.find(x => x.itemNumber === key || x.barcode === key);
+  if (!p) return;
+  transferRows.push({ type: "item", barcode: p.barcode, itemNumber: p.itemNumber, name: p.name, qty: Number(qty) || 1, price: p.price });
+  saveTransfer();
+  alert(`✅ تمت إضافة «${p.name}» إلى ورقة التحويل`);
+}
+function addFirstMatchToTransfer() {
+  const q = document.getElementById("trSearchInput").value.trim();
+  const qty = Number(document.getElementById("trQtyInput").value || 1);
+  const m = findMatches(q, 1);
+  if (!m.length) return alert("لم يتم العثور على الصنف");
+  addProductToTransfer(m[0].itemNumber || m[0].barcode, qty);
+  document.getElementById("trSearchInput").value = "";
+}
+function addTransferSeparator() {
+  const br = prompt("اكتب اسم الفرع للفاصل:");
+  if (!br) return;
+  transferRows.push({ type: "sep", name: `=== ${br} ===` });
+  saveTransfer();
+}
+function saveTransfer() {
+  localStorage.setItem("adm_tr_rows", JSON.stringify(transferRows));
+  renderTransferTable();
+}
+function renderTransferTable() {
+  document.getElementById("sbTrCount").textContent = transferRows.filter(r => r.type === "item").length;
+  const tb = document.getElementById("trTableBody");
+  tb.innerHTML = transferRows.map((r, i) => r.type === "sep"
+    ? `<tr style="background:#e0f2fe; font-weight:800;"><td colspan="6">${esc(r.name)}</td><td><button class="btn btn-red" style="padding:3px 8px;" onclick="transferRows.splice(${i},1); saveTransfer()">✖</button></td></tr>`
+    : `<tr><td>${i+1}</td><td>${esc(r.barcode)}</td><td>${esc(r.itemNumber)}</td><td>${esc(r.name)}</td><td><input type="number" value="${r.qty}" style="width:75px; padding:4px;" onchange="transferRows[${i}].qty=Number(this.value)||1; saveTransfer()" /></td><td>${r.price}</td><td><button class="btn btn-red" style="padding:3px 8px;" onclick="transferRows.splice(${i},1); saveTransfer()">✖</button></td></tr>`
+  ).join("");
+}
+function clearTransferSheet() { if (confirm("مسح ورقة التحويل؟")) { transferRows = []; saveTransfer(); } }
+async function exportTransferExcel() {
+  await loadSheetJs();
+  const rows = [["الباركود", "رقم الصنف", "اسم الصنف", "الكمية", "السعر"]];
+  transferRows.forEach(r => rows.push(r.type === "sep" ? [r.name, "", "", "", ""] : [r.barcode, r.itemNumber, r.name, r.qty, r.price]));
+  const ws = window.XLSX.utils.aoa_to_sheet(rows);
+  const wb = window.XLSX.utils.book_new();
+  window.XLSX.utils.book_append_sheet(wb, ws, "Transfer");
+  window.XLSX.writeFile(wb, `ورقة_تحويل_${Date.now()}.xlsx`);
+}
+
+async function exportTableArrayExcel(filename, aoa) {
+  if (!aoa || aoa.length < 2) return alert("لا توجد بيانات للتصدير");
+  await loadSheetJs();
+  const ws = window.XLSX.utils.aoa_to_sheet(aoa);
+  const wb = window.XLSX.utils.book_new();
+  window.XLSX.utils.book_append_sheet(wb, ws, "Report");
+  window.XLSX.writeFile(wb, filename);
+}
+
+function runCriticalErrors() {
+  const errs = [];
+  lastToolRows = [["رقم الصنف", "الاسم", "الباركود", "التكلفة", "السعر", "الرصيد", "الخطأ"]];
+  for (const p of inventory) {
+    let reason = "";
+    if (p.balance < 0) reason = "رصيد سالب";
+    else if (p.price > 0 && p.cost > 0 && p.price <= p.cost) reason = "سعر البيع <= التكلفة";
+    else if (!p.barcode) reason = "بدون باركود";
+    else if (p.cost <= 0) reason = "بدون تكلفة";
+    if (reason) {
+      errs.push([p.itemNumber, p.name, p.barcode, p.cost, p.price, p.balance, reason]);
+      if (lastToolRows.length < 2000) lastToolRows.push([p.itemNumber, p.name, p.barcode, p.cost, p.price, p.balance, reason]);
+    }
+  }
+  document.getElementById("criticalSummary").textContent = `إجمالي الأصناف التي بها أخطاء: ${errs.length} (يُعرض أول 250)`;
+  document.getElementById("criticalBody").innerHTML = errs.slice(0, 250).map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
+}
+
+function runBulkSearch() {
+  const lines = (document.getElementById("bulkInput").value || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  lastToolRows = [["البحث", "رقم الصنف", "الاسم", "الباركود", "السعر", "الرصيد", "المورد"]];
+  const html = lines.map(q => {
+    const kl = q.toLowerCase();
+    const p = inventory.find(x => x.barcode.toLowerCase() === kl || x.itemNumber.toLowerCase() === kl) || findMatches(q, 1)[0];
+    const row = p ? [q, p.itemNumber, p.name, p.barcode, p.price, p.balance, p.supplier] : [q, "-", "غير موجود", "-", 0, 0, "-"];
+    lastToolRows.push(row);
+    return `<tr>${row.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`;
+  }).join("");
+  document.getElementById("bulkBody").innerHTML = html;
+}
+
+function runDangerStock() {
+  lastToolRows = [["رقم الصنف", "الاسم", "الرصيد", "الوارد", "آخر بيع", "المورد"]];
+  const list = inventory.filter(p => p.balance <= 2 && p.received > 0).slice(0, 300);
+  list.forEach(p => lastToolRows.push([p.itemNumber, p.name, p.balance, p.received, p.lastSale, p.supplier]));
+  document.getElementById("dangerBody").innerHTML = list.map(p => `<tr><td>${esc(p.itemNumber)}</td><td>${esc(p.name)}</td><td>${p.balance}</td><td>${p.received}</td><td>${esc(p.lastSale)}</td><td>${esc(p.supplier)}</td></tr>`).join("");
+}
+
+function parseDaysAgo(dateStr) {
+  if (!dateStr) return 9999;
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return 9999;
+  return Math.floor((Date.now() - d.getTime()) / 86400000);
+}
+
+function runStagnant() {
+  const minDays = Number(document.getElementById("stagnantDays").value || 60);
+  lastToolRows = [["رقم الصنف", "الاسم", "الرصيد", "التكلفة", "آخر بيع", "المورد"]];
+  const list = inventory.filter(p => p.balance > 0 && parseDaysAgo(p.lastSale) >= minDays).slice(0, 300);
+  list.forEach(p => lastToolRows.push([p.itemNumber, p.name, p.balance, p.cost, p.lastSale, p.supplier]));
+  document.getElementById("stagnantBody").innerHTML = list.map(p => `<tr><td>${esc(p.itemNumber)}</td><td>${esc(p.name)}</td><td>${p.balance}</td><td>${p.cost}</td><td>${esc(p.lastSale)}</td><td>${esc(p.supplier)}</td></tr>`).join("");
+}
+
+function runLowStock() {
+  const lim = Number(document.getElementById("lowStockLimit").value || 5);
+  lastToolRows = [["رقم الصنف", "الاسم", "الرصيد", "السعر", "آخر بيع"]];
+  const list = inventory.filter(p => p.balance > 0 && p.balance <= lim).slice(0, 300);
+  list.forEach(p => lastToolRows.push([p.itemNumber, p.name, p.balance, p.price, p.lastSale]));
+  document.getElementById("lowStockBody").innerHTML = list.map(p => `<tr><td>${esc(p.itemNumber)}</td><td>${esc(p.name)}</td><td>${p.balance}</td><td>${p.price}</td><td>${esc(p.lastSale)}</td></tr>`).join("");
+}
+
+function runSmartTransfer() {
+  lastToolRows = [["رقم الصنف", "الاسم", "من فرع (فائض)", "إلى فرع (ناقص)", "الكمية المقترحة"]];
+  const rows = [];
+  for (const p of inventory) {
+    if (!p.branches || p.branches.length < 2) continue;
+    let maxB = null, minB = null;
+    for (const b of p.branches) {
+      const q = parseFloat(b[1]) || 0;
+      if (!maxB || q > maxB.q) maxB = { n: b[0], q };
+      if (!minB || q < minB.q) minB = { n: b[0], q };
+    }
+    if (maxB && minB && maxB.q >= 6 && minB.q <= 1 && maxB.n !== minB.n) {
+      const sug = Math.max(1, Math.floor((maxB.q - minB.q) / 2));
+      rows.push([p.itemNumber, p.name, `${maxB.n} (${maxB.q})`, `${minB.n} (${minB.q})`, sug]);
+      if (rows.length >= 250) break;
+    }
+  }
+  rows.forEach(r => lastToolRows.push(r));
+  document.getElementById("smartTransferBody").innerHTML = rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
+}
+
+function runTwoBranch() {
+  const b1 = document.getElementById("tbBranch1").value;
+  const b2 = document.getElementById("tbBranch2").value;
+  lastToolRows = [["رقم الصنف", "الاسم", b1, b2, "الفرق"]];
+  const rows = [];
+  for (const p of inventory) {
+    const f1 = p.branches.find(b => b[0] === b1);
+    const f2 = p.branches.find(b => b[0] === b2);
+    const q1 = f1 ? (parseFloat(f1[1]) || 0) : 0;
+    const q2 = f2 ? (parseFloat(f2[1]) || 0) : 0;
+    if (q1 !== q2 && (q1 > 0 || q2 > 0)) {
+      rows.push([p.itemNumber, p.name, q1, q2, q1 - q2]);
+      if (rows.length >= 250) break;
+    }
+  }
+  rows.forEach(r => lastToolRows.push(r));
+  document.getElementById("twoBranchBody").innerHTML = rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
+}
+
+function runNewPurchases() {
+  const days = Number(document.getElementById("newPurchDays").value || 30);
+  lastToolRows = [["رقم الصنف", "الاسم", "تاريخ الشراء", "الوارد", "التكلفة", "المورد"]];
+  const list = inventory.filter(p => p.lastBuy && parseDaysAgo(p.lastBuy) <= days).slice(0, 300);
+  list.forEach(p => lastToolRows.push([p.itemNumber, p.name, p.lastBuy, p.received, p.cost, p.supplier]));
+  document.getElementById("newPurchBody").innerHTML = list.map(p => `<tr><td>${esc(p.itemNumber)}</td><td>${esc(p.name)}</td><td>${esc(p.lastBuy)}</td><td>${p.received}</td><td>${p.cost}</td><td>${esc(p.supplier)}</td></tr>`).join("");
+}
+
+function runCalc15() {
+  const base = Number(document.getElementById("calcBaseInput").value || 0);
+  const margin = Number(document.getElementById("calcMarginInput").value || 0);
+  const withMargin = base * (1 + margin / 100);
+  const withVat = withMargin * 1.15;
+  document.getElementById("calc15Result").innerHTML = `بعد الربح (${margin}%): <strong>${withMargin.toFixed(2)}</strong> • شامل الضريبة 15%: <strong>${withVat.toFixed(2)}</strong>`;
+}
+
+function runBagSplit() {
+  const total = Number(document.getElementById("bagTotalInput").value || 0);
+  const brs = Math.max(1, Number(document.getElementById("bagBranchesInput").value || 1));
+  const each = Math.floor(total / brs);
+  const rem = total % brs;
+  document.getElementById("bagSplitResult").innerHTML = `لكل فرع: <strong>${each}</strong> • المتبقي: <strong>${rem}</strong>`;
+}
+
+function runSupplierHub() {
+  const q = (document.getElementById("supFilterInput").value || "").trim().toLowerCase();
+  const map = new Map();
+  for (const p of inventory) {
+    if (!p.supplier && !p.supplierCode) continue;
+    const key = `${p.supplierCode}|${p.supplier}`;
+    if (q && !p.supplier.toLowerCase().includes(q) && !p.supplierCode.toLowerCase().includes(q)) continue;
+    const cur = map.get(key) || { code: p.supplierCode, name: p.supplier, count: 0, bal: 0, val: 0 };
+    cur.count++; cur.bal += p.balance; cur.val += p.balance * p.cost;
+    map.set(key, cur);
+  }
+  const arr = Array.from(map.values()).slice(0, 250);
+  lastToolRows = [["رقم المورد", "اسم المورد", "عدد الأصناف", "إجمالي الرصيد", "قيمة التكلفة"]];
+  arr.forEach(s => lastToolRows.push([s.code, s.name, s.count, s.bal, s.val.toFixed(2)]));
+  document.getElementById("supHubBody").innerHTML = arr.map(s => `<tr><td>${esc(s.code || "-")}</td><td>${esc(s.name || "-")}</td><td>${s.count}</td><td>${s.bal}</td><td>${s.val.toFixed(2)}</td></tr>`).join("");
+}
+
+async function loadPicturedItems() {
+  const grid = document.getElementById("picturedGrid");
+  grid.innerHTML = "⏳ جاري التحميل...";
+  const res = await fetch(`${WORKER_URL}/admin-json?file=item_images_index.json`, { headers: { "X-Admin-Session": adminSessionToken } });
+  const data = await res.json().catch(() => ({}));
+  const idx = data.data || {};
+  const keys = Object.keys(idx).slice(0, 60);
+  grid.innerHTML = keys.length ? keys.map(k => `
+    <div class="card" style="padding:10px; text-align:center;">
+      <img src="${WORKER_URL}/item-image?key=${encodeURIComponent(k)}&deviceId=ADM-PC" style="width:100%; height:130px; object-fit:cover; border-radius:8px;" />
+      <div style="font-weight:800; margin-top:6px;">${esc(k)}</div>
+    </div>
+  `).join("") : "لا توجد صور مسجلة.";
 }
 
 function loadSheetJs() {
@@ -423,34 +1039,24 @@ function loadSheetJs() {
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
     s.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
-    s.onload = resolve;
-    s.onerror = () => reject(new Error("تعذر تحميل مكتبة Excel"));
+    s.onload = resolve; s.onerror = () => reject(new Error("تعذر تحميل مكتبة Excel"));
     document.head.appendChild(s);
   });
 }
-
 async function gzipTextToBase64(text) {
   const bytes = new TextEncoder().encode(text);
   const cs = new CompressionStream("gzip");
-  const w = cs.writable.getWriter();
-  w.write(bytes);
-  w.close();
+  const w = cs.writable.getWriter(); w.write(bytes); w.close();
   const ab = await new Response(cs.readable).arrayBuffer();
   const u8 = new Uint8Array(ab);
   let bin = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < u8.length; i += chunk) {
-    bin += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
-  }
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   return btoa(bin);
 }
-
 function parseExcelRows(ab) {
   const wb = window.XLSX.read(ab, { type: "array" });
-  const ws = wb.Sheets[wb.SheetNames[0]];
-  return window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+  return window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
 }
-
 function extractCompactRows(rows, barcodeMap = null) {
   const hdr = rows[0].map(h => String(h || "").trim());
   const findCol = (keys) => hdr.findIndex(h => keys.some(k => h.includes(k)));
@@ -467,7 +1073,6 @@ function extractCompactRows(rows, barcodeMap = null) {
   const cRec = findCol(["الوارد", "received"]);
   const cLastBuy = findCol(["آخر شراء", "تاريخ الشراء"]);
   const cLastSale = findCol(["آخر بيع", "تاريخ البيع"]);
-
   const out = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
@@ -478,7 +1083,6 @@ function extractCompactRows(rows, barcodeMap = null) {
     let supCode = cSupCode >= 0 ? String(r[cSupCode] || "").trim() : "";
     let lb = cLastBuy >= 0 ? String(r[cLastBuy] || "").trim() : "";
     let ls = cLastSale >= 0 ? String(r[cLastSale] || "").trim() : "";
-
     if (barcodeMap && mod) {
       const mInfo = barcodeMap.get(mod.toLowerCase());
       if (mInfo) {
@@ -490,20 +1094,10 @@ function extractCompactRows(rows, barcodeMap = null) {
       }
     }
     if (!bar && !mod && !nm) continue;
-    out.push([
-      bar, mod, nm, sup,
-      cUnit >= 0 ? String(r[cUnit] || "").trim() : "",
-      cPack >= 0 ? String(r[cPack] || "").trim() : "",
-      cCost >= 0 ? String(r[cCost] || "").trim() : "",
-      cPrice >= 0 ? String(r[cPrice] || "").trim() : "",
-      cBal >= 0 ? String(r[cBal] || "0").trim() : "0",
-      cRec >= 0 ? String(r[cRec] || "0").trim() : "0",
-      lb, ls, [], supCode
-    ]);
+    out.push([bar, mod, nm, sup, cUnit>=0?String(r[cUnit]||"").trim():"", cPack>=0?String(r[cPack]||"").trim():"", cCost>=0?String(r[cCost]||"").trim():"", cPrice>=0?String(r[cPrice]||"").trim():"", cBal>=0?String(r[cBal]||"0").trim():"0", cRec>=0?String(r[cRec]||"0").trim():"0", lb, ls, [], supCode]);
   }
   return out;
 }
-
 async function handleSingleExcel(file) {
   if (!file) return;
   const label = (document.getElementById("singleLabelInput").value || "").trim() || "مخزون ويندوز";
@@ -512,53 +1106,38 @@ async function handleSingleExcel(file) {
     setMsg("singleStatus", "⏳ جاري قراءة وضغط الملف...", "info");
     const [, ab] = await Promise.all([loadSheetJs(), file.arrayBuffer()]);
     const rows = parseExcelRows(ab);
-    if (!rows || rows.length < 2) throw new Error("الملف فارغ");
     const compact = extractCompactRows(rows);
     if (!compact.length) throw new Error("لا توجد أصناف صالحة");
-    setMsg("singleStatus", `⏳ جاري نشر «${label}» (${compact.length} صنف) إلى R2...`, "info");
     const gzipBase64 = await gzipTextToBase64(JSON.stringify(compact));
     const res = await fetch(`${WORKER_URL}/upload-inventory`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+      method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
       body: JSON.stringify({ gzipBase64, count: compact.length, label, mergeMode })
     });
+    if (res.status === 403) return lockNow("انتهت الجلسة");
     const data = await res.json().catch(() => ({}));
-    if (res.status === 403) return lockNow("انتهت جلسة المشرف — أعد الدخول");
     if (!res.ok) throw new Error(data.error || "فشل الرفع");
-    setMsg("singleStatus", `✅ تم رفع «${label}» (${compact.length} صنف) إلى R2 بنجاح`, "ok");
-    loadBatches();
-  } catch (e) {
-    setMsg("singleStatus", "❌ " + (e.message || "خطأ"), "err");
-  }
+    setMsg("singleStatus", `✅ تم نشر «${label}» (${compact.length} صنف) إلى R2`, "ok");
+    loadBatches(); loadInventoryFromR2(true);
+  } catch (e) { setMsg("singleStatus", "❌ " + (e.message || "خطأ"), "err"); }
 }
-
 async function handleTwoFileMerge() {
   const f1 = document.getElementById("mergeDataFile").files[0];
   const f2 = document.getElementById("mergeBarcodeFile").files[0];
-  if (!f1 || !f2) {
-    setMsg("mergeStatus", "❌ اختر ملف البيانات وملف الباركود ورقم المورد معاً", "err");
-    return;
-  }
+  if (!f1 || !f2) return setMsg("mergeStatus", "❌ اختر الملفين معاً", "err");
   const label = (document.getElementById("mergeLabelInput").value || "").trim() || "مخزون مدمج";
   const mergeMode = document.getElementById("mergePublishMode").value;
   try {
-    setMsg("mergeStatus", "⏳ جاري دمج الملفين وسحب الباركود وأرقام الموردين...", "info");
+    setMsg("mergeStatus", "⏳ جاري الدمج وسحب الباركود وأرقام الموردين...", "info");
     const [, ab1, ab2] = await Promise.all([loadSheetJs(), f1.arrayBuffer(), f2.arrayBuffer()]);
-    const rows1 = parseExcelRows(ab1);
-    const rows2 = parseExcelRows(ab2);
+    const rows1 = parseExcelRows(ab1), rows2 = parseExcelRows(ab2);
     const hdr2 = rows2[0].map(h => String(h || "").trim());
     const fCol2 = (keys) => hdr2.findIndex(h => keys.some(k => h.includes(k)));
-    const c2Mod = fCol2(["رقم الصنف", "الموديل", "الصنف"]);
-    const c2Bar = fCol2(["باركود", "بركود", "barcode"]);
-    const c2SupCode = fCol2(["رقم المورد", "كود المورد", "رقم التاجر", "كود التاجر"]);
-    const c2SupName = fCol2(["اسم المورد", "المورد", "اسم التاجر", "التاجر"]);
-    const c2Buy = fCol2(["آخر شراء", "توريد"]);
-    const c2Sale = fCol2(["آخر بيع", "صرف"]);
-
+    const c2Mod = fCol2(["رقم الصنف", "الموديل", "الصنف"]), c2Bar = fCol2(["باركود", "بركود", "barcode"]);
+    const c2SupCode = fCol2(["رقم المورد", "كود المورد", "رقم التاجر", "كود التاجر"]), c2SupName = fCol2(["اسم المورد", "المورد", "اسم التاجر", "التاجر"]);
+    const c2Buy = fCol2(["آخر شراء", "توريد"]), c2Sale = fCol2(["آخر بيع", "صرف"]);
     const bMap = new Map();
     for (let i = 1; i < rows2.length; i++) {
-      const r = rows2[i];
-      const mod = c2Mod >= 0 ? String(r[c2Mod] || "").trim().toLowerCase() : "";
+      const r = rows2[i], mod = c2Mod >= 0 ? String(r[c2Mod] || "").trim().toLowerCase() : "";
       if (!mod) continue;
       const cur = bMap.get(mod) || { barcodes: [], supplierCode: "", supplierName: "", lastBuy: "", lastSale: "" };
       const bar = c2Bar >= 0 ? String(r[c2Bar] || "").trim() : "";
@@ -569,206 +1148,147 @@ async function handleTwoFileMerge() {
       if (c2Sale >= 0 && String(r[c2Sale] || "").trim()) cur.lastSale = String(r[c2Sale]).trim();
       bMap.set(mod, cur);
     }
-
     const compact = extractCompactRows(rows1, bMap);
-    if (!compact.length) throw new Error("لم تنتج أصناف صالحة بعد الدمج");
     const gzipBase64 = await gzipTextToBase64(JSON.stringify(compact));
     const res = await fetch(`${WORKER_URL}/upload-inventory`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+      method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
       body: JSON.stringify({ gzipBase64, count: compact.length, label, mergeMode })
     });
+    if (res.status === 403) return lockNow("انتهت الجلسة");
     const data = await res.json().catch(() => ({}));
-    if (res.status === 403) return lockNow("انتهت جلسة المشرف — أعد الدخول");
-    if (!res.ok) throw new Error(data.error || "فشل الدمج والنشر");
-    setMsg("mergeStatus", `✅ تم دمج ونشر «${label}» (${compact.length} صنف) بنجاح`, "ok");
-    loadBatches();
-  } catch (e) {
-    setMsg("mergeStatus", "❌ " + (e.message || "خطأ"), "err");
-  }
+    if (!res.ok) throw new Error(data.error || "فشل الدمج");
+    setMsg("mergeStatus", `✅ تم دمج ونشر «${label}» (${compact.length} صنف)`, "ok");
+    loadBatches(); loadInventoryFromR2(true);
+  } catch (e) { setMsg("mergeStatus", "❌ " + (e.message || "خطأ"), "err"); }
 }
-
 const dropEl = document.getElementById("singleDrop");
 ["dragover", "dragenter"].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.add("drag"); }));
 ["dragleave", "drop"].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.remove("drag"); }));
-dropEl.addEventListener("drop", e => {
-  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-  if (f) handleSingleExcel(f);
-});
+dropEl.addEventListener("drop", e => { const f = e.dataTransfer?.files?.[0]; if (f) handleSingleExcel(f); });
 
 async function loadBatches() {
   const box = document.getElementById("batchesList");
-  try {
-    const res = await fetch(`${WORKER_URL}/inventory-batches?t=${Date.now()}`, {
-      headers: { "X-Admin-Session": adminSessionToken }
-    });
-    if (res.status === 403) return lockNow("انتهت جلسة المشرف");
-    const data = await res.json();
-    const batches = Array.isArray(data.batches) ? data.batches : [];
-    if (!batches.length) {
-      box.innerHTML = `<div style="color:var(--muted); font-size:13px;">لا يوجد مخزون مرفوع حالياً.</div>`;
-      return;
-    }
-    box.innerHTML = batches.map(b => `
-      <div class="batch-row">
-        <div>
-          <div style="font-weight:800; color:var(--navy);">${b.label || b.id}</div>
-          <div style="font-size:12px; color:var(--muted);">${b.itemCount || 0} صنف • ${new Date(b.uploadedAt || Date.now()).toLocaleString("ar-SA")}</div>
-        </div>
-        <button class="btn btn-red" onclick="deleteSingleBatch('${b.id}', '${(b.label || b.id).replace(/'/g, "")}')">🗑️ حذف</button>
-      </div>
-    `).join("");
-  } catch (_) {
-    box.innerHTML = `<div style="color:var(--red); font-size:13px;">تعذر تحميل القائمة.</div>`;
-  }
+  const res = await fetch(`${WORKER_URL}/inventory-batches?t=${Date.now()}`, { headers: { "X-Admin-Session": adminSessionToken } });
+  const data = await res.json().catch(() => ({}));
+  const batches = Array.isArray(data.batches) ? data.batches : [];
+  box.innerHTML = batches.length ? batches.map(b => `
+    <div class="batch-row">
+      <div><strong>${esc(b.label || b.id)}</strong> <span style="font-size:12px; color:var(--muted);">(${b.itemCount || 0} صنف)</span></div>
+      <button class="btn btn-red" onclick="deleteSingleBatch('${b.id}')">🗑️ حذف</button>
+    </div>
+  `).join("") : "<div style='color:var(--muted)'>لا يوجد مخزون مرفوع</div>";
 }
-
-async function deleteSingleBatch(batchId, label) {
-  if (!confirm(`حذف مخزون «${label}» نهائياً؟`)) return;
-  const res = await fetch(`${WORKER_URL}/delete-inventory`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+async function deleteSingleBatch(batchId) {
+  if (!confirm("حذف هذا المستودع نهائياً؟")) return;
+  await fetch(`${WORKER_URL}/delete-inventory`, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
     body: JSON.stringify({ mode: "one", batchId })
   });
-  if (res.ok) loadBatches();
+  loadBatches(); loadInventoryFromR2(true);
 }
-
 async function deleteAllBatches() {
-  if (!confirm("⚠️ حذف جميع المخزونات نهائياً من R2 وGitHub؟")) return;
-  const res = await fetch(`${WORKER_URL}/delete-inventory`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+  if (!confirm("⚠️ حذف جميع المخزونات نهائياً؟")) return;
+  await fetch(`${WORKER_URL}/delete-inventory`, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
     body: JSON.stringify({ mode: "all" })
   });
-  if (res.ok) loadBatches();
+  loadBatches(); loadInventoryFromR2(true);
 }
 
 const PERM_FLAGS = [
-  ["isFrozen", "🔒 تجميد الجهاز", true],
-  ["allowInventory", "📦 عرض المخزون", false],
-  ["allowInventoryUpload", "📤 رفع المخزون", false],
-  ["allowInventoryDelete", "🗑️ حذف المخزون", false],
-  ["allowBranchVouchers", "📑 سندات الفروع", false],
-  ["allowTransferTab", "📋 إظهار ورقة التحويل", false],
-  ["allowWhatsAppShare", "📲 فواتير الواتساب", false],
-  ["allowCost", "💰 إظهار التكلفة", false],
-  ["allowSupplier", "🏢 إظهار المورد", false],
-  ["allowShowItemImages", "🖼️ عرض الصور", false],
+  ["isFrozen", "🔒 تجميد الجهاز", true], ["allowInventory", "📦 عرض المخزون", false],
+  ["allowInventoryUpload", "📤 رفع المخزون", false], ["allowInventoryDelete", "🗑️ حذف المخزون", false],
+  ["allowBranchVouchers", "📑 سندات الفروع", false], ["allowTransferTab", "📋 ورقة التحويل", false],
+  ["allowWhatsAppShare", "📲 فواتير الواتساب", false], ["allowCost", "💰 التكلفة", false],
+  ["allowSupplier", "🏢 المورد", false], ["allowShowItemImages", "🖼️ الصور", false],
   ["allowPhotoUpload", "📷 إضافة صور", false]
 ];
-
 async function loadDevices() {
-  try {
-    const res = await fetch(`${WORKER_URL}/admin-devices?t=${Date.now()}`, {
-      headers: { "X-Admin-Session": adminSessionToken }
-    });
-    if (res.status === 403) return lockNow("انتهت جلسة المشرف");
-    const data = await res.json();
-    allDevices = Array.isArray(data.devices) ? data.devices : [];
-    renderDevices();
-  } catch (_) {}
-}
-
-function renderDevices() {
-  const q = (document.getElementById("devSearchInput").value || "").trim().toLowerCase();
-  const box = document.getElementById("devicesContainer");
-  const filtered = allDevices.filter(d => !q || (d.deviceId || "").toLowerCase().includes(q) || (d.label || "").toLowerCase().includes(q));
-  box.innerHTML = filtered.map((d) => {
-    const realIdx = allDevices.indexOf(d);
-    const chips = PERM_FLAGS.map(([key, label, isDanger]) => {
-      const val = key === "allowWhatsAppShare" ? (d[key] !== undefined ? !!d[key] : !(d.deviceId || "").startsWith("STF-")) : !!d[key];
-      const activeClass = isDanger ? (val ? "off" : "on") : (val ? "on" : "off");
-      return `<div class="perm-chip ${val ? "on" : "off"}" style="${isDanger && val ? "background:#fee2e2;border-color:#f87171;color:#991b1b;" : ""}" onclick="toggleDevFlag(${realIdx}, '${key}')">
-        <span>${label}</span>
-        <span>${val ? "✅" : "✖"}</span>
-      </div>`;
-    }).join("");
-    return `
-      <div class="dev-card">
-        <div class="dev-head">
-          <div>
-            <strong style="color:var(--navy); font-size:15px;">${d.label || d.deviceId}</strong>
-            <span style="margin-right:8px; font-size:12px; color:var(--muted);">(${d.deviceId})</span>
-          </div>
-          <span class="pill" style="background:#f1f5f9; color:var(--navy);">${d.deviceRole || "employee"}</span>
-        </div>
-        <div class="perm-grid">${chips}</div>
-      </div>
-    `;
-  }).join("");
-}
-
-function toggleDevFlag(idx, key) {
-  const d = allDevices[idx];
-  if (!d) return;
-  const cur = key === "allowWhatsAppShare" ? (d[key] !== undefined ? !!d[key] : !(d.deviceId || "").startsWith("STF-")) : !!d[key];
-  d[key] = !cur;
-  if (key === "allowCost" || key === "allowSupplier") {
-    d.allowCostAndSupplier = !!(d.allowCost || d.allowSupplier);
-  }
+  const res = await fetch(`${WORKER_URL}/admin-devices?t=${Date.now()}`, { headers: { "X-Admin-Session": adminSessionToken } });
+  const data = await res.json().catch(() => ({}));
+  allDevices = Array.isArray(data.devices) ? data.devices : [];
   renderDevices();
 }
-
+function renderDevices() {
+  const q = (document.getElementById("devSearchInput").value || "").trim().toLowerCase();
+  const filtered = allDevices.filter(d => !q || (d.deviceId || "").toLowerCase().includes(q) || (d.label || "").toLowerCase().includes(q));
+  document.getElementById("devicesContainer").innerHTML = filtered.map(d => {
+    const idx = allDevices.indexOf(d);
+    const chips = PERM_FLAGS.map(([key, label, isDanger]) => {
+      const val = key === "allowWhatsAppShare" ? (d[key] !== undefined ? !!d[key] : !(d.deviceId || "").startsWith("STF-")) : !!d[key];
+      return `<div class="perm-chip ${val ? "on" : "off"}" style="${isDanger && val ? "background:#fee2e2;border-color:#f87171;color:#991b1b;" : ""}" onclick="toggleDevFlag(${idx}, '${key}')"><span>${label}</span><span>${val ? "✅" : "✖"}</span></div>`;
+    }).join("");
+    return `<div class="card" style="padding:12px;"><div style="display:flex;justify-content:space-between;margin-bottom:8px;"><strong>${esc(d.label || d.deviceId)} (${esc(d.deviceId)})</strong><span class="chip">${esc(d.deviceRole || "employee")}</span></div><div class="perm-grid">${chips}</div></div>`;
+  }).join("");
+}
+function toggleDevFlag(idx, key) {
+  const d = allDevices[idx]; if (!d) return;
+  const cur = key === "allowWhatsAppShare" ? (d[key] !== undefined ? !!d[key] : !(d.deviceId || "").startsWith("STF-")) : !!d[key];
+  d[key] = !cur;
+  if (key === "allowCost" || key === "allowSupplier") d.allowCostAndSupplier = !!(d.allowCost || d.allowSupplier);
+  renderDevices();
+}
 async function addNewDevice() {
   const id = (document.getElementById("newDevId").value || "").trim().toUpperCase();
   const label = (document.getElementById("newDevLabel").value || "").trim() || id;
   const role = document.getElementById("newDevRole").value;
   if (!id) return setMsg("devsStatus", "❌ أدخل كود الجهاز", "err");
-  if (allDevices.some(d => (d.deviceId || "").toUpperCase() === id)) {
-    return setMsg("devsStatus", "❌ هذا الكود موجود مسبقاً", "err");
-  }
-  const isAccOrAdm = id.startsWith("ACC-") || id.startsWith("ADM-");
-  allDevices.unshift({
-    deviceId: id,
-    label,
-    deviceRole: role,
-    isFrozen: false,
-    allowInventory: true,
-    allowInventoryUpload: isAccOrAdm,
-    allowInventoryDelete: id.startsWith("ADM-"),
-    allowBranchVouchers: isAccOrAdm,
-    allowTransferTab: isAccOrAdm,
-    allowWhatsAppShare: isAccOrAdm,
-    allowCost: isAccOrAdm,
-    allowSupplier: isAccOrAdm,
-    allowCostAndSupplier: isAccOrAdm,
-    allowShowItemImages: true,
-    allowPhotoUpload: isAccOrAdm,
-    v117Locked: true
-  });
-  document.getElementById("newDevId").value = "";
-  document.getElementById("newDevLabel").value = "";
-  renderDevices();
-  await saveDevicesToCloud();
+  const isAcc = id.startsWith("ACC-") || id.startsWith("ADM-");
+  allDevices.unshift({ deviceId: id, label, deviceRole: role, isFrozen: false, allowInventory: true, allowInventoryUpload: isAcc, allowInventoryDelete: id.startsWith("ADM-"), allowBranchVouchers: isAcc, allowTransferTab: isAcc, allowWhatsAppShare: isAcc, allowCost: isAcc, allowSupplier: isAcc, allowCostAndSupplier: isAcc, allowShowItemImages: true, allowPhotoUpload: isAcc, v117Locked: true });
+  renderDevices(); await saveDevicesToCloud();
+}
+async function saveDevicesToCloud() {
+  setMsg("devsStatus", "⏳ جاري الحفظ...", "info");
+  const res = await fetch(`${WORKER_URL}/admin-devices`, { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken }, body: JSON.stringify({ devices: allDevices }) });
+  setMsg("devsStatus", res.ok ? "✅ تم حفظ الصلاحيات" : "❌ فشل الحفظ", res.ok ? "ok" : "err");
 }
 
-async function saveDevicesToCloud() {
-  setMsg("devsStatus", "⏳ جاري حفظ الصلاحيات...", "info");
-  const res = await fetch(`${WORKER_URL}/admin-devices`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
-    body: JSON.stringify({ devices: allDevices })
+async function loadInboxSheets() {
+  const res = await fetch(`${WORKER_URL}/admin-json?file=inbox_sheets.json`, { headers: { "X-Admin-Session": adminSessionToken } });
+  const data = await res.json().catch(() => ({}));
+  const arr = Array.isArray(data.data) ? data.data : [];
+  document.getElementById("inboxList").innerHTML = arr.length ? arr.slice(0, 40).map(s => `
+    <div class="batch-row">
+      <div><strong>${esc(s.senderLabel || s.senderId || "مرسل")}</strong> • <span style="color:var(--muted);">${esc(s.note || "")}</span></div>
+      <span class="chip">${(s.items || []).length} صنف</span>
+    </div>
+  `).join("") : "<div style='color:var(--muted)'>لا توجد أوراق مجمعة</div>";
+}
+
+async function loadReportsAndHelp() {
+  const [r1, r2] = await Promise.all([
+    fetch(`${WORKER_URL}/admin-json?file=reports.json`, { headers: { "X-Admin-Session": adminSessionToken } }).then(r => r.json()).catch(() => ({})),
+    fetch(`${WORKER_URL}/admin-json?file=help_messages.json`, { headers: { "X-Admin-Session": adminSessionToken } }).then(r => r.json()).catch(() => ({}))
+  ]);
+  const reps = Array.isArray(r1.data) ? r1.data : [];
+  const helps = Array.isArray(r2.data) ? r2.data : [];
+  document.getElementById("reportsList").innerHTML = reps.length ? reps.slice(0, 20).map(x => `<div class="batch-row"><span>${esc(x.title || x.senderLabel || "تقرير")}</span></div>`).join("") : "لا توجد تقارير.";
+  document.getElementById("helpMsgsList").innerHTML = helps.length ? helps.slice(0, 20).map(x => `<div class="batch-row"><span>${esc(x.senderLabel || "")}: ${esc(x.message || "")}</span></div>`).join("") : "لا توجد رسائل.";
+}
+
+async function loadBroadcast() {
+  const res = await fetch(`${WORKER_URL}/admin-json?file=broadcast_msg.json`, { headers: { "X-Admin-Session": adminSessionToken } });
+  const data = await res.json().catch(() => ({}));
+  document.getElementById("broadcastInput").value = (data.data && data.data.message) ? data.data.message : "";
+}
+async function saveBroadcast() {
+  const message = document.getElementById("broadcastInput").value.trim();
+  const res = await fetch(`${WORKER_URL}/admin-json?file=broadcast_msg.json`, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ data: { message, updatedAt: Date.now() } })
   });
-  if (res.status === 403) return lockNow("انتهت جلسة المشرف");
-  if (res.ok) setMsg("devsStatus", "✅ تم حفظ الصلاحيات ونشرها لجميع الأجهزة", "ok");
-  else setMsg("devsStatus", "❌ فشل حفظ الصلاحيات", "err");
+  setMsg("broadcastStatus", res.ok ? "✅ تم نشر التعميم" : "❌ فشل النشر", res.ok ? "ok" : "err");
+}
+async function clearBroadcast() {
+  document.getElementById("broadcastInput").value = "";
+  await saveBroadcast();
 }
 
 async function changeAdminPassword() {
   const newPassword = (document.getElementById("newAdminPassInput").value || "").trim();
-  if (newPassword.length < 8) return setMsg("secStatus", "❌ كلمة المرور يجب أن تكون 8 أحرف/أرقام على الأقل", "err");
-  const res = await fetch(`${WORKER_URL}/admin-change-pass`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
-    body: JSON.stringify({ newPassword })
-  });
-  const data = await res.json().catch(() => ({}));
-  if (res.ok) {
-    document.getElementById("newAdminPassInput").value = "";
-    setMsg("secStatus", "✅ تم تحديث كلمة مرور المشرف بنجاح", "ok");
-  } else {
-    setMsg("secStatus", "❌ " + (data.error || "فشل التحديث"), "err");
-  }
+  if (newPassword.length < 8) return setMsg("secStatus", "❌ 8 أحرف/أرقام على الأقل", "err");
+  const res = await fetch(`${WORKER_URL}/admin-change-pass`, { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken }, body: JSON.stringify({ newPassword }) });
+  setMsg("secStatus", res.ok ? "✅ تم تحديث كلمة المرور" : "❌ فشل التحديث", res.ok ? "ok" : "err");
 }
 
 initLoginStatus();
