@@ -210,7 +210,7 @@
   }
   .p-carton .lbl { font-size: 66px; font-weight: 900; color: #991b1b; }
   .p-carton .num { font-size: 106px; font-weight: 900; color: #fff; background: #b91c1c; padding: 8px 38px; border-radius: 18px; min-width: 140px; text-align: center; line-height: 1.05; }
-  .p-notes { font-size: 16px; color: #334155; font-weight: 700; text-align: center; border-top: 2px dashed #cbd5e1; padding-top: 8px; }
+  .p-notes { font-size: 28px; color: #0f172a; font-weight: 900; text-align: center; border-top: 2px dashed #cbd5e1; padding-top: 10px; }
 
   /* Quick Print Image Page (A4 Portrait) */
   .qp-print-page {
@@ -1065,7 +1065,7 @@ function renderCards() {
         </div>
         <div class="v-route">${esc(formatRoute(v))}</div>
         <div class="v-merch">التاجر: ${esc(v.merchantName || "—")}</div>
-        ${v.notes ? `<div class="v-meta">ملاحظات: ${esc(v.notes)}</div>` : ""}
+        ${(v.notes && String(v.notes).trim()) ? `<div class="v-meta" style="font-size:15px;font-weight:800;color:#0f172a;">ملاحظة: ${esc(String(v.notes).trim())}</div>` : ""}
         <div class="v-meta">${esc(dt)}</div>
         <div style="display:flex;gap:6px;">
           <button class="btn-green" style="flex:1;" onclick="printOne(${idx})">🖨️ طباعة فورية A4</button>
@@ -1111,7 +1111,7 @@ function buildPrintHtml(list) {
             <span class="num">${unitVal}</span>
           </div>
         </div>
-        ${v.notes ? `<div class="p-notes">ملاحظات: ${esc(v.notes)}</div>` : `<div class="p-notes"></div>`}
+        ${(v.notes && String(v.notes).trim()) ? `<div class="p-notes">ملاحظة: ${esc(String(v.notes).trim())}</div>` : ""}
       </div>
     `;
   }).join("");
@@ -1216,7 +1216,7 @@ setInterval(() => {
 }, 5000);
 
 const VOUCH_BRANCHES = ["فرع الشوقية", "فرع جدة", "فرع الضيافة", "فرع الحمدانية", "فرع خميس مشيط", "فرع كيلو 4", "فرع العزيزية", "فرع الدمام", "فرع جيزان"];
-const VOUCH_REASONS = ["مستودع الخمرة", "تحويل لفرع", "تخزين شتوي", "مرتجع تاجر", "توالف تجار", "مستودع الإدارة"];
+const VOUCH_REASONS = ["مستودع الخمرة", "تحويل لفرع", "تخزين", "مرتجع تاجر", "توالف تجار", "مستودع الإدارة"];
 let vAddFrom = VOUCH_BRANCHES[0];
 let vAddReason = VOUCH_REASONS[0];
 let vAddTarget = VOUCH_BRANCHES[1];

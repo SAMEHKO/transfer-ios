@@ -28,16 +28,58 @@
     .login-logo { width: 84px; height: 84px; border-radius: 18px; display: block; margin: 0 auto 12px; object-fit: cover; }
     h1, h2, h3, h4 { margin: 0; }
     .topbar {
-      background: var(--navy); color: #fff; padding: 10px 18px;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-      position: sticky; top: 0; z-index: 60; box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+      background: #ffffff; color: var(--navy); padding: 10px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      position: sticky; top: 0; z-index: 60; border-bottom: 1px solid #e2e8f0;
+      box-shadow: 0 2px 10px rgba(15,23,42,0.05);
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; }
-    .brand img { width: 32px; height: 32px; border-radius: 8px; }
-    .top-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; color: var(--navy); }
+    .brand img { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; }
+    .top-actions { display: flex; align-items: center; gap: 8px; position: relative; }
     .pill {
-      background: rgba(255,255,255,0.14); padding: 5px 11px; border-radius: 999px;
-      font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;
+      background: #f8fafc; color: var(--navy); border: 1px solid #cbd5e1;
+      padding: 5px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .android-status-bar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+      background: #ffffff; border: 1px solid #cbd5e1; border-radius: 999px;
+      padding: 7px 14px; margin-bottom: 14px; font-size: 12.5px; font-weight: 700; color: var(--navy);
+      box-shadow: 0 2px 6px rgba(15,23,42,0.03);
+    }
+    .dots-menu {
+      position: absolute; left: 0; top: 44px; width: 230px; background: #ffffff;
+      border: 1px solid #cbd5e1; border-radius: 14px; padding: 6px;
+      box-shadow: 0 14px 36px rgba(15,23,42,0.18); z-index: 120;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .dots-item {
+      width: 100%; border: 0; background: transparent; color: #0f172a; text-align: right;
+      padding: 9px 11px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; gap: 8px; text-decoration: none;
+    }
+    .dots-item:hover { background: #f1f5f9; }
+    .dots-item.danger { color: #b91c1c; }
+    .dots-item.danger:hover { background: #fee2e2; }
+    .bag-seg { display: flex; gap: 7px; margin-bottom: 12px; }
+    .bag-seg button {
+      flex: 1; border: 0; border-radius: 10px; padding: 9px; font-size: 13px; font-weight: 800;
+      cursor: pointer; background: #e2e8f0; color: #0f172a;
+    }
+    .bag-seg button.active { background: #0f766e; color: #ffffff; }
+    .bag-pct-pills { display: flex; gap: 6px; margin: 10px 0 12px; }
+    .bag-pct-pills button {
+      flex: 1; border: 0; border-radius: 8px; padding: 6px; font-size: 12px; font-weight: 800;
+      cursor: pointer; background: #ccfbf1; color: #0f766e;
+    }
+    .bag-pct-pills button.active { background: #0f766e; color: #ffffff; }
+    .bag-row {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 11px;
+      padding: 10px 13px; margin-bottom: 8px;
+    }
+    .bag-summary {
+      background: #0f172a; color: #cbd5e1; border-radius: 11px; padding: 12px 14px; margin-top: 10px;
     }
     .layout { display: flex; min-height: calc(100vh - 54px); }
     .sidebar {
@@ -165,17 +207,20 @@
 <div id="appScreen" class="hidden">
   <div class="topbar">
     <div class="brand">
-      <button class="btn btn-ghost" style="padding:5px 10px;" onclick="toggleSidebar()">☰ القائمة</button>
+      <button class="btn btn-ghost" style="padding:6px 10px;" onclick="toggleSidebar()">☰ القائمة</button>
       <img src="admin-icon.png" alt="Logo" />
       <span>مراكز السعر المنافس (مشرف)</span>
     </div>
     <div class="top-actions">
-      <span class="pill" id="invStatusPill">📦 جاري تحميل المخزون...</span>
-      <button class="btn btn-blue" style="padding:5px 10px; font-size:12px;" onclick="loadInventoryFromR2(true)">🔄 تحديث المخزون</button>
-      <span class="pill" id="idleTimerPill">⏱️ 10:00</span>
-      <button id="installPwaBtn" class="btn btn-green hidden" style="padding:5px 10px; font-size:12px;" onclick="installWindowsApp()">💻 تثبيت كبرنامج</button>
-      <a href="vouchers.html" target="_blank" class="btn btn-amber" style="text-decoration:none; padding:5px 10px; font-size:12px;">🖨️ الطباعة والواتس</a>
-      <button class="btn btn-red" style="padding:5px 10px; font-size:12px;" onclick="lockNow('🔒 تم قفل البرنامج يدوياً')">🔒 قفل الآن</button>
+      <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
+      <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
+      <div id="topDotsMenu" class="dots-menu hidden">
+        <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
+        <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
+        <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
+        <button class="dots-item" onclick="closeDotsMenu(); openView('viewToolsHub')">🚀 شاشة الأدوات الذكية</button>
+        <button class="dots-item danger" onclick="closeDotsMenu(); lockNow('🔒 تم قفل البرنامج يدوياً')">🔒 قفل البرنامج الآن</button>
+      </div>
     </div>
   </div>
 
@@ -193,6 +238,7 @@
       <div class="sb-group">
         <button class="sb-group-hdr" onclick="toggleSbGroup('grpSmart')"><span>🚀 الأدوات الذكية المتقدمة</span><span>▾</span></button>
         <div id="grpSmart" class="sb-items">
+          <button class="sb-item" data-view="viewToolsHub" onclick="openView('viewToolsHub', this)">🧰 كل الأدوات (واجهة الأندرويد)</button>
           <button class="sb-item" data-view="viewCritical" onclick="openView('viewCritical', this); runCriticalErrors()">🚨 أخطاء حرجة</button>
           <button class="sb-item" data-view="viewBulk" onclick="openView('viewBulk', this)">📋 بحث جماعي</button>
           <button class="sb-item" data-view="viewDanger" onclick="openView('viewDanger', this); runDangerStock()">🔥 أصناف الخطر</button>
@@ -202,7 +248,7 @@
           <button class="sb-item" data-view="viewTwoBranch" onclick="openView('viewTwoBranch', this)">⚖️ توازن فرعين</button>
           <button class="sb-item" data-view="viewNewPurchases" onclick="openView('viewNewPurchases', this); runNewPurchases()">🆕 المشتريات الجديدة</button>
           <button class="sb-item" data-view="viewCalc15" onclick="openView('viewCalc15', this)">🧮 حاسبة +15% والربح</button>
-          <button class="sb-item" data-view="viewBagSplit" onclick="openView('viewBagSplit', this)">🧳 تقسيم شنط</button>
+          <button class="sb-item" data-view="viewBagSplit" onclick="openView('viewBagSplit', this); runBagSplit()">🧳 تقسيم شنط</button>
           <button class="sb-item" data-view="viewSuppliers" onclick="openView('viewSuppliers', this); runSupplierHub()">📦 بيانات الموردين</button>
           <button class="sb-item" data-view="viewPictured" onclick="openView('viewPictured', this); loadPicturedItems()">🖼️ كشف الصور</button>
         </div>
@@ -222,6 +268,35 @@
     </aside>
 
     <main class="main">
+      <div class="android-status-bar">
+        <span>🟢 المشرف الرئيسي &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span></span>
+        <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
+      </div>
+
+      <!-- 0. VIEW: TOOLS HUB (ANDROID STYLE) -->
+      <section id="viewToolsHub" class="view-pane hidden">
+        <div class="card">
+          <h3 style="color:var(--navy); margin-bottom:12px;">🚀 الأدوات الذكية المتقدمة:</h3>
+          <div class="grid-2" style="gap:10px; margin-bottom:16px;">
+            <button class="btn btn-red" style="padding:12px; border-radius:999px;" onclick="openView('viewCritical'); runCriticalErrors()">🚨 أخطاء حرجة</button>
+            <button class="btn btn-primary" style="padding:12px; border-radius:999px;" onclick="openView('viewBulk')">📋 بحث جماعي</button>
+            <button class="btn" style="padding:12px; border-radius:999px; background:#c2410c; color:#fff;" onclick="openView('viewDanger'); runDangerStock()">🔥 أصناف الخطر</button>
+            <button class="btn btn-green" style="padding:12px; border-radius:999px;" onclick="openView('viewLowStock'); runLowStock()">🔔 تنبيه النواقص</button>
+            <button class="btn btn-blue" style="padding:12px; border-radius:999px;" onclick="openView('viewSmartTransfer'); runSmartTransfer()">🔄 التحويل الذكي بين الفروع</button>
+            <button class="btn btn-purple" style="padding:12px; border-radius:999px;" onclick="openView('viewPictured'); loadPicturedItems()">🖼️ كشف الصور</button>
+          </div>
+          <h4 style="color:var(--navy); margin-bottom:10px;">الوصول السريع للأدوات:</h4>
+          <div class="grid-3" style="gap:8px;">
+            <button class="chip" style="justify-content:center; padding:10px; background:#fff; border:1px solid #cbd5e1;" onclick="openView('viewStagnant'); runStagnant()">🥶 الراكدة</button>
+            <button class="chip" style="justify-content:center; padding:10px; background:#fff; border:1px solid #cbd5e1;" onclick="openView('viewNewPurchases'); runNewPurchases()">🆕 المشتريات</button>
+            <button class="chip" style="justify-content:center; padding:10px; background:#fff; border:1px solid #cbd5e1;" onclick="openView('viewTwoBranch')">⚖️ توازن الفروع</button>
+            <button class="chip" style="justify-content:center; padding:10px; background:#fff; border:1px solid #cbd5e1;" onclick="openView('viewCalc15'); runCalc15()">🧮 حاسبة +15%</button>
+            <button class="chip" style="justify-content:center; padding:10px; background:#fff; border:1px solid #cbd5e1;" onclick="openView('viewBagSplit'); runBagSplit()">🧳 تقسيم شنط</button>
+            <button class="chip" style="justify-content:center; padding:10px; background:#fff; border:1px solid #cbd5e1;" onclick="openView('viewSuppliers'); runSupplierHub()">📦 بيانات الموردين</button>
+          </div>
+        </div>
+      </section>
+
       <!-- 1. VIEW: CHECK -->
       <section id="viewCheck" class="view-pane">
         <div class="card">
@@ -390,15 +465,26 @@
         </div>
       </section>
 
-      <!-- 12. VIEW: BAG SPLIT -->
+      <!-- 12. VIEW: BAG SPLIT (100% ANDROID PARITY) -->
       <section id="viewBagSplit" class="view-pane hidden">
         <div class="card" style="max-width:560px;">
-          <h3 style="color:var(--navy); margin-bottom:10px;">🧳 تقسيم الشنط / الكراتين على الفروع</h3>
-          <div class="grid-2">
-            <div><label>إجمالي الكمية</label><input id="bagTotalInput" type="number" value="100" oninput="runBagSplit()" /></div>
-            <div><label>عدد الفروع</label><input id="bagBranchesInput" type="number" value="4" min="1" oninput="runBagSplit()" /></div>
+          <h3 style="color:var(--navy); margin-bottom:12px;">🧳 تقسيم الشنط</h3>
+          <div class="bag-seg">
+            <button id="bagCntBtn3" class="active" onclick="setBagCount(3)">3 حبات</button>
+            <button id="bagCntBtn4" onclick="setBagCount(4)">4 حبات</button>
+            <button id="bagCntBtn5" onclick="setBagCount(5)">5 حبات</button>
           </div>
-          <div id="bagSplitResult" class="msg ok" style="margin-top:12px;"></div>
+          <div class="grid-2" style="gap:10px;">
+            <div><label>سعر الطقم</label><input id="bagSetPriceInput" type="number" step="0.01" placeholder="أدخل سعر الطقم..." oninput="runBagSplit()" /></div>
+            <div><label>نسبة الربح %</label><input id="bagProfitInput" type="number" step="0.5" value="61" oninput="runBagSplit()" /></div>
+          </div>
+          <div class="bag-pct-pills">
+            <button class="bag-pct-btn" data-pct="44" onclick="setBagProfit('44')">44%</button>
+            <button class="bag-pct-btn" data-pct="49.5" onclick="setBagProfit('49.5')">49.5%</button>
+            <button class="bag-pct-btn active" data-pct="61" onclick="setBagProfit('61')">61%</button>
+            <button class="bag-pct-btn" data-pct="65" onclick="setBagProfit('65')">65%</button>
+          </div>
+          <div id="bagSplitResult"></div>
         </div>
       </section>
 
@@ -680,6 +766,7 @@ async function doAdminLogin() {
     startIdleLoop();
     renderTransferTable();
     renderRecentChecks();
+    runBagSplit();
     loadInventoryFromR2(false);
   } catch (_) {
     setMsg("loginMsg", "❌ تعذر الاتصال بالسيرفر", "err");
@@ -994,13 +1081,61 @@ function runCalc15() {
   document.getElementById("calc15Result").innerHTML = `بعد الربح (${margin}%): <strong>${withMargin.toFixed(2)}</strong> • شامل الضريبة 15%: <strong>${withVat.toFixed(2)}</strong>`;
 }
 
-function runBagSplit() {
-  const total = Number(document.getElementById("bagTotalInput").value || 0);
-  const brs = Math.max(1, Number(document.getElementById("bagBranchesInput").value || 1));
-  const each = Math.floor(total / brs);
-  const rem = total % brs;
-  document.getElementById("bagSplitResult").innerHTML = `لكل فرع: <strong>${each}</strong> • المتبقي: <strong>${rem}</strong>`;
+let bagCountMode = 3;
+function setBagCount(cnt) {
+  bagCountMode = cnt;
+  [3, 4, 5].forEach(n => {
+    const b = document.getElementById("bagCntBtn" + n);
+    if (b) b.classList.toggle("active", n === cnt);
+  });
+  runBagSplit();
 }
+function setBagProfit(pct) {
+  document.getElementById("bagProfitInput").value = pct;
+  runBagSplit();
+}
+function runBagSplit() {
+  const setPrice = parseFloat(String(document.getElementById("bagSetPriceInput").value || "0").replace(",", ".")) || 0;
+  const profitPct = parseFloat(String(document.getElementById("bagProfitInput").value || "0").replace(",", ".")) || 0;
+  document.querySelectorAll(".bag-pct-btn").forEach(btn => {
+    btn.classList.toggle("active", String(btn.dataset.pct) === String(document.getElementById("bagProfitInput").value).trim());
+  });
+  const ratios = bagCountMode === 4 ? [
+    ["شنطة 1 (صغيرة)", 0.14], ["شنطة 2 (وسط 1)", 0.21], ["شنطة 3 (وسط 2)", 0.29], ["شنطة 4 (كبيرة)", 0.36]
+  ] : bagCountMode === 5 ? [
+    ["شنطة 1", 0.12], ["شنطة 2", 0.16], ["شنطة 3", 0.20], ["شنطة 4", 0.24], ["شنطة 5", 0.28]
+  ] : [
+    ["شنطة 1 (صغيرة)", 0.27], ["شنطة 2 (وسط)", 0.33], ["شنطة 3 (كبيرة)", 0.40]
+  ];
+  let totalSell = 0;
+  const rowsHtml = ratios.map(([label, r]) => {
+    const cost = setPrice * r;
+    const sell = cost * (1 + profitPct / 100);
+    totalSell += sell;
+    return `<div class="bag-row">
+      <div><div style="font-weight:800; color:#14532d; font-size:13.5px;">${label} (${Math.round(r * 100)}%)</div><div style="font-size:12px; color:#334155;">التكلفة: ${cost.toFixed(2)}</div></div>
+      <div style="text-align:left;"><div style="font-weight:800; color:#0369a1; font-size:14.5px;">البيع: ${sell.toFixed(2)}</div><div style="font-size:11.5px; color:#64748b;">مقرب: ${Math.round(sell)}</div></div>
+    </div>`;
+  }).join("");
+  const summaryHtml = `<div class="bag-summary">
+    <div style="font-size:12.5px;">مجموع التكلفة (100%): <strong>${setPrice.toFixed(2)}</strong></div>
+    <div style="font-size:15px; font-weight:800; color:#4ade80; margin-top:4px;">مجموع البيع (+${profitPct}%): ${totalSell.toFixed(2)}</div>
+  </div>`;
+  document.getElementById("bagSplitResult").innerHTML = rowsHtml + summaryHtml;
+}
+function toggleDotsMenu(ev) {
+  if (ev) ev.stopPropagation();
+  document.getElementById("topDotsMenu").classList.toggle("hidden");
+}
+function closeDotsMenu() {
+  const m = document.getElementById("topDotsMenu");
+  if (m) m.classList.add("hidden");
+}
+document.addEventListener("click", (e) => {
+  const m = document.getElementById("topDotsMenu");
+  const b = document.getElementById("topDotsBtn");
+  if (m && !m.classList.contains("hidden") && !m.contains(e.target) && e.target !== b) m.classList.add("hidden");
+});
 
 function runSupplierHub() {
   const q = (document.getElementById("supFilterInput").value || "").trim().toLowerCase();
