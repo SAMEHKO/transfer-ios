@@ -331,24 +331,53 @@ function getAdminSigningSecret(env) {
   return String(env.ADMIN_SECRET || env.GITHUB_TOKEN || "transfer-admin-fallback-key");
 }
 
-async function createAdminSessionToken(env, ttlMinutes = 15) {
-  const mins = Math.max(1, Math.min(240, Number(ttlMinutes) || 15));
+async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC", ua = "", deviceObj = null) {
+  const mins = Math.max(5, Math.min(1440, Number(ttlMinutes) || 720));
   const exp = Date.now() + mins * 60 * 1000;
-  const nonce = Math.random().toString(36).slice(2, 10);
-  const payload = `${exp}.${nonce}`;
+  const sid = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10))).replace(/[^a-zA-Z0-9_-]/g, "");
+  const safeRole = role === "accountant" ? "accountant" : "admin";
+  const safeOwner = String(ownerId || (safeRole === "admin" ? "ADM-PC" : "ACC-PC")).trim().toUpperCase();
+  const payload = `${exp}.${sid}.${safeRole}`;
   const sig = await hmacSign(getAdminSigningSecret(env), payload);
-  return { token: `${payload}.${sig}`, exp };
+  if (env.LOCKS) {
+    const sessData = {
+      sid, role: safeRole, ownerId: safeOwner, label: String(label || "PC").slice(0, 60),
+      ua: String(ua || "").slice(0, 120), createdAt: Date.now(), exp,
+      device: deviceObj || null
+    };
+    await env.LOCKS.put(`pc_sess_${sid}`, JSON.stringify(sessData), { expirationTtl: mins * 60 });
+    try {
+      const idxRaw = await env.LOCKS.get("pc_sessions_index");
+      let list = idxRaw ? JSON.parse(idxRaw) : [];
+      if (!Array.isArray(list)) list = [];
+      list = list.filter(item => item && item.sid !== sid && item.exp > Date.now()).slice(-29);
+      list.push({ sid, role: safeRole, ownerId: safeOwner, label: sessData.label, createdAt: sessData.createdAt, exp });
+      await env.LOCKS.put("pc_sessions_index", JSON.stringify(list), { expirationTtl: 86400 });
+    } catch (_) {}
+  }
+  return { token: `${payload}.${sig}`, sid, role: safeRole, ownerId: safeOwner, exp };
 }
 
-async function verifyAdminSessionToken(env, token) {
-  if (!token || typeof token !== "string") return false;
+async function verifyPcSession(env, token) {
+  if (!token || typeof token !== "string") return null;
   const parts = token.trim().split(".");
-  if (parts.length !== 3) return false;
-  const [expStr, nonce, sig] = parts;
+  if (parts.length !== 4) return null;
+  const [expStr, sid, role, sig] = parts;
   const exp = Number(expStr);
-  if (!Number.isFinite(exp) || Date.now() > exp) return false;
-  const expected = await hmacSign(getAdminSigningSecret(env), `${expStr}.${nonce}`);
-  return sig === expected;
+  if (!Number.isFinite(exp) || Date.now() > exp) return null;
+  const expected = await hmacSign(getAdminSigningSecret(env), `${expStr}.${sid}.${role}`);
+  if (sig !== expected) return null;
+  if (env.LOCKS) {
+    const raw = await env.LOCKS.get(`pc_sess_${sid}`);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return { ok: true, sid, role: parsed.role || role, ownerId: parsed.ownerId || "", device: parsed.device || null };
+    } catch (_) {
+      return null;
+    }
+  }
+  return { ok: true, sid, role, ownerId: "", device: null };
 }
 
 const ADMIN_PC_DEVICE = {
@@ -412,8 +441,145 @@ export default {
       }
     }
     const adminSessionHdr = (request.headers.get("X-Admin-Session") || "").trim();
-    const isAdminSessionValid = await verifyAdminSessionToken(env, adminSessionHdr);
+    const pcSession = await verifyPcSession(env, adminSessionHdr);
+    const isAdminSessionValid = Boolean(pcSession && pcSession.role === "admin");
+    const isAnyPcSessionValid = Boolean(pcSession);
     const clientIp = (request.headers.get("CF-Connecting-IP") || "pc").trim();
+
+    // === PC QR LOGIN & REMOTE SESSION MANAGEMENT (WHATSAPP-WEB STYLE) ===
+    if (url.pathname === "/pc-qr-new" && request.method === "GET") {
+      if (!env.LOCKS) return new Response(JSON.stringify({ error: "KV LOCKS غير مربوط" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const challengeId = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10))).replace(/[^a-zA-Z0-9_-]/g, "");
+      await env.LOCKS.put(`pc_qr_${challengeId}`, JSON.stringify({
+        status: "pending",
+        ua: (request.headers.get("User-Agent") || "Windows PC").slice(0, 120),
+        createdAt: Date.now()
+      }), { expirationTtl: 90 });
+      return new Response(JSON.stringify({ challengeId, qrText: `CPCQR:${challengeId}`, expiresIn: 60 }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/pc-qr-poll" && request.method === "GET") {
+      if (!env.LOCKS) return new Response(JSON.stringify({ status: "expired" }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const cid = (url.searchParams.get("id") || "").trim();
+      if (!cid) return new Response(JSON.stringify({ status: "expired" }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const raw = await env.LOCKS.get(`pc_qr_${cid}`);
+      if (!raw) return new Response(JSON.stringify({ status: "expired" }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+      const obj = JSON.parse(raw);
+      if (obj.status === "approved" && obj.token) {
+        await env.LOCKS.delete(`pc_qr_${cid}`);
+        return new Response(JSON.stringify({
+          status: "approved", token: obj.token, role: obj.role, ownerId: obj.ownerId, permissions: obj.permissions || null, exp: obj.exp
+        }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+      }
+      return new Response(JSON.stringify({ status: "pending" }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    }
+
+    if (url.pathname === "/pc-qr-approve" && request.method === "POST") {
+      if (!env.LOCKS) return new Response(JSON.stringify({ error: "KV LOCKS غير مربوط" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const body = await request.json().catch(() => ({}));
+      const rawQr = String(body.challengeId || "").trim();
+      const cid = rawQr.replace(/^CPCQR:/i, "").trim();
+      const devId = String(body.deviceId || "").trim().toUpperCase();
+      const devLabel = String(body.deviceLabel || devId || "جوال").trim();
+      const ghToken = String(body.ghToken || request.headers.get("X-Admin-Token") || "").trim();
+      const isAdminApp = Boolean(body.isAdminApp);
+
+      if (!cid) return new Response(JSON.stringify({ error: "رمز الباركود غير صالح" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const qrRaw = await env.LOCKS.get(`pc_qr_${cid}`);
+      if (!qrRaw) return new Response(JSON.stringify({ error: "انتهت صلاحية الباركود — حدّث الباركود على الكمبيوتر" }), { status: 410, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const qrObj = JSON.parse(qrRaw);
+
+      let role = "";
+      let permissions = null;
+      if (isAdminApp && env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim()) {
+        role = "admin";
+        permissions = ADMIN_PC_DEVICE;
+      } else if (devId.startsWith("ADM-")) {
+        const chk = await verifyDevice(env, devId, "android_app");
+        if (chk.ok) { role = "admin"; permissions = ADMIN_PC_DEVICE; }
+      } else if (devId.startsWith("ACC-")) {
+        const chk = await verifyDevice(env, devId, "android_app");
+        if (!chk.ok) return new Response(JSON.stringify({ error: chk.reason || "حساب المحاسب غير مفعّل أو موقوف" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        role = "accountant";
+        permissions = chk.device;
+      }
+
+      if (!role) {
+        return new Response(JSON.stringify({ error: "ربط الكمبيوتر متاح فقط لتطبيق المشرف أو المحاسب المفعّل" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+
+      const sess = await createPcSession(env, role, devId || "ADM-ANDROID", 720, `كمبيوتر (${devLabel})`, qrObj.ua || "", permissions);
+      await env.LOCKS.put(`pc_qr_${cid}`, JSON.stringify({
+        status: "approved", token: sess.token, role, ownerId: sess.ownerId, permissions, exp: sess.exp
+      }), { expirationTtl: 90 });
+
+      return new Response(JSON.stringify({ ok: true, role, sid: sess.sid, ownerId: sess.ownerId }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (url.pathname === "/pc-session-check" && request.method === "GET") {
+      if (!pcSession) return new Response(JSON.stringify({ ok: false, error: "تم إنهاء الجلسة" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      return new Response(JSON.stringify({ ok: true, role: pcSession.role, ownerId: pcSession.ownerId, sid: pcSession.sid }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/pc-sessions" && request.method === "GET") {
+      if (!env.LOCKS) return new Response(JSON.stringify({ sessions: [] }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const devId = (url.searchParams.get("deviceId") || "").trim().toUpperCase();
+      const ghToken = (request.headers.get("X-Admin-Token") || url.searchParams.get("ghToken") || "").trim();
+      const isAdminCaller = Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim()) || devId.startsWith("ADM-");
+      const isAccCaller = devId.startsWith("ACC-");
+      if (!isAdminCaller && !isAccCaller) {
+        return new Response(JSON.stringify({ error: "غير مصرح" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const idxRaw = await env.LOCKS.get("pc_sessions_index");
+      let list = idxRaw ? JSON.parse(idxRaw) : [];
+      if (!Array.isArray(list)) list = [];
+      const active = [];
+      for (const item of list) {
+        if (!item || !item.sid || item.exp <= Date.now()) continue;
+        if (!isAdminCaller && item.ownerId !== devId) continue;
+        const alive = await env.LOCKS.get(`pc_sess_${item.sid}`);
+        if (alive) active.push(item);
+      }
+      return new Response(JSON.stringify({ sessions: active.reverse() }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/pc-revoke" && request.method === "POST") {
+      if (!env.LOCKS) return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const body = await request.json().catch(() => ({}));
+      const sid = String(body.sid || "").trim();
+      const devId = String(body.deviceId || "").trim().toUpperCase();
+      const ghToken = String(body.ghToken || request.headers.get("X-Admin-Token") || "").trim();
+      const isAdminCaller = Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim()) || devId.startsWith("ADM-");
+      if (!sid) return new Response(JSON.stringify({ error: "sid مطلوب" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const raw = await env.LOCKS.get(`pc_sess_${sid}`);
+      if (raw) {
+        const sObj = JSON.parse(raw);
+        if (!isAdminCaller && sObj.ownerId !== devId) {
+          return new Response(JSON.stringify({ error: "غير مصرح" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        }
+        await env.LOCKS.delete(`pc_sess_${sid}`);
+      }
+      const idxRaw = await env.LOCKS.get("pc_sessions_index");
+      if (idxRaw) {
+        try {
+          const filtered = JSON.parse(idxRaw).filter(x => x && x.sid !== sid);
+          await env.LOCKS.put("pc_sessions_index", JSON.stringify(filtered), { expirationTtl: 86400 });
+        } catch (_) {}
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
 
     const readAdminPassCfg = async () => {
       if (env.LOCKS) {
@@ -460,7 +626,16 @@ export default {
           } catch (_) {}
         }
       }
-      return new Response(JSON.stringify({ initialized, lockedMinutesLeft }), {
+      const accCodeQ = (url.searchParams.get("accCode") || "").trim().toUpperCase();
+      let accInitialized = false;
+      if (accCodeQ.startsWith("ACC-")) {
+        const accKey = `acc_pass_cfg_${accCodeQ}`;
+        if (env.LOCKS && await env.LOCKS.get(accKey)) accInitialized = true;
+        else if (env.R2) {
+          try { if (await env.R2.get(`_system/${accKey}.json`)) accInitialized = true; } catch (_) {}
+        }
+      }
+      return new Response(JSON.stringify({ initialized, accInitialized, lockedMinutesLeft }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
       });
@@ -485,9 +660,58 @@ export default {
       }
 
       const body = await request.json().catch(() => ({}));
+      const loginRole = String(body.role || "admin").trim().toLowerCase() === "accountant" ? "accountant" : "admin";
       const password = String(body.password || "").trim();
       const admCode = String(body.admCode || "").trim().toUpperCase();
-      const ttlMinutes = Number(body.ttlMinutes || 15);
+      const accCode = String(body.accCode || "").trim().toUpperCase();
+      const ttlMinutes = Number(body.ttlMinutes || 720);
+
+      if (loginRole === "accountant") {
+        if (!accCode.startsWith("ACC-")) {
+          return new Response(JSON.stringify({ error: "أدخل كود المحاسب الصحيح (يبدأ بـ ACC-)" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        }
+        if (password.length < 6) {
+          return new Response(JSON.stringify({ error: "كلمة مرور المحاسب يجب أن تكون 6 أحرف/أرقام على الأقل" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        }
+        const chk = await verifyDevice(env, accCode, "android_app");
+        if (!chk.ok) {
+          return new Response(JSON.stringify({ error: chk.reason || "حساب المحاسب غير مفعّل أو موقوف" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        }
+        const accKey = `acc_pass_cfg_${accCode}`;
+        let accCfgRaw = env.LOCKS ? await env.LOCKS.get(accKey) : null;
+        if (!accCfgRaw && env.R2) {
+          try {
+            const obj = await env.R2.get(`_system/${accKey}.json`);
+            if (obj) {
+              accCfgRaw = await obj.text();
+              if (accCfgRaw && env.LOCKS) await env.LOCKS.put(accKey, accCfgRaw);
+            }
+          } catch (_) {}
+        }
+        if (!accCfgRaw) {
+          const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+          const hash = await sha256Hex(`${salt}:${password}`);
+          const raw = JSON.stringify({ salt, hash });
+          if (env.LOCKS) await env.LOCKS.put(accKey, raw);
+          if (env.R2) await env.R2.put(`_system/${accKey}.json`, raw, { httpMetadata: { contentType: "application/json; charset=utf-8" } });
+        } else {
+          const cfg = JSON.parse(accCfgRaw);
+          const calc = await sha256Hex(`${cfg.salt}:${password}`);
+          if (calc !== cfg.hash) {
+            const nextCount = (failObj.count || 0) + 1;
+            const lockedUntil = nextCount >= 5 ? (Date.now() + 15 * 60 * 1000) : 0;
+            await env.LOCKS.put(failKey, JSON.stringify({ count: nextCount, lockedUntil }), { expirationTtl: 1800 });
+            const msg = lockedUntil ? "🔒 5 محاولات خاطئة! تم الحظر لمدة 15 دقيقة." : `❌ كلمة مرور المحاسب غير صحيحة (متبقي ${5 - nextCount} محاولات)`;
+            return new Response(JSON.stringify({ error: msg }), { status: lockedUntil ? 429 : 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+          }
+        }
+        await env.LOCKS.delete(failKey);
+        const sess = await createPcSession(env, "accountant", accCode, ttlMinutes, `محاسب (${chk.device.label || accCode})`, request.headers.get("User-Agent") || "", chk.device);
+        return new Response(JSON.stringify({ ok: true, token: sess.token, role: "accountant", ownerId: accCode, permissions: chk.device, exp: sess.exp }), {
+          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+
       if (password.length < 8) {
         return new Response(JSON.stringify({ error: "كلمة مرور المشرف يجب أن تكون 8 أحرف/أرقام على الأقل" }), {
           status: 400,
@@ -514,7 +738,7 @@ export default {
         const hash = await sha256Hex(`${salt}:${password}`);
         await writeAdminPassCfg({ salt, hash });
         await env.LOCKS.delete(failKey);
-        const sess = await createAdminSessionToken(env, ttlMinutes);
+        const sess = await createPcSession(env, "admin", "ADM-PC", ttlMinutes, "المشرف (كلمة مرور)", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE);
         return new Response(JSON.stringify({ ok: true, setup: true, ...sess }), {
           status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
@@ -544,7 +768,7 @@ export default {
       }
 
       await env.LOCKS.delete(failKey);
-      const sess = await createAdminSessionToken(env, ttlMinutes);
+      const sess = await createPcSession(env, "admin", "ADM-PC", ttlMinutes, "المشرف (كلمة مرور)", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE);
       return new Response(JSON.stringify({ ok: true, ...sess }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
@@ -592,8 +816,8 @@ export default {
     }
 
     if (url.pathname === "/admin-json") {
-      if (!isAdminSessionValid) {
-        return new Response(JSON.stringify({ error: "انتهت جلسة المشرف — أعد تسجيل الدخول" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      if (!isAnyPcSessionValid) {
+        return new Response(JSON.stringify({ error: "انتهت الجلسة — أعد تسجيل الدخول" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       }
       const allowed = new Set(["inbox_sheets.json", "reports.json", "help_messages.json", "item_images_index.json", "broadcast_msg.json", "audit_log.json"]);
       const file = (url.searchParams.get("file") || "").trim();
@@ -615,7 +839,9 @@ export default {
 
     const deviceId = request.headers.get("X-Device-Id") || url.searchParams.get("deviceId") || "";
     const clientKey = request.headers.get("X-Client-Key") || "";
-    const auth = isAdminSessionValid ? { ok: true, device: ADMIN_PC_DEVICE } : await verifyDevice(env, deviceId, clientKey);
+    const auth = pcSession
+      ? { ok: true, device: pcSession.role === "admin" ? ADMIN_PC_DEVICE : (pcSession.device || { deviceId: pcSession.ownerId, deviceRole: "accountant", allowInventory: true, allowCost: true, allowSupplier: true, allowInventoryUpload: false, allowInventoryDelete: false }) }
+      : await verifyDevice(env, deviceId, clientKey);
 
     if (url.pathname === "/transfer-sheets") {
       let devId = (auth.ok && auth.device ? (auth.device.deviceId || "") : "").trim().toUpperCase();

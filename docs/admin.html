@@ -7,6 +7,7 @@
   <link rel="manifest" href="manifest-admin.json" />
   <link rel="icon" type="image/png" href="admin-icon.png" />
   <meta name="theme-color" content="#0f2942" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     :root {
       --bg: #f1f5f9; --card: #ffffff; --navy: #0f2942; --navy2: #1e3a5f;
@@ -175,37 +176,60 @@
 <body>
 
 <div id="loginScreen" class="login-wrap">
-  <div class="login-card">
-    <img src="admin-icon.png" class="login-logo" alt="Logo" />
-    <h2 style="text-align:center; color:var(--navy); margin-bottom:4px;">مراكز السعر المنافس (مشرف)</h2>
-    <p id="loginSubtitle" style="text-align:center; color:var(--muted); font-size:13px; margin-bottom:18px;">نسخة الكمبيوتر الكاملة المحمية — طبق الأصل للأندرويد</p>
+  <div class="login-card" style="max-width:760px; display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:22px; align-items:center;">
+    <!-- RIGHT: PASSWORD LOGIN (ADMIN / ACCOUNTANT) -->
+    <div>
+      <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+        <img src="admin-icon.png" style="width:48px; height:48px; border-radius:12px; object-fit:cover;" alt="Logo" />
+        <div>
+          <h2 style="color:var(--navy); font-size:17px;">مراكز السعر المنافس</h2>
+          <p id="loginSubtitle" style="color:var(--muted); font-size:12px; margin:2px 0 0;">نسخة الكمبيوتر — مشرف / محاسب</p>
+        </div>
+      </div>
 
-    <div id="setupAdmCodeWrap" class="hidden" style="margin-bottom:12px;">
-      <label>كود التفعيل أول مرة (كود المشرف ADM- أو توكن GitHub)</label>
-      <input id="admCodeInput" type="text" placeholder="ADM-... أو ghp_..." autocomplete="off" />
+      <div class="bag-seg" style="margin-bottom:12px;">
+        <button id="roleBtnAdmin" class="active" onclick="setLoginRole('admin')">👑 دخول مشرف</button>
+        <button id="roleBtnAcc" onclick="setLoginRole('accountant')">🧮 دخول محاسب</button>
+      </div>
+
+      <div id="setupAdmCodeWrap" class="hidden" style="margin-bottom:10px;">
+        <label>كود التفعيل أول مرة (كود المشرف ADM- أو توكن GitHub)</label>
+        <input id="admCodeInput" type="text" placeholder="ADM-... أو ghp_..." autocomplete="off" />
+      </div>
+
+      <div id="accCodeWrap" class="hidden" style="margin-bottom:10px;">
+        <label>كود المحاسب (ACC-...)</label>
+        <input id="accCodeInput" type="text" placeholder="مثال: ACC-123456" style="text-transform:uppercase;" autocomplete="off" />
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label id="passLabel">كلمة مرور المشرف</label>
+        <input id="adminPassInput" type="password" placeholder="أدخل كلمة المرور" onkeydown="if(event.key==='Enter') doAdminLogin()" />
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <label>مؤقت القفل التلقائي عند ترك الجهاز</label>
+        <select id="loginLockSelect" onchange="saveLockMinutes(this.value)">
+          <option value="5">5 دقائق</option>
+          <option value="10" selected>10 دقائق</option>
+          <option value="15">15 دقيقة</option>
+          <option value="30">30 دقيقة</option>
+          <option value="60">ساعة واحدة</option>
+        </select>
+      </div>
+
+      <button id="loginBtn" class="btn btn-primary" style="width:100%; padding:11px;" onclick="doAdminLogin()">🔓 دخول المشرف</button>
+      <div id="loginMsg" class="msg hidden"></div>
     </div>
 
-    <div style="margin-bottom:12px;">
-      <label id="passLabel">كلمة مرور المشرف</label>
-      <input id="adminPassInput" type="password" placeholder="أدخل كلمة المرور (8 أحرف/أرقام فأكثر)" onkeydown="if(event.key==='Enter') doAdminLogin()" />
+    <!-- LEFT: WHATSAPP-WEB STYLE QR LOGIN -->
+    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:16px; padding:18px; text-align:center;">
+      <h3 style="color:var(--navy); font-size:15px; margin-bottom:4px;">📷 الدخول السريع بالباركود (QR)</h3>
+      <p style="font-size:12px; color:var(--muted); margin:0 0 12px;">افتح تطبيق الأندرويد (المشرف أو المحاسب) ← <strong>ربط جهاز كمبيوتر</strong> وصوّر الباركود</p>
+      <div id="qrBox" style="width:190px; height:190px; margin:0 auto 10px; background:#fff; padding:10px; border-radius:12px; border:1px solid #e2e8f0; display:flex; align-items:center; justify-content:center;"></div>
+      <div id="qrStatusText" style="font-size:12px; font-weight:800; color:#0369a1; margin-bottom:8px;">⏳ جاري تجهيز الباركود...</div>
+      <button class="btn btn-ghost" style="font-size:12px; padding:6px 12px;" onclick="startQrLogin()">🔄 تجديد الباركود</button>
     </div>
-
-    <div style="margin-bottom:14px;">
-      <label>مؤقت القفل التلقائي عند ترك الجهاز</label>
-      <select id="loginLockSelect" onchange="saveLockMinutes(this.value)">
-        <option value="5">5 دقائق</option>
-        <option value="10" selected>10 دقائق</option>
-        <option value="15">15 دقيقة</option>
-        <option value="30">30 دقيقة</option>
-        <option value="60">ساعة واحدة</option>
-      </select>
-    </div>
-
-    <button id="loginBtn" class="btn btn-primary" style="width:100%; padding:11px;" onclick="doAdminLogin()">🔓 دخول آمن</button>
-    <div id="loginMsg" class="msg hidden"></div>
-    <p style="font-size:11.5px; color:var(--muted); text-align:center; margin-top:12px;">
-      🛡️ محمي بتشفير SHA-256 + حظر تلقائي 15 دقيقة بعد 5 محاولات خاطئة
-    </p>
   </div>
 </div>
 
@@ -221,7 +245,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v171)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v172)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -277,7 +301,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span>🟢 المشرف الرئيسي &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v171</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v172</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -750,6 +774,15 @@
 <script>
 const WORKER_URL = "https://transfer-api.netflix737477.workers.dev";
 let adminSessionToken = "";
+let loginRole = "admin";
+let pcRole = "admin";
+let pcOwnerId = "ADM-PC";
+let pcPermissions = {};
+let qrChallengeId = "";
+let qrPollTimer = null;
+let qrExpireTimer = null;
+let qrSecondsLeft = 60;
+let sessionCheckTimer = null;
 let lockMinutes = Number(localStorage.getItem("adm_lock_mins") || 10);
 let idleSecondsLeft = lockMinutes * 60;
 let idleInterval = null;
@@ -880,12 +913,29 @@ function startIdleLoop() {
     if (idleSecondsLeft <= 0) lockNow("⏱️ تم القفل التلقائي لانتهاء وقت الخمول");
   }, 1000);
 }
+function setLoginRole(role) {
+  loginRole = role === "accountant" ? "accountant" : "admin";
+  document.getElementById("roleBtnAdmin").classList.toggle("active", loginRole === "admin");
+  document.getElementById("roleBtnAcc").classList.toggle("active", loginRole === "accountant");
+  document.getElementById("accCodeWrap").classList.toggle("hidden", loginRole !== "accountant");
+  document.getElementById("loginMsg").classList.add("hidden");
+  if (loginRole === "accountant") {
+    document.getElementById("setupAdmCodeWrap").classList.add("hidden");
+    document.getElementById("passLabel").textContent = "كلمة مرور المحاسب";
+    document.getElementById("loginBtn").textContent = "🔓 دخول المحاسب";
+    document.getElementById("loginSubtitle").textContent = "أدخل كود المحاسب (ACC-) وكلمة المرور (أو صوّر QR)";
+  } else {
+    initLoginStatus(); startQrLogin();
+  }
+}
+
 function setLoginMode(isInitialized) {
+  if (loginRole === "accountant") return;
   const wrap = document.getElementById("setupAdmCodeWrap");
   if (isInitialized) {
     wrap.classList.add("hidden");
     document.getElementById("admCodeInput").value = "";
-    document.getElementById("loginSubtitle").textContent = "أدخل كلمة مرور المشرف المحفوظة للدخول";
+    document.getElementById("loginSubtitle").textContent = "أدخل كلمة مرور المشرف أو صوّر QR من الجوال";
     document.getElementById("passLabel").textContent = "كلمة مرور المشرف";
     document.getElementById("loginBtn").textContent = "🔓 دخول المشرف";
   } else {
@@ -895,15 +945,122 @@ function setLoginMode(isInitialized) {
     document.getElementById("loginBtn").textContent = "🛡️ حفظ كلمة المرور والدخول";
   }
 }
+
+function stopQrPolling() {
+  if (qrPollTimer) { clearInterval(qrPollTimer); qrPollTimer = null; }
+  if (qrExpireTimer) { clearInterval(qrExpireTimer); qrExpireTimer = null; }
+}
+
+async function startQrLogin() {
+  stopQrPolling();
+  const box = document.getElementById("qrBox");
+  const st = document.getElementById("qrStatusText");
+  if (!box || !st) return;
+  st.textContent = "⏳ جاري توليد باركود جديد...";
+  box.innerHTML = "";
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-qr-new?t=${Date.now()}`);
+    const data = await res.json();
+    if (!res.ok || !data.qrText) { st.textContent = "❌ تعذر توليد الباركود"; return; }
+    qrChallengeId = data.challengeId;
+    if (window.QRCode) {
+      new QRCode(box, { text: data.qrText, width: 170, height: 170, colorDark: "#0f2942", colorLight: "#ffffff" });
+    } else {
+      box.innerHTML = `<div style="font-size:11px;word-break:break-all;">${esc(data.qrText)}</div>`;
+    }
+    qrSecondsLeft = Number(data.expiresIn || 60);
+    st.textContent = `📷 جاهز للمسح (${qrSecondsLeft} ث)`;
+    qrExpireTimer = setInterval(() => {
+      qrSecondsLeft--;
+      if (qrSecondsLeft <= 0) { startQrLogin(); }
+      else { st.textContent = `📷 جاهز للمسح (${qrSecondsLeft} ث)`; }
+    }, 1000);
+    qrPollTimer = setInterval(async () => {
+      if (!qrChallengeId || adminSessionToken) return;
+      try {
+        const pr = await fetch(`${WORKER_URL}/pc-qr-poll?id=${encodeURIComponent(qrChallengeId)}&t=${Date.now()}`);
+        const pd = await pr.json();
+        if (pd.status === "approved" && pd.token) {
+          stopQrPolling();
+          completePcLogin(pd.token, pd.role || "admin", pd.ownerId || "", pd.permissions || {});
+        } else if (pd.status === "expired") {
+          startQrLogin();
+        }
+      } catch (_) {}
+    }, 2000);
+  } catch (_) {
+    st.textContent = "❌ تعذر الاتصال بالسيرفر";
+  }
+}
+
+function applyRolePermissions(role, ownerId, perms) {
+  pcRole = role === "accountant" ? "accountant" : "admin";
+  pcOwnerId = ownerId || (pcRole === "admin" ? "ADM-PC" : "ACC-PC");
+  pcPermissions = perms || {};
+  const isAdm = pcRole === "admin";
+  document.getElementById("roleStatusBadge").textContent = isAdm
+    ? "🟢 المشرف الرئيسي"
+    : `🧮 المحاسب (${pcOwnerId})`;
+
+  // Hide Admin-only views & sidebar buttons for Accountant
+  const adminOnlyViews = ["viewInvUpload", "viewDevices", "viewBroadcast"];
+  adminOnlyViews.forEach(v => {
+    document.querySelectorAll(`.sb-item[data-view="${v}"]`).forEach(b => b.classList.toggle("hidden", !isAdm));
+  });
+  // Inside Security view, hide Admin password & Vault password cards for Accountant
+  const secCards = document.querySelectorAll("#viewSecurity .card");
+  if (secCards.length >= 3) {
+    secCards[1].classList.toggle("hidden", !isAdm);
+    secCards[2].classList.toggle("hidden", !isAdm);
+  }
+  // Granular Accountant permissions if explicitly disabled in devices.json
+  const allowSup = isAdm || perms.allowSupplier !== false;
+  document.querySelectorAll(`.sb-item[data-view="viewSuppliers"]`).forEach(b => b.classList.toggle("hidden", !allowSup));
+  openView("viewCheck", document.querySelector('.sb-item[data-view="viewCheck"]'));
+}
+
+function startSessionHeartbeat() {
+  if (sessionCheckTimer) clearInterval(sessionCheckTimer);
+  sessionCheckTimer = setInterval(async () => {
+    if (!adminSessionToken) return;
+    try {
+      const res = await fetch(`${WORKER_URL}/pc-session-check?t=${Date.now()}`, {
+        headers: { "X-Admin-Session": adminSessionToken }
+      });
+      if (res.status === 403) {
+        lockNow("🔌 تم تسجيل الخروج وإلغاء الربط من تطبيق الجوال");
+      }
+    } catch (_) {}
+  }, 6000);
+}
+
+function completePcLogin(token, role, ownerId, perms) {
+  adminSessionToken = token;
+  stopQrPolling();
+  setLoginMode(true);
+  document.getElementById("loginScreen").classList.add("hidden");
+  document.getElementById("appScreen").classList.remove("hidden");
+  document.getElementById("loginMsg").classList.add("hidden");
+  applyRolePermissions(role, ownerId, perms);
+  startIdleLoop();
+  startSessionHeartbeat();
+  renderTransferTable();
+  renderRecentChecks();
+  runBagSplit();
+  loadInventoryFromR2(false);
+}
+
 function lockNow(reason) {
   adminSessionToken = "";
   vaultUnlocked = false;
   if (idleInterval) clearInterval(idleInterval);
+  if (sessionCheckTimer) clearInterval(sessionCheckTimer);
   document.getElementById("appScreen").classList.add("hidden");
   document.getElementById("loginScreen").classList.remove("hidden");
   document.getElementById("adminPassInput").value = "";
   setLoginMode(true);
   initLoginStatus();
+  startQrLogin();
   if (reason) setMsg("loginMsg", reason, "info");
 }
 function setMsg(id, txt, type) {
@@ -925,25 +1082,22 @@ async function initLoginStatus() {
 async function doAdminLogin() {
   const password = (document.getElementById("adminPassInput").value || "").trim();
   const admCode = (document.getElementById("admCodeInput").value || "").trim();
-  if (password.length < 8) return setMsg("loginMsg", "❌ كلمة المرور يجب أن تكون 8 أحرف/أرقام فأكثر", "err");
+  const accCode = (document.getElementById("accCodeInput").value || "").trim().toUpperCase();
+  if (loginRole === "accountant") {
+    if (!accCode.startsWith("ACC-")) return setMsg("loginMsg", "❌ أدخل كود المحاسب (يبدأ بـ ACC-)", "err");
+    if (password.length < 6) return setMsg("loginMsg", "❌ كلمة مرور المحاسب يجب أن تكون 6 أحرف/أرقام فأكثر", "err");
+  } else {
+    if (password.length < 8) return setMsg("loginMsg", "❌ كلمة المرور يجب أن تكون 8 أحرف/أرقام فأكثر", "err");
+  }
   const btn = document.getElementById("loginBtn"); btn.disabled = true;
   try {
     const res = await fetch(`${WORKER_URL}/admin-login`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password, admCode, ttlMinutes: Math.max(lockMinutes * 2, 30) })
+      body: JSON.stringify({ role: loginRole, password, admCode, accCode, ttlMinutes: 720 })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.token) return setMsg("loginMsg", data.error || "فشل الدخول", "err");
-    adminSessionToken = data.token;
-    setLoginMode(true);
-    document.getElementById("loginScreen").classList.add("hidden");
-    document.getElementById("appScreen").classList.remove("hidden");
-    document.getElementById("loginMsg").classList.add("hidden");
-    startIdleLoop();
-    renderTransferTable();
-    renderRecentChecks();
-    runBagSplit();
-    loadInventoryFromR2(false);
+    completePcLogin(data.token, data.role || loginRole, data.ownerId || accCode || "ADM-PC", data.permissions || {});
   } catch (_) {
     setMsg("loginMsg", "❌ تعذر الاتصال بالسيرفر", "err");
   } finally { btn.disabled = false; }
