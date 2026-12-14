@@ -99,7 +99,52 @@ async function gzipJsonToBase64(obj) {
   return bytesToBase64(new Uint8Array(buf));
 }
 
+function hasR2(env) {
+  return !!(env && env.R2);
+}
+
+async function r2OrGhGetBuffer(env, key) {
+  if (hasR2(env)) {
+    try {
+      const obj = await env.R2.get(key);
+      if (obj) return { ok: true, buffer: await obj.arrayBuffer(), source: "r2" };
+    } catch (_) {}
+  }
+  const ghRes = await ghFetch(env, key);
+  if (ghRes.ok) {
+    return { ok: true, buffer: await ghRes.arrayBuffer(), source: "gh" };
+  }
+  return { ok: false, status: ghRes.status || 404 };
+}
+
+async function putStorageBytes(env, key, bytesOrText, base64ForGh, ghCommitMsg, contentType = "application/octet-stream") {
+  if (hasR2(env)) {
+    await env.R2.put(key, bytesOrText, { httpMetadata: { contentType } });
+    return { ok: true, source: "r2" };
+  }
+  return await ghPutFile(env, key, base64ForGh, ghCommitMsg);
+}
+
+async function deleteStorageKey(env, key, ghCommitMsg) {
+  const tasks = [];
+  if (hasR2(env)) {
+    tasks.push(env.R2.delete(key).catch(() => {}));
+  }
+  tasks.push(ghDeleteFile(env, key, ghCommitMsg).catch(() => ({ ok: false })));
+  await Promise.all(tasks);
+  return { ok: true };
+}
+
 async function fetchInventoryHistory(env) {
+  if (hasR2(env)) {
+    try {
+      const obj = await env.R2.get("inventory_history.json");
+      if (obj) {
+        const arr = await obj.json();
+        if (Array.isArray(arr)) return arr;
+      }
+    } catch (_) {}
+  }
   const res = await ghFetch(env, "inventory_history.json");
   if (!res.ok) return [];
   try {
@@ -115,15 +160,15 @@ async function mergeBatchesToGzipBase64(env, batches, preloadedMap = {}) {
   const fetched = await Promise.all(ordered.map(async (b) => {
     if (preloadedMap[b.id]) return preloadedMap[b.id];
     if (!b.fileName) return [];
-    const res = await ghFetch(env, b.fileName);
+    const res = await r2OrGhGetBuffer(env, b.fileName);
     if (!res.ok) return [];
     try {
       if (b.fileName.endsWith(".json.gz")) {
-        const buf = await res.arrayBuffer();
-        const arr = await gunzipToJson(new Uint8Array(buf));
+        const arr = await gunzipToJson(new Uint8Array(res.buffer));
         return Array.isArray(arr) ? arr : [];
       }
-      const arr = await res.json();
+      const txt = new TextDecoder().decode(res.buffer);
+      const arr = JSON.parse(txt);
       return Array.isArray(arr) ? arr : [];
     } catch (_) {
       return [];
@@ -180,6 +225,15 @@ async function writeTransferSheetsList(env, normId, list) {
 
 async function readQuickPrintList(env, normId) {
   const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  if (hasR2(env)) {
+    try {
+      const obj = await env.R2.get(`qp/${normId}.json`);
+      if (obj) {
+        const arr = await obj.json();
+        return Array.isArray(arr) ? arr.filter(x => Number(x && x.createdAt ? x.createdAt : Date.now()) >= cutoff) : [];
+      }
+    } catch (_) {}
+  }
   if (env.LOCKS) {
     const raw = await env.LOCKS.get(`qp_${normId}`);
     if (!raw) return [];
@@ -201,11 +255,19 @@ async function readQuickPrintList(env, normId) {
 }
 
 async function writeQuickPrintList(env, normId, deviceList, msg) {
+  if (hasR2(env)) {
+    if (!deviceList.length) {
+      await env.R2.delete(`qp/${normId}.json`).catch(() => {});
+    } else {
+      await env.R2.put(`qp/${normId}.json`, JSON.stringify(deviceList), { httpMetadata: { contentType: "application/json" } });
+    }
+    return true;
+  }
   if (env.LOCKS) {
     if (!deviceList.length) {
       await env.LOCKS.delete(`qp_${normId}`);
     } else {
-      await env.LOCKS.put(`qp_${normId}`, JSON.stringify(deviceList), { expirationTtl: 3600 });
+      await env.LOCKS.put(`qp_${normId}`, JSON.stringify(deviceList), { expirationTtl: 7 * 24 * 60 * 60 });
     }
     return true;
   }
@@ -247,6 +309,63 @@ async function verifyDevice(env, deviceId, clientKey) {
   return { ok: true, device: found };
 }
 
+
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function hmacSign(secret, payload) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function getAdminSigningSecret(env) {
+  return String(env.ADMIN_SECRET || env.GITHUB_TOKEN || "transfer-admin-fallback-key");
+}
+
+async function createAdminSessionToken(env, ttlMinutes = 15) {
+  const mins = Math.max(1, Math.min(240, Number(ttlMinutes) || 15));
+  const exp = Date.now() + mins * 60 * 1000;
+  const nonce = Math.random().toString(36).slice(2, 10);
+  const payload = `${exp}.${nonce}`;
+  const sig = await hmacSign(getAdminSigningSecret(env), payload);
+  return { token: `${payload}.${sig}`, exp };
+}
+
+async function verifyAdminSessionToken(env, token) {
+  if (!token || typeof token !== "string") return false;
+  const parts = token.trim().split(".");
+  if (parts.length !== 3) return false;
+  const [expStr, nonce, sig] = parts;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || Date.now() > exp) return false;
+  const expected = await hmacSign(getAdminSigningSecret(env), `${expStr}.${nonce}`);
+  return sig === expected;
+}
+
+const ADMIN_PC_DEVICE = {
+  deviceId: "ADM-PC",
+  label: "المشرف (ويندوز)",
+  deviceRole: "admin",
+  allowInventory: true,
+  allowInventoryUpload: true,
+  allowInventoryDelete: true,
+  allowBranchVouchers: true,
+  allowWhatsAppShare: true,
+  allowTransferTab: true,
+  allowShowItemImages: true,
+  allowCost: true,
+  allowSupplier: true
+};
+
 const STATIC_DOCS_ASSETS = {
   "/": { path: "docs/index.html", type: "text/html; charset=utf-8" },
   "/index.html": { path: "docs/index.html", type: "text/html; charset=utf-8" },
@@ -254,7 +373,10 @@ const STATIC_DOCS_ASSETS = {
   "/manifest.json": { path: "docs/manifest.json", type: "application/json; charset=utf-8" },
   "/logo_watermark.png": { path: "docs/logo_watermark.png", type: "image/png" },
   "/bg_logo.png": { path: "docs/bg_logo.png", type: "image/png" },
-  "/apple-touch-icon.png": { path: "docs/apple-touch-icon.png", type: "image/png" }
+  "/apple-touch-icon.png": { path: "docs/apple-touch-icon.png", type: "image/png" },
+  "/admin.html": { path: "docs/admin.html", type: "text/html; charset=utf-8" },
+  "/manifest-admin.json": { path: "docs/manifest-admin.json", type: "application/json; charset=utf-8" },
+  "/admin-icon.png": { path: "docs/admin-icon.png", type: "image/png" }
 };
 
 export default {
@@ -289,9 +411,161 @@ export default {
         });
       }
     }
+    const adminSessionHdr = (request.headers.get("X-Admin-Session") || "").trim();
+    const isAdminSessionValid = await verifyAdminSessionToken(env, adminSessionHdr);
+    const clientIp = (request.headers.get("CF-Connecting-IP") || "pc").trim();
+
+    if (url.pathname === "/admin-status" && request.method === "GET") {
+      let initialized = Boolean(env.ADMIN_PASSWORD && String(env.ADMIN_PASSWORD).trim());
+      let lockedMinutesLeft = 0;
+      if (env.LOCKS) {
+        const cfgRaw = await env.LOCKS.get("admin_pass_cfg");
+        if (cfgRaw) initialized = true;
+        const failRaw = await env.LOCKS.get(`admin_fail_${clientIp}`);
+        if (failRaw) {
+          try {
+            const fObj = JSON.parse(failRaw);
+            if (fObj.lockedUntil && Date.now() < fObj.lockedUntil) {
+              lockedMinutesLeft = Math.ceil((fObj.lockedUntil - Date.now()) / 60000);
+            }
+          } catch (_) {}
+        }
+      }
+      return new Response(JSON.stringify({ initialized, lockedMinutesLeft }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/admin-login" && request.method === "POST") {
+      if (!env.LOCKS) {
+        return new Response(JSON.stringify({ error: "KV LOCKS غير مربوط" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const failKey = `admin_fail_${clientIp}`;
+      const failRaw = await env.LOCKS.get(failKey);
+      let failObj = { count: 0, lockedUntil: 0 };
+      if (failRaw) {
+        try { failObj = JSON.parse(failRaw); } catch (_) {}
+      }
+      if (failObj.lockedUntil && Date.now() < failObj.lockedUntil) {
+        const mins = Math.ceil((failObj.lockedUntil - Date.now()) / 60000);
+        return new Response(JSON.stringify({ error: `🔒 تم حظر المحاولات مؤقتاً لمدة ${mins} دقيقة لحماية حساب المشرف` }), {
+          status: 429,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+
+      const body = await request.json().catch(() => ({}));
+      const password = String(body.password || "").trim();
+      const admCode = String(body.admCode || "").trim().toUpperCase();
+      const ttlMinutes = Number(body.ttlMinutes || 15);
+      if (password.length < 8) {
+        return new Response(JSON.stringify({ error: "كلمة مرور المشرف يجب أن تكون 8 أحرف/أرقام على الأقل" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+
+      const cfgRaw = await env.LOCKS.get("admin_pass_cfg");
+      if (!cfgRaw && !(env.ADMIN_PASSWORD && String(env.ADMIN_PASSWORD).trim())) {
+        // First-time setup: verify admCode is an active ADM- device in devices.json
+        if (!admCode.startsWith("ADM-")) {
+          return new Response(JSON.stringify({ error: "أدخل كود المشرف (يبدأ بـ ADM-) لتعيين كلمة المرور لأول مرة" }), {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const devCheck = await verifyDevice(env, admCode, "android_app");
+        if (!devCheck.ok) {
+          return new Response(JSON.stringify({ error: devCheck.reason || "كود المشرف غير صحيح" }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+        const hash = await sha256Hex(`${salt}:${password}`);
+        await env.LOCKS.put("admin_pass_cfg", JSON.stringify({ salt, hash }));
+        await env.LOCKS.delete(failKey);
+        const sess = await createAdminSessionToken(env, ttlMinutes);
+        return new Response(JSON.stringify({ ok: true, setup: true, ...sess }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+
+      let valid = false;
+      if (cfgRaw) {
+        const cfg = JSON.parse(cfgRaw);
+        const calc = await sha256Hex(`${cfg.salt}:${password}`);
+        valid = (calc === cfg.hash);
+      } else if (env.ADMIN_PASSWORD && String(env.ADMIN_PASSWORD).trim()) {
+        valid = (password === String(env.ADMIN_PASSWORD).trim());
+      }
+
+      if (!valid) {
+        const nextCount = (failObj.count || 0) + 1;
+        const lockedUntil = nextCount >= 5 ? (Date.now() + 15 * 60 * 1000) : 0;
+        await env.LOCKS.put(failKey, JSON.stringify({ count: nextCount, lockedUntil }), { expirationTtl: 1800 });
+        const msg = lockedUntil
+          ? "🔒 5 محاولات خاطئة! تم حظر الدخول لمدة 15 دقيقة."
+          : `❌ كلمة المرور غير صحيحة (متبقي ${5 - nextCount} محاولات)`;
+        return new Response(JSON.stringify({ error: msg }), {
+          status: lockedUntil ? 429 : 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+
+      await env.LOCKS.delete(failKey);
+      const sess = await createAdminSessionToken(env, ttlMinutes);
+      return new Response(JSON.stringify({ ok: true, ...sess }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (url.pathname === "/admin-change-pass" && request.method === "POST") {
+      if (!isAdminSessionValid) {
+        return new Response(JSON.stringify({ error: "انتهت جلسة المشرف — أعد تسجيل الدخول" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const body = await request.json().catch(() => ({}));
+      const newPass = String(body.newPassword || "").trim();
+      if (newPass.length < 8) {
+        return new Response(JSON.stringify({ error: "كلمة المرور الجديدة يجب أن تكون 8 أحرف/أرقام على الأقل" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const hash = await sha256Hex(`${salt}:${newPass}`);
+      await env.LOCKS.put("admin_pass_cfg", JSON.stringify({ salt, hash }));
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+    }
+
+    if (url.pathname === "/admin-devices") {
+      if (!isAdminSessionValid) {
+        return new Response(JSON.stringify({ error: "انتهت جلسة المشرف — أعد تسجيل الدخول" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      if (request.method === "GET") {
+        const res = await ghFetch(env, "devices.json");
+        if (!res.ok) return new Response(JSON.stringify({ devices: [] }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        const devices = await res.json().catch(() => []);
+        return new Response(JSON.stringify({ devices: Array.isArray(devices) ? devices : [] }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      if (request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const devices = Array.isArray(body.devices) ? body.devices : null;
+        if (!devices) return new Response(JSON.stringify({ error: "بيانات الأجهزة غير صالحة" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        const putRes = await ghPutFile(env, "devices.json", toBase64Utf8(JSON.stringify(devices, null, 2)), "Update devices & permissions from Windows Admin");
+        return new Response(JSON.stringify({ ok: putRes.ok }), {
+          status: putRes.ok ? 200 : 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+    }
+
     const deviceId = request.headers.get("X-Device-Id") || url.searchParams.get("deviceId") || "";
     const clientKey = request.headers.get("X-Client-Key") || "";
-    const auth = await verifyDevice(env, deviceId, clientKey);
+    const auth = isAdminSessionValid ? { ok: true, device: ADMIN_PC_DEVICE } : await verifyDevice(env, deviceId, clientKey);
 
     if (url.pathname === "/transfer-sheets") {
       let devId = (auth.ok && auth.device ? (auth.device.deviceId || "") : "").trim().toUpperCase();
@@ -457,12 +731,37 @@ export default {
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
+      const ifNoneMatch = (request.headers.get("If-None-Match") || "").trim();
+      if (hasR2(env)) {
+        try {
+          const obj = await env.R2.get("inventory_fast.json.gz");
+          if (obj) {
+            const etag = obj.httpEtag || (`"${obj.etag || obj.uploaded?.getTime?.() || ""}"`);
+            if (ifNoneMatch && etag && ifNoneMatch === etag) {
+              return new Response(null, { status: 304, headers: { ...corsHeaders, "ETag": etag } });
+            }
+            return new Response(obj.body, {
+              status: 200,
+              headers: {
+                ...corsHeaders,
+                "Content-Type": "application/gzip",
+                ...(etag ? { "ETag": etag } : {}),
+                "Cache-Control": "no-store"
+              }
+            });
+          }
+        } catch (_) {}
+      }
       const invRes = await ghFetch(env, "inventory_fast.json.gz");
       if (!invRes.ok) {
         return new Response(JSON.stringify({ error: "تعذر تحميل المخزون" }), {
-          status: invRes.status,
+          status: invRes.status || 404,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
+      }
+      const etag = invRes.headers.get("ETag") || "";
+      if (ifNoneMatch && etag && ifNoneMatch === etag) {
+        return new Response(null, { status: 304, headers: { ...corsHeaders, "ETag": etag } });
       }
       const buf = await invRes.arrayBuffer();
       return new Response(buf, {
@@ -470,6 +769,7 @@ export default {
         headers: {
           ...corsHeaders,
           "Content-Type": "application/gzip",
+          ...(etag ? { "ETag": etag } : {}),
           "Cache-Control": "no-store"
         }
       });
@@ -484,6 +784,21 @@ export default {
       }
       const key = (url.searchParams.get("key") || "").trim();
       if (!key) return new Response(null, { status: 404, headers: corsHeaders });
+      if (hasR2(env)) {
+        try {
+          const r2Img = await env.R2.get(`item_images/${key}.jpg`);
+          if (r2Img) {
+            return new Response(await r2Img.arrayBuffer(), {
+              status: 200,
+              headers: {
+                ...corsHeaders,
+                "Content-Type": "image/jpeg",
+                "Cache-Control": "private, max-age=3600"
+              }
+            });
+          }
+        } catch (_) {}
+      }
       const idxRes = await ghFetch(env, "item_images_index.json");
       if (!idxRes.ok) return new Response(null, { status: 404, headers: corsHeaders });
       const idx = await idxRes.json();
@@ -517,6 +832,13 @@ export default {
         });
       }
       const remotePath = `item_images/${key}.jpg`;
+      if (hasR2(env)) {
+        await env.R2.put(remotePath, base64ToBytes(imageBase64), { httpMetadata: { contentType: "image/jpeg" } });
+        return new Response(JSON.stringify({ ok: true, path: remotePath, storage: "r2" }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
       const upImg = await ghPutFile(env, remotePath, imageBase64, `Upload item image ${key} from iPhone`);
       if (!upImg.ok) {
         return new Response(JSON.stringify({ error: "تأكد أن التوكن يملك صلاحية الكتابة (Read & write)" }), {
@@ -834,11 +1156,12 @@ export default {
         } catch (_) {}
       }
 
+      const histJsonStr = JSON.stringify(allBatches, null, 2);
       const [upBatchRes, upHistRes, upFastRes] = await Promise.all([
-        ghPutFile(env, batchFile, gzipBase64, `Upload batch ${rawLabel} from iPhone Web`),
-        ghPutFile(env, "inventory_history.json", toBase64Utf8(JSON.stringify(allBatches, null, 2)), `Update inventory history (${rawLabel})`),
-        ghPutFile(env, "inventory_fast.json.gz", mergedGzB64, `Publish inventory (${totalCount} items) from iPhone Web (${auth.device.label || devId})`),
-        ...oldToDelete.filter(b => b.fileName).map(b => ghDeleteFile(env, b.fileName, `Replace old batch ${b.id}`))
+        putStorageBytes(env, batchFile, base64ToBytes(gzipBase64), gzipBase64, `Upload batch ${rawLabel} from iPhone Web`, "application/gzip"),
+        putStorageBytes(env, "inventory_history.json", histJsonStr, toBase64Utf8(histJsonStr), `Update inventory history (${rawLabel})`, "application/json"),
+        putStorageBytes(env, "inventory_fast.json.gz", base64ToBytes(mergedGzB64), mergedGzB64, `Publish inventory (${totalCount} items) from iPhone Web (${auth.device.label || devId})`, "application/gzip"),
+        ...oldToDelete.filter(b => b.fileName).map(b => deleteStorageKey(env, b.fileName, `Replace old batch ${b.id}`))
       ]);
 
       const ok = upBatchRes.ok && upHistRes.ok && upFastRes.ok;
@@ -880,13 +1203,13 @@ export default {
         const target = batches.find(b => b.id === batchId);
         const remaining = batches.filter(b => b.id !== batchId);
         if (target && target.fileName) {
-          await ghDeleteFile(env, target.fileName, `Delete inventory batch ${target.label || batchId} from iPhone Web`);
+          await deleteStorageKey(env, target.fileName, `Delete inventory batch ${target.label || batchId} from iPhone Web`);
         }
         if (remaining.length === 0) {
           await Promise.all([
-            ghDeleteFile(env, "inventory_history.json", `Clear inventory history from iPhone Web (${auth.device.label || devId})`),
-            ghDeleteFile(env, "inventory_fast.json.gz", `Delete inventory_fast permanently from iPhone Web (${auth.device.label || devId})`),
-            ghDeleteFile(env, "inventory.xlsx", `Delete inventory.xlsx permanently from iPhone Web`)
+            deleteStorageKey(env, "inventory_history.json", `Clear inventory history from iPhone Web (${auth.device.label || devId})`),
+            deleteStorageKey(env, "inventory_fast.json.gz", `Delete inventory_fast permanently from iPhone Web (${auth.device.label || devId})`),
+            deleteStorageKey(env, "inventory.xlsx", `Delete inventory.xlsx permanently from iPhone Web`)
           ]);
           return new Response(JSON.stringify({ ok: true, deletedAll: true, batches: [], count: 0 }), {
             status: 200,
@@ -894,9 +1217,10 @@ export default {
           });
         }
         const merged = await mergeBatchesToGzipBase64(env, remaining);
+        const remJsonStr = JSON.stringify(remaining, null, 2);
         const [histRes, fastRes] = await Promise.all([
-          ghPutFile(env, "inventory_history.json", toBase64Utf8(JSON.stringify(remaining, null, 2)), `Remove batch ${batchId} from history`),
-          ghPutFile(env, "inventory_fast.json.gz", merged.gzB64, `Rebuild inventory (${merged.count} items) after batch delete`)
+          putStorageBytes(env, "inventory_history.json", remJsonStr, toBase64Utf8(remJsonStr), `Remove batch ${batchId} from history`, "application/json"),
+          putStorageBytes(env, "inventory_fast.json.gz", base64ToBytes(merged.gzB64), merged.gzB64, `Rebuild inventory (${merged.count} items) after batch delete`, "application/gzip")
         ]);
         const ok = histRes.ok && fastRes.ok;
         return new Response(JSON.stringify({
@@ -911,10 +1235,10 @@ export default {
       }
 
       const delCalls = [
-        ...batches.filter(b => b.fileName).map(b => ghDeleteFile(env, b.fileName, `Delete batch ${b.id} permanently`)),
-        ghDeleteFile(env, "inventory_history.json", `Delete inventory_history permanently from iPhone Web (${auth.device.label || devId})`),
-        ghDeleteFile(env, "inventory_fast.json.gz", `Delete inventory_fast permanently from iPhone Web (${auth.device.label || devId})`),
-        ghDeleteFile(env, "inventory.xlsx", `Delete inventory.xlsx permanently from iPhone Web`)
+        ...batches.filter(b => b.fileName).map(b => deleteStorageKey(env, b.fileName, `Delete batch ${b.id} permanently`)),
+        deleteStorageKey(env, "inventory_history.json", `Delete inventory_history permanently from iPhone Web (${auth.device.label || devId})`),
+        deleteStorageKey(env, "inventory_fast.json.gz", `Delete inventory_fast permanently from iPhone Web (${auth.device.label || devId})`),
+        deleteStorageKey(env, "inventory.xlsx", `Delete inventory.xlsx permanently from iPhone Web`)
       ];
       await Promise.all(delCalls);
       return new Response(JSON.stringify({ ok: true, deletedAll: true, batches: [], count: 0 }), {

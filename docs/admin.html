@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مراكز السعر المنافس (مشرف) — لوحة التحكم</title>
+  <link rel="manifest" href="manifest-admin.json" />
+  <link rel="icon" type="image/png" href="admin-icon.png" />
+  <meta name="theme-color" content="#0f2942" />
+  <style>
+    :root {
+      --bg: #f1f5f9; --card: #ffffff; --navy: #0f2942; --navy2: #1e3a5f;
+      --green: #107c41; --red: #b91c1c; --amber: #b45309; --border: #cbd5e1;
+      --text: #0f172a; --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: "Segoe UI", Tahoma, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .hidden { display: none !important; }
+    .login-wrap {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #0b172a 0%, #102a43 100%); padding: 20px;
+    }
+    .login-card {
+      width: 100%; max-width: 430px; background: #fff; border-radius: 18px;
+      padding: 28px; box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+    }
+    .login-logo { width: 84px; height: 84px; border-radius: 18px; display: block; margin: 0 auto 12px; object-fit: cover; }
+    h1, h2, h3 { margin: 0; }
+    .topbar {
+      background: var(--navy); color: #fff; padding: 12px 22px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      position: sticky; top: 0; z-index: 50; box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; }
+    .brand img { width: 34px; height: 34px; border-radius: 8px; }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      background: rgba(255,255,255,0.13); padding: 6px 12px; border-radius: 999px;
+      font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .container { max-width: 1220px; margin: 20px auto; padding: 0 18px 40px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .tab-btn {
+      border: 1px solid var(--border); background: #fff; color: var(--navy);
+      padding: 10px 18px; border-radius: 12px; font-weight: 800; font-size: 14px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .card {
+      background: var(--card); border: 1px solid #e2e8f0; border-radius: 16px;
+      padding: 18px; box-shadow: 0 4px 16px rgba(15,23,42,0.05); margin-bottom: 16px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    label { display: block; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 5px; }
+    input, select {
+      width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px;
+      font-size: 14px; background: #fff; outline: none;
+    }
+    input:focus, select:focus { border-color: var(--navy); }
+    .btn {
+      border: 0; border-radius: 10px; padding: 10px 16px; font-size: 13.5px; font-weight: 800;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--navy); color: #fff; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-amber { background: #d97706; color: #fff; }
+    .btn-ghost { background: #e2e8f0; color: #0f172a; }
+    .dropzone {
+      border: 2px dashed #94a3b8; border-radius: 14px; padding: 22px; text-align: center;
+      background: #f8fafc; cursor: pointer; transition: 0.15s;
+    }
+    .dropzone.drag { border-color: var(--green); background: #ecfdf5; }
+    .msg { padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; margin-top: 10px; }
+    .msg.ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .msg.err { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .msg.info { background: #e0f2fe; color: #075985; border: 1px solid #7dd3fc; }
+    .batch-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; margin-top: 8px;
+    }
+    .dev-card {
+      border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; margin-bottom: 12px; background: #fff;
+    }
+    .dev-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px; }
+    .perm-chip {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .perm-chip.on { background: #ecfdf5; border-color: #34d399; color: #065f46; }
+    .perm-chip.off { background: #f8fafc; border-color: #cbd5e1; color: #64748b; }
+  </style>
+</head>
+<body>
+
+<div id="loginScreen" class="login-wrap">
+  <div class="login-card">
+    <img src="admin-icon.png" class="login-logo" alt="Logo" />
+    <h2 style="text-align:center; color:var(--navy); margin-bottom:4px;">مراكز السعر المنافس (مشرف)</h2>
+    <p id="loginSubtitle" style="text-align:center; color:var(--muted); font-size:13px; margin-bottom:18px;">لوحة تحكم المشرف المحمية للكمبيوتر</p>
+
+    <div id="setupAdmCodeWrap" class="hidden" style="margin-bottom:12px;">
+      <label>كود المشرف (للتفعيل أول مرة فقط)</label>
+      <input id="admCodeInput" type="text" placeholder="مثال: ADM-..." autocomplete="off" />
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <label id="passLabel">كلمة مرور المشرف</label>
+      <input id="adminPassInput" type="password" placeholder="أدخل كلمة المرور (8 أحرف/أرقام فأكثر)" onkeydown="if(event.key==='Enter') doAdminLogin()" />
+    </div>
+
+    <div style="margin-bottom:14px;">
+      <label>وقت القفل التلقائي عند عدم الاستخدام</label>
+      <select id="loginLockSelect" onchange="saveLockMinutes(this.value)">
+        <option value="5">5 دقائق</option>
+        <option value="10" selected>10 دقائق</option>
+        <option value="15">15 دقيقة</option>
+        <option value="30">30 دقيقة</option>
+        <option value="60">ساعة واحدة</option>
+      </select>
+    </div>
+
+    <button id="loginBtn" class="btn btn-primary" style="width:100%; padding:12px;" onclick="doAdminLogin()">🔓 دخول آمن</button>
+    <div id="loginMsg" class="msg hidden"></div>
+    <p style="font-size:11.5px; color:var(--muted); text-align:center; margin-top:12px;">
+      🛡️ محمي بتشفير الجلسة + حظر تلقائي 15 دقيقة بعد 5 محاولات خاطئة
+    </p>
+  </div>
+</div>
+
+<div id="appScreen" class="hidden">
+  <div class="topbar">
+    <div class="brand">
+      <img src="admin-icon.png" alt="Logo" />
+      <span>مراكز السعر المنافس (مشرف) — ويندوز</span>
+    </div>
+    <div class="top-actions">
+      <span class="pill" id="idleTimerPill">⏱️ قفل تلقائي: 10:00</span>
+      <button id="installPwaBtn" class="btn btn-green hidden" onclick="installWindowsApp()">💻 تثبيت كبرنامج</button>
+      <a href="vouchers.html" target="_blank" class="btn btn-amber" style="text-decoration:none;">🖨️ صفحة الطباعة والواتس</a>
+      <button class="btn btn-red" onclick="lockNow('🔒 تم قفل لوحة المشرف يدوياً')">🔒 قفل الآن</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="tabs">
+      <button id="tabBtnInv" class="tab-btn active" onclick="switchTab('inv')">📦 رفع ودمج المخزون (R2)</button>
+      <button id="tabBtnDevs" class="tab-btn" onclick="switchTab('devs')">👥 الأجهزة والصلاحيات</button>
+      <button id="tabBtnSec" class="tab-btn" onclick="switchTab('sec')">🛡️ الأمان والقفل التلقائي</button>
+    </div>
+
+    <!-- Tab 1: Inventory Upload & Merge -->
+    <div id="tabInv">
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="color:var(--navy); margin-bottom:10px;">📤 رفع مخزون واحد (Excel)</h3>
+          <div style="margin-bottom:10px;">
+            <label>اسم المستودع / الفرع</label>
+            <input id="singleLabelInput" type="text" placeholder="مثال: مستودع الخمرة أو الفرع الرئيسي" />
+          </div>
+          <div style="margin-bottom:10px;">
+            <label>طريقة النشر</label>
+            <select id="singleMergeMode">
+              <option value="merge">دمج مع المخزون الموجود</option>
+              <option value="replace">استبدال كل المخزون بهذا الملف</option>
+            </select>
+          </div>
+          <div id="singleDrop" class="dropzone" onclick="document.getElementById('singleFileInput').click()">
+            <div style="font-size:26px;">📄</div>
+            <div style="font-weight:800; margin-top:4px;">اسحب ملف الإكسل هنا أو اضغط للاختيار</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:4px;">يسحب تلقائياً: الباركود، الصنف، رقم المورد (6 أرقام)، اسم المورد، الأسعار والتواريخ</div>
+            <input id="singleFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleSingleExcel(this.files[0])" />
+          </div>
+          <div id="singleStatus" class="msg hidden"></div>
+        </div>
+
+        <div class="card">
+          <h3 style="color:var(--navy); margin-bottom:10px;">🔗 دمج ملف البيانات + ملف الباركود ورقم المورد</h3>
+          <div style="margin-bottom:8px;">
+            <label>اسم المستودع</label>
+            <input id="mergeLabelInput" type="text" placeholder="مثال: المخزون الشامل" />
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+            <div>
+              <label>1. ملف البيانات</label>
+              <input id="mergeDataFile" type="file" accept=".xlsx,.xls,.csv" />
+            </div>
+            <div>
+              <label>2. ملف الباركود + رقم المورد</label>
+              <input id="mergeBarcodeFile" type="file" accept=".xlsx,.xls,.csv" />
+            </div>
+          </div>
+          <div style="margin-bottom:10px;">
+            <label>طريقة النشر</label>
+            <select id="mergePublishMode">
+              <option value="merge">دمج مع المخزون الموجود</option>
+              <option value="replace">استبدال كل المخزون</option>
+            </select>
+          </div>
+          <button class="btn btn-green" style="width:100%;" onclick="handleTwoFileMerge()">🚀 دمج ونشر إلى Cloudflare R2</button>
+          <div id="mergeStatus" class="msg hidden"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+          <h3 style="color:var(--navy);">🗂️ المخزونات المرفوعة حالياً</h3>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-ghost" onclick="loadBatches()">🔄 تحديث</button>
+            <button class="btn btn-red" onclick="deleteAllBatches()">🗑️ حذف كل المخزون نهائياً</button>
+          </div>
+        </div>
+        <div id="batchesList"><div style="color:var(--muted); font-size:13px;">جاري التحميل...</div></div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Devices & Permissions -->
+    <div id="tabDevs" class="hidden">
+      <div class="card">
+        <h3 style="color:var(--navy); margin-bottom:10px;">➕ إضافة جهاز جديد</h3>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; align-items:end;">
+          <div>
+            <label>كود الجهاز</label>
+            <input id="newDevId" type="text" placeholder="ACC-01 أو STF-05" />
+          </div>
+          <div>
+            <label>اسم الموظف / الجهاز</label>
+            <input id="newDevLabel" type="text" placeholder="مثال: جهاز المحاسب" />
+          </div>
+          <div>
+            <label>التصنيف</label>
+            <select id="newDevRole">
+              <option value="accountant">محاسب (ACC-)</option>
+              <option value="employee">موظف (STF-)</option>
+              <option value="web">متصفح ويب/آيفون (WEB-)</option>
+            </select>
+          </div>
+          <button class="btn btn-green" onclick="addNewDevice()">➕ إضافة وحفظ</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+          <h3 style="color:var(--navy);">👥 إدارة صلاحيات الأجهزة</h3>
+          <div style="display:flex; gap:8px; flex:1; max-width:460px;">
+            <input id="devSearchInput" type="text" placeholder="بحث بالكود أو الاسم..." oninput="renderDevices()" />
+            <button class="btn btn-primary" onclick="saveDevicesToCloud()">💾 حفظ التغييرات</button>
+          </div>
+        </div>
+        <div id="devsStatus" class="msg hidden" style="margin-bottom:10px;"></div>
+        <div id="devicesContainer"></div>
+      </div>
+    </div>
+
+    <!-- Tab 3: Security & Auto-Lock -->
+    <div id="tabSec" class="hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="color:var(--navy); margin-bottom:10px;">⏱️ مؤقت القفل التلقائي</h3>
+          <p style="font-size:13px; color:var(--muted);">يقفل اللوحة تلقائياً ويمسح الجلسة إذا تركت الكمبيوتر بدون استخدام.</p>
+          <select id="secLockSelect" onchange="saveLockMinutes(this.value)">
+            <option value="5">5 دقائق</option>
+            <option value="10">10 دقائق</option>
+            <option value="15">15 دقيقة</option>
+            <option value="30">30 دقيقة</option>
+            <option value="60">ساعة واحدة</option>
+          </select>
+        </div>
+        <div class="card">
+          <h3 style="color:var(--navy); margin-bottom:10px;">🔑 تغيير كلمة مرور المشرف</h3>
+          <div style="margin-bottom:10px;">
+            <label>كلمة المرور الجديدة (8 أحرف/أرقام فأكثر)</label>
+            <input id="newAdminPassInput" type="password" placeholder="أدخل كلمة مرور قوية" />
+          </div>
+          <button class="btn btn-primary" onclick="changeAdminPassword()">💾 تحديث كلمة المرور</button>
+          <div id="secStatus" class="msg hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const WORKER_URL = "https://transfer-api.netflix737477.workers.dev";
+let adminSessionToken = "";
+let lockMinutes = Number(localStorage.getItem("adm_lock_mins") || 10);
+let idleSecondsLeft = lockMinutes * 60;
+let idleInterval = null;
+let allDevices = [];
+let deferredPrompt = null;
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById("installPwaBtn").classList.remove("hidden");
+});
+
+async function installWindowsApp() {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  document.getElementById("installPwaBtn").classList.add("hidden");
+}
+
+function saveLockMinutes(val) {
+  lockMinutes = Math.max(5, Number(val) || 10);
+  localStorage.setItem("adm_lock_mins", String(lockMinutes));
+  document.getElementById("loginLockSelect").value = String(lockMinutes);
+  document.getElementById("secLockSelect").value = String(lockMinutes);
+  resetIdleTimer();
+}
+
+function resetIdleTimer() {
+  idleSecondsLeft = lockMinutes * 60;
+  updateIdleDisplay();
+}
+
+function updateIdleDisplay() {
+  const m = String(Math.floor(idleSecondsLeft / 60)).padStart(2, "0");
+  const s = String(idleSecondsLeft % 60).padStart(2, "0");
+  const el = document.getElementById("idleTimerPill");
+  if (el) el.textContent = `⏱️ قفل تلقائي: ${m}:${s}`;
+}
+
+["mousemove", "mousedown", "keydown", "scroll", "touchstart"].forEach(ev => {
+  window.addEventListener(ev, () => {
+    if (adminSessionToken) resetIdleTimer();
+  }, { passive: true });
+});
+
+function startIdleLoop() {
+  if (idleInterval) clearInterval(idleInterval);
+  resetIdleTimer();
+  idleInterval = setInterval(() => {
+    if (!adminSessionToken) return;
+    idleSecondsLeft--;
+    updateIdleDisplay();
+    if (idleSecondsLeft <= 0) {
+      lockNow("⏱️ تم القفل التلقائي لانتهاء وقت الخمول حمايةً للنظام");
+    }
+  }, 1000);
+}
+
+function lockNow(reason) {
+  adminSessionToken = "";
+  if (idleInterval) clearInterval(idleInterval);
+  document.getElementById("appScreen").classList.add("hidden");
+  document.getElementById("loginScreen").classList.remove("hidden");
+  document.getElementById("adminPassInput").value = "";
+  if (reason) setMsg("loginMsg", reason, "info");
+}
+
+function setMsg(id, txt, type) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = txt;
+  el.className = "msg " + (type || "info");
+  el.classList.remove("hidden");
+}
+
+async function initLoginStatus() {
+  saveLockMinutes(lockMinutes);
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-status?t=${Date.now()}`);
+    const data = await res.json();
+    if (!data.initialized) {
+      document.getElementById("setupAdmCodeWrap").classList.remove("hidden");
+      document.getElementById("loginSubtitle").textContent = "إعداد أول مرة: أدخل كود المشرف (ADM-) واختر كلمة مرور قوية";
+      document.getElementById("passLabel").textContent = "تعيين كلمة مرور المشرف الجديدة";
+      document.getElementById("loginBtn").textContent = "🛡️ حفظ كلمة المرور والدخول";
+    }
+    if (data.lockedMinutesLeft > 0) {
+      setMsg("loginMsg", `🔒 المحاولات محظورة مؤقتاً لمدة ${data.lockedMinutesLeft} دقيقة.`, "err");
+    }
+  } catch (_) {}
+}
+
+async function doAdminLogin() {
+  const password = (document.getElementById("adminPassInput").value || "").trim();
+  const admCode = (document.getElementById("admCodeInput").value || "").trim().toUpperCase();
+  if (password.length < 8) {
+    setMsg("loginMsg", "❌ كلمة المرور يجب أن تكون 8 أحرف/أرقام على الأقل", "err");
+    return;
+  }
+  const btn = document.getElementById("loginBtn");
+  btn.disabled = true;
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password, admCode, ttlMinutes: Math.max(lockMinutes * 2, 30) })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.token) {
+      setMsg("loginMsg", data.error || "فشل الدخول", "err");
+      return;
+    }
+    adminSessionToken = data.token;
+    document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("appScreen").classList.remove("hidden");
+    document.getElementById("loginMsg").classList.add("hidden");
+    startIdleLoop();
+    loadBatches();
+    loadDevices();
+  } catch (e) {
+    setMsg("loginMsg", "❌ تعذر الاتصال بالسيرفر", "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function switchTab(tab) {
+  ["inv", "devs", "sec"].forEach(t => {
+    document.getElementById("tab" + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle("hidden", t !== tab);
+    document.getElementById("tabBtn" + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle("active", t === tab);
+  });
+}
+
+function loadSheetJs() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("تعذر تحميل مكتبة Excel"));
+    document.head.appendChild(s);
+  });
+}
+
+async function gzipTextToBase64(text) {
+  const bytes = new TextEncoder().encode(text);
+  const cs = new CompressionStream("gzip");
+  const w = cs.writable.getWriter();
+  w.write(bytes);
+  w.close();
+  const ab = await new Response(cs.readable).arrayBuffer();
+  const u8 = new Uint8Array(ab);
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < u8.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function parseExcelRows(ab) {
+  const wb = window.XLSX.read(ab, { type: "array" });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  return window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+}
+
+function extractCompactRows(rows, barcodeMap = null) {
+  const hdr = rows[0].map(h => String(h || "").trim());
+  const findCol = (keys) => hdr.findIndex(h => keys.some(k => h.includes(k)));
+  const cBar = findCol(["باركود", "بركود", "barcode", "Barcode"]);
+  const cMod = findCol(["رقم الصنف", "الموديل", "الصنف", "itemNumber"]);
+  const cName = findCol(["اسم الصنف", "البيان", "الاسم", "name"]);
+  const cSupCode = findCol(["رقم المورد", "كود المورد", "رقم التاجر", "كود التاجر", "supplierCode", "vendorCode"]);
+  const cSup = findCol(["اسم المورد", "المورد", "اسم التاجر", "التاجر", "supplier"]);
+  const cUnit = findCol(["الوحدة", "unit"]);
+  const cPack = findCol(["الشد", "التعبئة", "pack"]);
+  const cCost = findCol(["التكلفة", "سعر الشراء", "cost"]);
+  const cPrice = findCol(["سعر البيع", "السعر", "selling"]);
+  const cBal = findCol(["إجمالي الرصيد", "الرصيد", "الكمية", "balance"]);
+  const cRec = findCol(["الوارد", "received"]);
+  const cLastBuy = findCol(["آخر شراء", "تاريخ الشراء"]);
+  const cLastSale = findCol(["آخر بيع", "تاريخ البيع"]);
+
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const mod = cMod >= 0 ? String(r[cMod] || "").trim() : "";
+    let bar = cBar >= 0 ? String(r[cBar] || "").trim() : "";
+    const nm = cName >= 0 ? String(r[cName] || "").trim() : "";
+    let sup = cSup >= 0 ? String(r[cSup] || "").trim() : "";
+    let supCode = cSupCode >= 0 ? String(r[cSupCode] || "").trim() : "";
+    let lb = cLastBuy >= 0 ? String(r[cLastBuy] || "").trim() : "";
+    let ls = cLastSale >= 0 ? String(r[cLastSale] || "").trim() : "";
+
+    if (barcodeMap && mod) {
+      const mInfo = barcodeMap.get(mod.toLowerCase());
+      if (mInfo) {
+        if (!bar && mInfo.barcodes.length) bar = mInfo.barcodes.join(",");
+        if (!supCode && mInfo.supplierCode) supCode = mInfo.supplierCode;
+        if (!sup && mInfo.supplierName) sup = mInfo.supplierName;
+        if (!lb && mInfo.lastBuy) lb = mInfo.lastBuy;
+        if (!ls && mInfo.lastSale) ls = mInfo.lastSale;
+      }
+    }
+    if (!bar && !mod && !nm) continue;
+    out.push([
+      bar, mod, nm, sup,
+      cUnit >= 0 ? String(r[cUnit] || "").trim() : "",
+      cPack >= 0 ? String(r[cPack] || "").trim() : "",
+      cCost >= 0 ? String(r[cCost] || "").trim() : "",
+      cPrice >= 0 ? String(r[cPrice] || "").trim() : "",
+      cBal >= 0 ? String(r[cBal] || "0").trim() : "0",
+      cRec >= 0 ? String(r[cRec] || "0").trim() : "0",
+      lb, ls, [], supCode
+    ]);
+  }
+  return out;
+}
+
+async function handleSingleExcel(file) {
+  if (!file) return;
+  const label = (document.getElementById("singleLabelInput").value || "").trim() || "مخزون ويندوز";
+  const mergeMode = document.getElementById("singleMergeMode").value;
+  try {
+    setMsg("singleStatus", "⏳ جاري قراءة وضغط الملف...", "info");
+    const [, ab] = await Promise.all([loadSheetJs(), file.arrayBuffer()]);
+    const rows = parseExcelRows(ab);
+    if (!rows || rows.length < 2) throw new Error("الملف فارغ");
+    const compact = extractCompactRows(rows);
+    if (!compact.length) throw new Error("لا توجد أصناف صالحة");
+    setMsg("singleStatus", `⏳ جاري نشر «${label}» (${compact.length} صنف) إلى R2...`, "info");
+    const gzipBase64 = await gzipTextToBase64(JSON.stringify(compact));
+    const res = await fetch(`${WORKER_URL}/upload-inventory`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+      body: JSON.stringify({ gzipBase64, count: compact.length, label, mergeMode })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 403) return lockNow("انتهت جلسة المشرف — أعد الدخول");
+    if (!res.ok) throw new Error(data.error || "فشل الرفع");
+    setMsg("singleStatus", `✅ تم رفع «${label}» (${compact.length} صنف) إلى R2 بنجاح`, "ok");
+    loadBatches();
+  } catch (e) {
+    setMsg("singleStatus", "❌ " + (e.message || "خطأ"), "err");
+  }
+}
+
+async function handleTwoFileMerge() {
+  const f1 = document.getElementById("mergeDataFile").files[0];
+  const f2 = document.getElementById("mergeBarcodeFile").files[0];
+  if (!f1 || !f2) {
+    setMsg("mergeStatus", "❌ اختر ملف البيانات وملف الباركود ورقم المورد معاً", "err");
+    return;
+  }
+  const label = (document.getElementById("mergeLabelInput").value || "").trim() || "مخزون مدمج";
+  const mergeMode = document.getElementById("mergePublishMode").value;
+  try {
+    setMsg("mergeStatus", "⏳ جاري دمج الملفين وسحب الباركود وأرقام الموردين...", "info");
+    const [, ab1, ab2] = await Promise.all([loadSheetJs(), f1.arrayBuffer(), f2.arrayBuffer()]);
+    const rows1 = parseExcelRows(ab1);
+    const rows2 = parseExcelRows(ab2);
+    const hdr2 = rows2[0].map(h => String(h || "").trim());
+    const fCol2 = (keys) => hdr2.findIndex(h => keys.some(k => h.includes(k)));
+    const c2Mod = fCol2(["رقم الصنف", "الموديل", "الصنف"]);
+    const c2Bar = fCol2(["باركود", "بركود", "barcode"]);
+    const c2SupCode = fCol2(["رقم المورد", "كود المورد", "رقم التاجر", "كود التاجر"]);
+    const c2SupName = fCol2(["اسم المورد", "المورد", "اسم التاجر", "التاجر"]);
+    const c2Buy = fCol2(["آخر شراء", "توريد"]);
+    const c2Sale = fCol2(["آخر بيع", "صرف"]);
+
+    const bMap = new Map();
+    for (let i = 1; i < rows2.length; i++) {
+      const r = rows2[i];
+      const mod = c2Mod >= 0 ? String(r[c2Mod] || "").trim().toLowerCase() : "";
+      if (!mod) continue;
+      const cur = bMap.get(mod) || { barcodes: [], supplierCode: "", supplierName: "", lastBuy: "", lastSale: "" };
+      const bar = c2Bar >= 0 ? String(r[c2Bar] || "").trim() : "";
+      if (bar && !cur.barcodes.includes(bar)) cur.barcodes.push(bar);
+      if (c2SupCode >= 0 && String(r[c2SupCode] || "").trim()) cur.supplierCode = String(r[c2SupCode]).trim();
+      if (c2SupName >= 0 && String(r[c2SupName] || "").trim()) cur.supplierName = String(r[c2SupName]).trim();
+      if (c2Buy >= 0 && String(r[c2Buy] || "").trim()) cur.lastBuy = String(r[c2Buy]).trim();
+      if (c2Sale >= 0 && String(r[c2Sale] || "").trim()) cur.lastSale = String(r[c2Sale]).trim();
+      bMap.set(mod, cur);
+    }
+
+    const compact = extractCompactRows(rows1, bMap);
+    if (!compact.length) throw new Error("لم تنتج أصناف صالحة بعد الدمج");
+    const gzipBase64 = await gzipTextToBase64(JSON.stringify(compact));
+    const res = await fetch(`${WORKER_URL}/upload-inventory`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+      body: JSON.stringify({ gzipBase64, count: compact.length, label, mergeMode })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 403) return lockNow("انتهت جلسة المشرف — أعد الدخول");
+    if (!res.ok) throw new Error(data.error || "فشل الدمج والنشر");
+    setMsg("mergeStatus", `✅ تم دمج ونشر «${label}» (${compact.length} صنف) بنجاح`, "ok");
+    loadBatches();
+  } catch (e) {
+    setMsg("mergeStatus", "❌ " + (e.message || "خطأ"), "err");
+  }
+}
+
+const dropEl = document.getElementById("singleDrop");
+["dragover", "dragenter"].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.add("drag"); }));
+["dragleave", "drop"].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.remove("drag"); }));
+dropEl.addEventListener("drop", e => {
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) handleSingleExcel(f);
+});
+
+async function loadBatches() {
+  const box = document.getElementById("batchesList");
+  try {
+    const res = await fetch(`${WORKER_URL}/inventory-batches?t=${Date.now()}`, {
+      headers: { "X-Admin-Session": adminSessionToken }
+    });
+    if (res.status === 403) return lockNow("انتهت جلسة المشرف");
+    const data = await res.json();
+    const batches = Array.isArray(data.batches) ? data.batches : [];
+    if (!batches.length) {
+      box.innerHTML = `<div style="color:var(--muted); font-size:13px;">لا يوجد مخزون مرفوع حالياً.</div>`;
+      return;
+    }
+    box.innerHTML = batches.map(b => `
+      <div class="batch-row">
+        <div>
+          <div style="font-weight:800; color:var(--navy);">${b.label || b.id}</div>
+          <div style="font-size:12px; color:var(--muted);">${b.itemCount || 0} صنف • ${new Date(b.uploadedAt || Date.now()).toLocaleString("ar-SA")}</div>
+        </div>
+        <button class="btn btn-red" onclick="deleteSingleBatch('${b.id}', '${(b.label || b.id).replace(/'/g, "")}')">🗑️ حذف</button>
+      </div>
+    `).join("");
+  } catch (_) {
+    box.innerHTML = `<div style="color:var(--red); font-size:13px;">تعذر تحميل القائمة.</div>`;
+  }
+}
+
+async function deleteSingleBatch(batchId, label) {
+  if (!confirm(`حذف مخزون «${label}» نهائياً؟`)) return;
+  const res = await fetch(`${WORKER_URL}/delete-inventory`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ mode: "one", batchId })
+  });
+  if (res.ok) loadBatches();
+}
+
+async function deleteAllBatches() {
+  if (!confirm("⚠️ حذف جميع المخزونات نهائياً من R2 وGitHub؟")) return;
+  const res = await fetch(`${WORKER_URL}/delete-inventory`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ mode: "all" })
+  });
+  if (res.ok) loadBatches();
+}
+
+const PERM_FLAGS = [
+  ["isFrozen", "🔒 تجميد الجهاز", true],
+  ["allowInventory", "📦 عرض المخزون", false],
+  ["allowInventoryUpload", "📤 رفع المخزون", false],
+  ["allowInventoryDelete", "🗑️ حذف المخزون", false],
+  ["allowBranchVouchers", "📑 سندات الفروع", false],
+  ["allowTransferTab", "📋 إظهار ورقة التحويل", false],
+  ["allowWhatsAppShare", "📲 فواتير الواتساب", false],
+  ["allowCost", "💰 إظهار التكلفة", false],
+  ["allowSupplier", "🏢 إظهار المورد", false],
+  ["allowShowItemImages", "🖼️ عرض الصور", false],
+  ["allowPhotoUpload", "📷 إضافة صور", false]
+];
+
+async function loadDevices() {
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-devices?t=${Date.now()}`, {
+      headers: { "X-Admin-Session": adminSessionToken }
+    });
+    if (res.status === 403) return lockNow("انتهت جلسة المشرف");
+    const data = await res.json();
+    allDevices = Array.isArray(data.devices) ? data.devices : [];
+    renderDevices();
+  } catch (_) {}
+}
+
+function renderDevices() {
+  const q = (document.getElementById("devSearchInput").value || "").trim().toLowerCase();
+  const box = document.getElementById("devicesContainer");
+  const filtered = allDevices.filter(d => !q || (d.deviceId || "").toLowerCase().includes(q) || (d.label || "").toLowerCase().includes(q));
+  box.innerHTML = filtered.map((d) => {
+    const realIdx = allDevices.indexOf(d);
+    const chips = PERM_FLAGS.map(([key, label, isDanger]) => {
+      const val = key === "allowWhatsAppShare" ? (d[key] !== undefined ? !!d[key] : !(d.deviceId || "").startsWith("STF-")) : !!d[key];
+      const activeClass = isDanger ? (val ? "off" : "on") : (val ? "on" : "off");
+      return `<div class="perm-chip ${val ? "on" : "off"}" style="${isDanger && val ? "background:#fee2e2;border-color:#f87171;color:#991b1b;" : ""}" onclick="toggleDevFlag(${realIdx}, '${key}')">
+        <span>${label}</span>
+        <span>${val ? "✅" : "✖"}</span>
+      </div>`;
+    }).join("");
+    return `
+      <div class="dev-card">
+        <div class="dev-head">
+          <div>
+            <strong style="color:var(--navy); font-size:15px;">${d.label || d.deviceId}</strong>
+            <span style="margin-right:8px; font-size:12px; color:var(--muted);">(${d.deviceId})</span>
+          </div>
+          <span class="pill" style="background:#f1f5f9; color:var(--navy);">${d.deviceRole || "employee"}</span>
+        </div>
+        <div class="perm-grid">${chips}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function toggleDevFlag(idx, key) {
+  const d = allDevices[idx];
+  if (!d) return;
+  const cur = key === "allowWhatsAppShare" ? (d[key] !== undefined ? !!d[key] : !(d.deviceId || "").startsWith("STF-")) : !!d[key];
+  d[key] = !cur;
+  if (key === "allowCost" || key === "allowSupplier") {
+    d.allowCostAndSupplier = !!(d.allowCost || d.allowSupplier);
+  }
+  renderDevices();
+}
+
+async function addNewDevice() {
+  const id = (document.getElementById("newDevId").value || "").trim().toUpperCase();
+  const label = (document.getElementById("newDevLabel").value || "").trim() || id;
+  const role = document.getElementById("newDevRole").value;
+  if (!id) return setMsg("devsStatus", "❌ أدخل كود الجهاز", "err");
+  if (allDevices.some(d => (d.deviceId || "").toUpperCase() === id)) {
+    return setMsg("devsStatus", "❌ هذا الكود موجود مسبقاً", "err");
+  }
+  const isAccOrAdm = id.startsWith("ACC-") || id.startsWith("ADM-");
+  allDevices.unshift({
+    deviceId: id,
+    label,
+    deviceRole: role,
+    isFrozen: false,
+    allowInventory: true,
+    allowInventoryUpload: isAccOrAdm,
+    allowInventoryDelete: id.startsWith("ADM-"),
+    allowBranchVouchers: isAccOrAdm,
+    allowTransferTab: isAccOrAdm,
+    allowWhatsAppShare: isAccOrAdm,
+    allowCost: isAccOrAdm,
+    allowSupplier: isAccOrAdm,
+    allowCostAndSupplier: isAccOrAdm,
+    allowShowItemImages: true,
+    allowPhotoUpload: isAccOrAdm,
+    v117Locked: true
+  });
+  document.getElementById("newDevId").value = "";
+  document.getElementById("newDevLabel").value = "";
+  renderDevices();
+  await saveDevicesToCloud();
+}
+
+async function saveDevicesToCloud() {
+  setMsg("devsStatus", "⏳ جاري حفظ الصلاحيات...", "info");
+  const res = await fetch(`${WORKER_URL}/admin-devices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ devices: allDevices })
+  });
+  if (res.status === 403) return lockNow("انتهت جلسة المشرف");
+  if (res.ok) setMsg("devsStatus", "✅ تم حفظ الصلاحيات ونشرها لجميع الأجهزة", "ok");
+  else setMsg("devsStatus", "❌ فشل حفظ الصلاحيات", "err");
+}
+
+async function changeAdminPassword() {
+  const newPassword = (document.getElementById("newAdminPassInput").value || "").trim();
+  if (newPassword.length < 8) return setMsg("secStatus", "❌ كلمة المرور يجب أن تكون 8 أحرف/أرقام على الأقل", "err");
+  const res = await fetch(`${WORKER_URL}/admin-change-pass`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ newPassword })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) {
+    document.getElementById("newAdminPassInput").value = "";
+    setMsg("secStatus", "✅ تم تحديث كلمة مرور المشرف بنجاح", "ok");
+  } else {
+    setMsg("secStatus", "❌ " + (data.error || "فشل التحديث"), "err");
+  }
+}
+
+initLoginStatus();
+</script>
+</body>
+</html>

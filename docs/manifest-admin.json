@@ -1,0 +1,16 @@
+{
+  "name": "مراكز السعر المنافس (مشرف)",
+  "short_name": "المشرف",
+  "start_url": "/admin.html",
+  "display": "standalone",
+  "background_color": "#0b172a",
+  "theme_color": "#0f2942",
+  "icons": [
+    {
+      "src": "/admin-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
