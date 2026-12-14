@@ -522,6 +522,22 @@ export default {
       });
     }
 
+    if (url.pathname === "/pc-logout" && request.method === "POST") {
+      if (pcSession && pcSession.sid && env.LOCKS) {
+        await env.LOCKS.delete(`pc_sess_${pcSession.sid}`);
+        const idxRaw = await env.LOCKS.get("pc_sessions_index");
+        if (idxRaw) {
+          try {
+            const filtered = JSON.parse(idxRaw).filter(x => x && x.sid !== pcSession.sid);
+            await env.LOCKS.put("pc_sessions_index", JSON.stringify(filtered), { expirationTtl: 86400 });
+          } catch (_) {}
+        }
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
     if (url.pathname === "/pc-session-check" && request.method === "GET") {
       if (!pcSession) return new Response(JSON.stringify({ ok: false, error: "تم إنهاء الجلسة" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       return new Response(JSON.stringify({ ok: true, role: pcSession.role, ownerId: pcSession.ownerId, sid: pcSession.sid }), {
@@ -660,10 +676,12 @@ export default {
       }
 
       const body = await request.json().catch(() => ({}));
-      const loginRole = String(body.role || "admin").trim().toLowerCase() === "accountant" ? "accountant" : "admin";
+      const unifiedCode = String(body.code || body.accCode || body.admCode || "").trim();
+      const upperCode = unifiedCode.toUpperCase();
+      const loginRole = upperCode.startsWith("ACC-") ? "accountant" : (String(body.role || "admin").trim().toLowerCase() === "accountant" ? "accountant" : "admin");
       const password = String(body.password || "").trim();
-      const admCode = String(body.admCode || "").trim().toUpperCase();
-      const accCode = String(body.accCode || "").trim().toUpperCase();
+      const admCode = upperCode;
+      const accCode = upperCode;
       const ttlMinutes = Number(body.ttlMinutes || 720);
 
       if (loginRole === "accountant") {
@@ -721,7 +739,7 @@ export default {
 
       const cfgRaw = await readAdminPassCfg();
       if (!cfgRaw && !(env.ADMIN_PASSWORD && String(env.ADMIN_PASSWORD).trim())) {
-        const rawCode = String(body.admCode || "").trim();
+        const rawCode = String(body.code || body.admCode || "").trim();
         const isTokenMatch = Boolean(env.GITHUB_TOKEN && rawCode === String(env.GITHUB_TOKEN).trim());
         let isAdmDev = false;
         if (!isTokenMatch && admCode.startsWith("ADM-")) {
