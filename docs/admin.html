@@ -256,7 +256,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v181)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v182)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -313,7 +313,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v181</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v182</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -763,21 +763,26 @@
       <section id="viewSecurity" class="view-pane hidden">
         <div class="grid-2">
           <div class="card">
-            <h3 style="color:var(--navy); margin-bottom:10px;">⏱️ مؤقت القفل التلقائي</h3>
-            <select id="secLockSelect" onchange="saveLockMinutes(this.value)">
+            <h3 style="color:var(--navy); margin-bottom:10px;">⏱️ مؤقت القفل التلقائي (الخروج المؤقت)</h3>
+            <select id="secLockSelect" style="margin-bottom:8px;">
               <option value="5">5 دقائق</option><option value="10">10 دقائق</option>
               <option value="15">15 دقيقة</option><option value="30">30 دقيقة</option><option value="60">ساعة واحدة</option>
             </select>
+            <input id="lockOldPassInput" type="password" placeholder="كلمة مرور المشرف الحالية للتأكيد" style="margin-bottom:8px;" />
+            <button class="btn btn-primary" onclick="saveLockMinutesWithPass()">💾 حفظ المؤقت</button>
+            <div id="lockTimerStatus" class="msg hidden"></div>
           </div>
           <div class="card">
             <h3 style="color:var(--navy); margin-bottom:10px;">🔑 تغيير كلمة مرور المشرف</h3>
-            <input id="newAdminPassInput" type="password" placeholder="8 أحرف/أرقام فأكثر" style="margin-bottom:10px;" />
+            <input id="oldAdminPassInput" type="password" placeholder="كلمة المرور الحالية" style="margin-bottom:8px;" />
+            <input id="newAdminPassInput" type="password" placeholder="كلمة المرور الجديدة (8 أحرف/أرقام فأكثر)" style="margin-bottom:10px;" />
             <button class="btn btn-primary" onclick="changeAdminPassword()">💾 حفظ كلمة المرور</button>
             <div id="secStatus" class="msg hidden"></div>
           </div>
           <div class="card">
             <h3 style="color:var(--navy); margin-bottom:6px;">🔐 كلمة سر قسم المخزون والموظفين والصلاحيات</h3>
             <p style="font-size:12px; color:var(--muted); margin-bottom:10px;">تحمي تبويب رفع/دمج المخزون وتبويب الأجهزة والصلاحيات بكلمة سر مستقلة تضبطها هنا.</p>
+            <input id="vaultOldPassInput" type="password" placeholder="كلمة سر القسم الحالية (مطلوبة عند التغيير)" style="margin-bottom:8px;" />
             <input id="vaultNewPassInput" type="password" placeholder="كلمة سر القسم الجديدة (4 أحرف/أرقام فأكثر)" style="margin-bottom:8px;" />
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="btn btn-primary" onclick="saveVaultPasswordFromSec()">💾 حفظ / تغيير كلمة السر</button>
@@ -884,13 +889,42 @@ async function submitVaultGate() {
 }
 
 async function saveVaultPasswordFromSec() {
-  const pass = (document.getElementById("vaultNewPassInput").value || "").trim();
-  if (pass.length < 4) return setMsg("vaultSecMsg", "❌ كلمة السر يجب أن تكون 4 أحرف/أرقام على الأقل", "err");
+  const existingHash = localStorage.getItem("adm_vault_hash") || "";
+  const oldEl = document.getElementById("vaultOldPassInput");
+  const newEl = document.getElementById("vaultNewPassInput");
+  const oldPass = (oldEl ? oldEl.value : "").trim();
+  const pass = (newEl ? newEl.value : "").trim();
+  if (existingHash) {
+    if (!oldPass) return setMsg("vaultSecMsg", "❌ أدخل كلمة سر القسم الحالية أولاً", "err");
+    const oldH = await sha256Text("cpc_vault:" + oldPass);
+    if (oldH !== existingHash) return setMsg("vaultSecMsg", "❌ كلمة سر القسم الحالية غير صحيحة", "err");
+  }
+  if (pass.length < 4) return setMsg("vaultSecMsg", "❌ كلمة السر الجديدة يجب أن تكون 4 أحرف/أرقام على الأقل", "err");
   const h = await sha256Text("cpc_vault:" + pass);
   localStorage.setItem("adm_vault_hash", h);
   vaultUnlocked = true;
-  document.getElementById("vaultNewPassInput").value = "";
+  if (oldEl) oldEl.value = "";
+  if (newEl) newEl.value = "";
   setMsg("vaultSecMsg", "✅ تم حفظ كلمة سر قسم المخزون والموظفين والصلاحيات", "ok");
+}
+
+async function saveLockMinutesWithPass() {
+  const passEl = document.getElementById("lockOldPassInput");
+  const selEl = document.getElementById("secLockSelect");
+  const password = (passEl ? passEl.value : "").trim();
+  if (!password) return setMsg("lockTimerStatus", "❌ أدخل كلمة مرور المشرف الحالية أولاً", "err");
+  const res = await fetch(`${WORKER_URL}/admin-verify-pass`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ password })
+  });
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    return setMsg("lockTimerStatus", d.error || "❌ كلمة المرور الحالية غير صحيحة", "err");
+  }
+  saveLockMinutes(selEl ? selEl.value : 15);
+  if (passEl) passEl.value = "";
+  setMsg("lockTimerStatus", "✅ تم تحديث مؤقت الخروج المؤقت بنجاح", "ok");
 }
 
 function lockVaultNow() {
@@ -1932,6 +1966,22 @@ const PERM_FLAGS = [
   ["allowSupplier", "🏢 المورد", false], ["allowShowItemImages", "🖼️ الصور", false],
   ["allowPhotoUpload", "📷 إضافة صور", false]
 ];
+async function deleteEmployeeAccount(deviceId, label) {
+  if (!confirm(`⚠️ تحذير: هل أنت متأكد من حذف حساب "${label}" (${deviceId}) نهائياً؟\n\nسيتم إزالة جميع بياناته وحذف المخزون من جواله مع إظهار رسالة حذف الحساب نهائياً.`)) return;
+  const res = await fetch(`${WORKER_URL}/admin-delete-account`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ deviceId })
+  });
+  const d = await res.json().catch(() => ({}));
+  if (res.ok) {
+    alert(`✅ تم حذف حساب "${label}" نهائياً وإرسال أمر مسح البيانات لجواله.`);
+    loadDevices();
+  } else {
+    alert(d.error || "❌ تعذر حذف الحساب");
+  }
+}
+
 async function loadDevices() {
   const res = await fetch(`${WORKER_URL}/admin-devices?t=${Date.now()}`, { headers: { "X-Admin-Session": adminSessionToken } });
   const data = await res.json().catch(() => ({}));
@@ -1947,7 +1997,7 @@ function renderDevices() {
       const val = key === "allowWhatsAppShare" ? (d[key] !== undefined ? !!d[key] : !(d.deviceId || "").startsWith("STF-")) : !!d[key];
       return `<div class="perm-chip ${val ? "on" : "off"}" style="${isDanger && val ? "background:#fee2e2;border-color:#f87171;color:#991b1b;" : ""}" onclick="toggleDevFlag(${idx}, '${key}')"><span>${label}</span><span>${val ? "✅" : "✖"}</span></div>`;
     }).join("");
-    return `<div class="card" style="padding:12px;"><div style="display:flex;justify-content:space-between;margin-bottom:8px;"><strong>${esc(d.label || d.deviceId)} (${esc(d.deviceId)})</strong><span class="chip">${esc(d.deviceRole || "employee")}</span></div><div class="perm-grid">${chips}</div></div>`;
+    return `<div class="card" style="padding:12px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;"><div><strong>${esc(d.label || d.deviceId)} (${esc(d.deviceId)})</strong> <span class="chip">${esc(d.deviceRole || "employee")}</span></div><button class="btn btn-red" style="padding:4px 10px;font-size:11px;" onclick="deleteEmployeeAccount('${esc(d.deviceId)}', '${esc(d.label || d.deviceId)}')">🗑️ حذف الحساب نهائياً</button></div><div class="perm-grid">${chips}</div></div>`;
   }).join("");
 }
 function toggleDevFlag(idx, key) {
@@ -2031,10 +2081,23 @@ async function sendAppMailNote() {
 }
 
 async function changeAdminPassword() {
-  const newPassword = (document.getElementById("newAdminPassInput").value || "").trim();
-  if (newPassword.length < 8) return setMsg("secStatus", "❌ 8 أحرف/أرقام على الأقل", "err");
-  const res = await fetch(`${WORKER_URL}/admin-change-pass`, { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken }, body: JSON.stringify({ newPassword }) });
-  setMsg("secStatus", res.ok ? "✅ تم تحديث كلمة المرور" : "❌ فشل التحديث", res.ok ? "ok" : "err");
+  const oldEl = document.getElementById("oldAdminPassInput");
+  const newEl = document.getElementById("newAdminPassInput");
+  const oldPassword = (oldEl ? oldEl.value : "").trim();
+  const newPassword = (newEl ? newEl.value : "").trim();
+  if (!oldPassword) return setMsg("secStatus", "❌ أدخل كلمة المرور الحالية أولاً", "err");
+  if (newPassword.length < 8) return setMsg("secStatus", "❌ كلمة المرور الجديدة يجب أن تكون 8 أحرف/أرقام على الأقل", "err");
+  const res = await fetch(`${WORKER_URL}/admin-change-pass`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ oldPassword, newPassword })
+  });
+  const d = await res.json().catch(() => ({}));
+  setMsg("secStatus", res.ok ? "✅ تم تحديث كلمة المرور" : (d.error || "❌ فشل التحديث"), res.ok ? "ok" : "err");
+  if (res.ok) {
+    if (oldEl) oldEl.value = "";
+    if (newEl) newEl.value = "";
+  }
 }
 
 initLoginStatus();

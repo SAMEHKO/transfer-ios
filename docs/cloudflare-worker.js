@@ -899,7 +899,8 @@ export default {
     if (url.pathname === "/pc-sessions" && request.method === "GET") {
       const devId = (url.searchParams.get("deviceId") || "").trim().toUpperCase();
       const ghToken = (request.headers.get("X-Admin-Token") || url.searchParams.get("ghToken") || "").trim();
-      const isAdminCaller = Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim()) || devId.startsWith("ADM-");
+      const isAdminApp = url.searchParams.get("isAdminApp") === "1";
+      const isAdminCaller = Boolean(isAdminSessionValid) || Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim()) || devId.startsWith("ADM-") || (isAdminApp && devId.startsWith("DEV-"));
       const isAccCaller = devId.startsWith("ACC-");
       if (!isAdminCaller && !isAccCaller) {
         return new Response(JSON.stringify({ error: "غير مصرح" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
@@ -916,7 +917,8 @@ export default {
       const sid = String(body.sid || "").trim();
       const devId = String(body.deviceId || "").trim().toUpperCase();
       const ghToken = String(body.ghToken || request.headers.get("X-Admin-Token") || "").trim();
-      const isAdminCaller = Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim()) || devId.startsWith("ADM-");
+      const isAdminApp = Boolean(body.isAdminApp);
+      const isAdminCaller = Boolean(isAdminSessionValid) || Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim()) || devId.startsWith("ADM-") || (isAdminApp && devId.startsWith("DEV-"));
       if (!sid) return new Response(JSON.stringify({ error: "sid مطلوب" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       const list = await readActivePcSessions(env);
       const target = list.find(x => x.sid === sid);
@@ -1214,12 +1216,47 @@ export default {
       });
     }
 
+    if (url.pathname === "/admin-verify-pass" && request.method === "POST") {
+      if (!isAdminSessionValid) {
+        return new Response(JSON.stringify({ error: "انتهت جلسة المشرف" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const body = await request.json().catch(() => ({}));
+      const pass = String(body.password || "").trim();
+      const cfgRaw = await readAdminPassCfg();
+      let valid = false;
+      if (cfgRaw) {
+        const cfg = JSON.parse(cfgRaw);
+        valid = (await sha256Hex(`${cfg.salt}:${pass}`)) === cfg.hash;
+      } else if (env.ADMIN_PASSWORD && String(env.ADMIN_PASSWORD).trim()) {
+        valid = (pass === String(env.ADMIN_PASSWORD).trim());
+      }
+      if (!valid) {
+        return new Response(JSON.stringify({ error: "❌ كلمة مرور المشرف الحالية غير صحيحة" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+    }
+
     if (url.pathname === "/admin-change-pass" && request.method === "POST") {
       if (!isAdminSessionValid) {
         return new Response(JSON.stringify({ error: "انتهت جلسة المشرف — أعد تسجيل الدخول" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       }
       const body = await request.json().catch(() => ({}));
+      const oldPass = String(body.oldPassword || "").trim();
       const newPass = String(body.newPassword || "").trim();
+      if (!oldPass) {
+        return new Response(JSON.stringify({ error: "❌ أدخل كلمة المرور الحالية أولاً" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const cfgRaw = await readAdminPassCfg();
+      let oldValid = false;
+      if (cfgRaw) {
+        const cfg = JSON.parse(cfgRaw);
+        oldValid = (await sha256Hex(`${cfg.salt}:${oldPass}`)) === cfg.hash;
+      } else if (env.ADMIN_PASSWORD && String(env.ADMIN_PASSWORD).trim()) {
+        oldValid = (oldPass === String(env.ADMIN_PASSWORD).trim());
+      }
+      if (!oldValid) {
+        return new Response(JSON.stringify({ error: "❌ كلمة المرور الحالية غير صحيحة" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
       if (newPass.length < 8) {
         return new Response(JSON.stringify({ error: "كلمة المرور الجديدة يجب أن تكون 8 أحرف/أرقام على الأقل" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       }
@@ -1227,6 +1264,79 @@ export default {
       const hash = await sha256Hex(`${salt}:${newPass}`);
       await writeAdminPassCfg({ salt, hash });
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+    }
+
+    if (url.pathname === "/account-delete-status" && request.method === "GET") {
+      const devId = (url.searchParams.get("deviceId") || "").trim().toUpperCase();
+      let deleted = false;
+      if (devId) {
+        if (env.R2) {
+          try {
+            const obj = await env.R2.get("_system/deleted_accounts.json");
+            if (obj) {
+              const arr = JSON.parse(await obj.text());
+              if (Array.isArray(arr) && arr.includes(devId)) deleted = true;
+            }
+          } catch (_) {}
+        }
+        if (!deleted && env.LOCKS) {
+          try { if (await env.LOCKS.get(`deleted_${devId}`)) deleted = true; } catch (_) {}
+        }
+      }
+      return new Response(JSON.stringify({ deleted }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/admin-delete-account" && request.method === "POST") {
+      if (!isAdminSessionValid) {
+        return new Response(JSON.stringify({ error: "انتهت جلسة المشرف — أعد تسجيل الدخول" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const body = await request.json().catch(() => ({}));
+      const targetId = String(body.deviceId || "").trim().toUpperCase();
+      if (!targetId) {
+        return new Response(JSON.stringify({ error: "معرّف الحساب مطلوب" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      // 1. Remove from devices.json on GitHub
+      const res = await ghFetch(env, "devices.json");
+      if (res.ok) {
+        const devices = await res.json().catch(() => []);
+        if (Array.isArray(devices)) {
+          const remaining = devices.filter(d => String(d.deviceId || "").trim().toUpperCase() !== targetId);
+          await ghPutFile(env, "devices.json", toBase64Utf8(JSON.stringify(remaining, null, 2)), `Permanently delete account ${targetId}`);
+        }
+      }
+      // 2. Revoke PC sessions for this account
+      await revokeAccountPcSessions(env, targetId.startsWith("ACC-") ? "accountant" : "admin", targetId);
+      // 3. Delete credentials, OTPs, KV device lock, and mail
+      if (env.LOCKS) {
+        try { await env.LOCKS.delete(targetId); } catch (_) {}
+        try { await env.LOCKS.delete(`acc_pass_cfg_${targetId}`); } catch (_) {}
+        try { await env.LOCKS.delete(`pc_otp_${targetId}`); } catch (_) {}
+        try { await env.LOCKS.put(`deleted_${targetId}`, "1", { expirationTtl: 30 * 86400 }); } catch (_) {}
+      }
+      if (env.R2) {
+        try { await env.R2.delete(`_system/acc_pass_cfg_${targetId}.json`); } catch (_) {}
+        try { await env.R2.delete(`_system/pc_otp_${targetId}.json`); } catch (_) {}
+        try {
+          const mail = await readAppMail(env);
+          const keptMail = mail.filter(m => String(m.target || "").toUpperCase() !== targetId);
+          await env.R2.put("_system/app_mail.json", JSON.stringify(keptMail), { httpMetadata: { contentType: "application/json; charset=utf-8" } });
+        } catch (_) {}
+        try {
+          let delList = [];
+          const dObj = await env.R2.get("_system/deleted_accounts.json");
+          if (dObj) {
+            const parsed = JSON.parse(await dObj.text());
+            if (Array.isArray(parsed)) delList = parsed;
+          }
+          if (!delList.includes(targetId)) delList.push(targetId);
+          await env.R2.put("_system/deleted_accounts.json", JSON.stringify(delList.slice(-200)), { httpMetadata: { contentType: "application/json" } });
+        } catch (_) {}
+      }
+      return new Response(JSON.stringify({ ok: true, deleted: targetId }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
     }
 
     if (url.pathname === "/admin-devices") {
