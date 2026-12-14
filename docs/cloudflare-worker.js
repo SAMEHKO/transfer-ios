@@ -766,9 +766,24 @@ export default {
 
       const body = await request.json().catch(() => ({}));
       const unifiedCode = String(body.code || body.accCode || body.admCode || "").trim();
-      const upperCode = unifiedCode.toUpperCase();
-      const loginRole = upperCode.startsWith("ACC-") ? "accountant" : (String(body.role || "admin").trim().toLowerCase() === "accountant" ? "accountant" : "admin");
+      let upperCode = unifiedCode.toUpperCase();
       const password = String(body.password || "").trim();
+      const reqPcId = String(body.pcId || "").trim().slice(0, 64);
+
+      const activeList = await readActivePcSessions(env);
+      const existingSamePc = reqPcId ? activeList.find(x => x && x.pcId && x.pcId === reqPcId) : null;
+      if (!unifiedCode) {
+        if (!existingSamePc) {
+          return new Response(JSON.stringify({
+            error: "🔒 تم إلغاء الارتباط — أدخل رمز الجهاز (ADM-... أو ACC-...) مع كلمة المرور، أو امسح باركود QR من الجوال للربط"
+          }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        }
+        if (existingSamePc.role === "accountant" && existingSamePc.ownerId) {
+          upperCode = String(existingSamePc.ownerId).toUpperCase();
+        }
+      }
+
+      const loginRole = upperCode.startsWith("ACC-") ? "accountant" : (String(body.role || "admin").trim().toLowerCase() === "accountant" ? "accountant" : "admin");
       const admCode = upperCode;
       const accCode = upperCode;
       const ttlMinutes = Number(body.ttlMinutes || 720);
@@ -875,6 +890,19 @@ export default {
         valid = (password === String(env.ADMIN_PASSWORD).trim());
       }
 
+      if (valid && unifiedCode && !upperCode.startsWith("ACC-")) {
+        const isTokenMatch = Boolean(env.GITHUB_TOKEN && unifiedCode === String(env.GITHUB_TOKEN).trim());
+        let isAdmDev = false;
+        if (!isTokenMatch && upperCode.startsWith("ADM-")) {
+          const devCheck = await verifyDevice(env, upperCode, "android_app");
+          isAdmDev = devCheck.ok;
+        }
+        if (!isTokenMatch && !isAdmDev) {
+          return new Response(JSON.stringify({ error: "❌ رمز الجهاز غير مفعّل أو غير صحيح — تأكد من رمز ADM-... أو امسح الباركود QR" }), {
+            status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+      }
       if (!valid) {
         const nextCount = (failObj.count || 0) + 1;
         const lockedUntil = nextCount >= 5 ? (Date.now() + 15 * 60 * 1000) : 0;
