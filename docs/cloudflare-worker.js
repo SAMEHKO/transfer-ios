@@ -2237,7 +2237,15 @@ export default {
             latestSeq = now;
           } else {
             const parsedForDelta = await gunzipToJson(base64ToBytes(gzipBase64)).catch(() => []);
-            latestSeq = await appendDeltaChunk(env, Array.isArray(parsedForDelta) ? parsedForDelta : [], rawLabel);
+            if (Array.isArray(parsedForDelta) && parsedForDelta.length > 0) {
+              if (parsedForDelta.length > 20000) {
+                // Avoid storing 186K-item delta chunks on full re-upload; reset manifest if huge so clients do clean ETag/full sync once, OR diff if needed
+                await resetDeltaManifest(env, now);
+                latestSeq = now;
+              } else {
+                latestSeq = await appendDeltaChunk(env, parsedForDelta, rawLabel);
+              }
+            }
           }
         } catch (_) {}
       }
@@ -2320,13 +2328,17 @@ export default {
         }
         return out;
       };
+      const actuallyChanged = [];
       for (let i = 0; i < deltaRows.length; i++) {
         const r = deltaRows[i];
         const k = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
         if (k) {
-          const mergedRow = mergeTwoRows(mergedMap.get(k), r);
+          const prev = mergedMap.get(k);
+          const mergedRow = mergeTwoRows(prev, r);
+          if (!prev || JSON.stringify(prev) !== JSON.stringify(mergedRow)) {
+            actuallyChanged.push(mergedRow);
+          }
           mergedMap.set(k, mergedRow);
-          deltaRows[i] = mergedRow;
         }
       }
       const mergedList = Array.from(mergedMap.values());
@@ -2339,10 +2351,12 @@ export default {
         `Delta publish (+${deltaRows.length} -> ${mergedList.length} items) (${auth.device.label || devId})`,
         "application/gzip"
       );
-      const latestSeq = upFastRes.ok ? await appendDeltaChunk(env, deltaRows, rawLabel) : 0;
+      const latestSeq = (upFastRes.ok && actuallyChanged.length > 0)
+        ? await appendDeltaChunk(env, actuallyChanged, rawLabel)
+        : (await readDeltaManifest(env)).latestSeq;
       return new Response(JSON.stringify({
         ok: upFastRes.ok,
-        updatedCount: deltaRows.length,
+        updatedCount: actuallyChanged.length,
         totalCount: mergedList.length,
         latestSeq
       }), {
