@@ -331,17 +331,53 @@ function getAdminSigningSecret(env) {
   return String(env.ADMIN_SECRET || env.GITHUB_TOKEN || "transfer-admin-fallback-key");
 }
 
-async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC", ua = "", deviceObj = null) {
+async function checkSinglePcConflict(env, role, ownerId, pcId) {
+  if (!env.LOCKS) return null;
+  const idxRaw = await env.LOCKS.get("pc_sessions_index");
+  if (!idxRaw) return null;
+  let list = [];
+  try { list = JSON.parse(idxRaw); } catch (_) { return null; }
+  if (!Array.isArray(list)) return null;
+  const safeRole = role === "accountant" ? "accountant" : "admin";
+  const safeOwner = String(ownerId || "").trim().toUpperCase();
+  const cleanPcId = String(pcId || "").trim();
+  const activeKept = [];
+  let conflict = null;
+  for (const item of list) {
+    if (!item || !item.sid || item.exp <= Date.now()) continue;
+    const rawSess = await env.LOCKS.get(`pc_sess_${item.sid}`);
+    if (!rawSess) continue;
+    const sameAccount = safeRole === "admin"
+      ? (item.role === "admin")
+      : (item.role === "accountant" && String(item.ownerId || "").toUpperCase() === safeOwner);
+    if (sameAccount) {
+      if (cleanPcId && item.pcId && item.pcId === cleanPcId) {
+        // Same PC re-authenticating: replace previous sid cleanly
+        await env.LOCKS.delete(`pc_sess_${item.sid}`);
+        continue;
+      }
+      conflict = item;
+    }
+    activeKept.push(item);
+  }
+  if (activeKept.length !== list.length) {
+    await env.LOCKS.put("pc_sessions_index", JSON.stringify(activeKept), { expirationTtl: 86400 });
+  }
+  return conflict;
+}
+
+async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC", ua = "", deviceObj = null, pcId = "") {
   const mins = Math.max(5, Math.min(1440, Number(ttlMinutes) || 720));
   const exp = Date.now() + mins * 60 * 1000;
   const sid = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10))).replace(/[^a-zA-Z0-9_-]/g, "");
   const safeRole = role === "accountant" ? "accountant" : "admin";
   const safeOwner = String(ownerId || (safeRole === "admin" ? "ADM-PC" : "ACC-PC")).trim().toUpperCase();
+  const cleanPcId = String(pcId || "").trim().slice(0, 64);
   const payload = `${exp}.${sid}.${safeRole}`;
   const sig = await hmacSign(getAdminSigningSecret(env), payload);
   if (env.LOCKS) {
     const sessData = {
-      sid, role: safeRole, ownerId: safeOwner, label: String(label || "PC").slice(0, 60),
+      sid, role: safeRole, ownerId: safeOwner, pcId: cleanPcId, label: String(label || "PC").slice(0, 60),
       ua: String(ua || "").slice(0, 120), createdAt: Date.now(), exp,
       device: deviceObj || null
     };
@@ -351,7 +387,7 @@ async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC
       let list = idxRaw ? JSON.parse(idxRaw) : [];
       if (!Array.isArray(list)) list = [];
       list = list.filter(item => item && item.sid !== sid && item.exp > Date.now()).slice(-29);
-      list.push({ sid, role: safeRole, ownerId: safeOwner, label: sessData.label, createdAt: sessData.createdAt, exp });
+      list.push({ sid, role: safeRole, ownerId: safeOwner, pcId: cleanPcId, label: sessData.label, createdAt: sessData.createdAt, exp });
       await env.LOCKS.put("pc_sessions_index", JSON.stringify(list), { expirationTtl: 86400 });
     } catch (_) {}
   }
@@ -449,9 +485,11 @@ export default {
     // === PC QR LOGIN & REMOTE SESSION MANAGEMENT (WHATSAPP-WEB STYLE) ===
     if (url.pathname === "/pc-qr-new" && request.method === "GET") {
       if (!env.LOCKS) return new Response(JSON.stringify({ error: "KV LOCKS غير مربوط" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const pcId = (url.searchParams.get("pcId") || "").trim().slice(0, 64);
       const challengeId = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10))).replace(/[^a-zA-Z0-9_-]/g, "");
       await env.LOCKS.put(`pc_qr_${challengeId}`, JSON.stringify({
         status: "pending",
+        pcId,
         ua: (request.headers.get("User-Agent") || "Windows PC").slice(0, 120),
         createdAt: Date.now()
       }), { expirationTtl: 90 });
@@ -512,7 +550,13 @@ export default {
         });
       }
 
-      const sess = await createPcSession(env, role, devId || "ADM-ANDROID", 720, `كمبيوتر (${devLabel})`, qrObj.ua || "", permissions);
+      const conflict = await checkSinglePcConflict(env, role, devId || "ADM-ANDROID", qrObj.pcId || "");
+      if (conflict) {
+        return new Response(JSON.stringify({ error: "🔒 يوجد جهاز كمبيوتر مرتبط حالياً — قم بتسجيل الخروج منه أو إلغاء ربطه من القائمة بالأسفل أولاً" }), {
+          status: 409, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const sess = await createPcSession(env, role, devId || "ADM-ANDROID", 720, `كمبيوتر (${devLabel})`, qrObj.ua || "", permissions, qrObj.pcId || "");
       await env.LOCKS.put(`pc_qr_${cid}`, JSON.stringify({
         status: "approved", token: sess.token, role, ownerId: sess.ownerId, permissions, exp: sess.exp
       }), { expirationTtl: 90 });
@@ -724,7 +768,14 @@ export default {
           }
         }
         await env.LOCKS.delete(failKey);
-        const sess = await createPcSession(env, "accountant", accCode, ttlMinutes, `محاسب (${chk.device.label || accCode})`, request.headers.get("User-Agent") || "", chk.device);
+        const pcId = String(body.pcId || "").trim().slice(0, 64);
+        const accConflict = await checkSinglePcConflict(env, "accountant", accCode, pcId);
+        if (accConflict) {
+          return new Response(JSON.stringify({ error: "🔒 يوجد جهاز كمبيوتر آخر مرتبط حالياً — سجّل الخروج منه أو ألغِ ربطه من الجوال أولاً" }), {
+            status: 409, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const sess = await createPcSession(env, "accountant", accCode, ttlMinutes, `محاسب (${chk.device.label || accCode})`, request.headers.get("User-Agent") || "", chk.device, pcId);
         return new Response(JSON.stringify({ ok: true, token: sess.token, role: "accountant", ownerId: accCode, permissions: chk.device, exp: sess.exp }), {
           status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
@@ -756,7 +807,14 @@ export default {
         const hash = await sha256Hex(`${salt}:${password}`);
         await writeAdminPassCfg({ salt, hash });
         await env.LOCKS.delete(failKey);
-        const sess = await createPcSession(env, "admin", "ADM-PC", ttlMinutes, "المشرف (كلمة مرور)", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE);
+        const pcId = String(body.pcId || "").trim().slice(0, 64);
+      const admConflict = await checkSinglePcConflict(env, "admin", "ADM-PC", pcId);
+      if (admConflict) {
+        return new Response(JSON.stringify({ error: "🔒 يوجد جهاز كمبيوتر آخر مرتبط حالياً — سجّل الخروج منه أو ألغِ ربطه من الجوال أولاً" }), {
+          status: 409, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const sess = await createPcSession(env, "admin", "ADM-PC", ttlMinutes, "المشرف (كلمة مرور)", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE, pcId);
         return new Response(JSON.stringify({ ok: true, setup: true, ...sess }), {
           status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
@@ -786,7 +844,14 @@ export default {
       }
 
       await env.LOCKS.delete(failKey);
-      const sess = await createPcSession(env, "admin", "ADM-PC", ttlMinutes, "المشرف (كلمة مرور)", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE);
+      const pcId = String(body.pcId || "").trim().slice(0, 64);
+      const admConflict = await checkSinglePcConflict(env, "admin", "ADM-PC", pcId);
+      if (admConflict) {
+        return new Response(JSON.stringify({ error: "🔒 يوجد جهاز كمبيوتر آخر مرتبط حالياً — سجّل الخروج منه أو ألغِ ربطه من الجوال أولاً" }), {
+          status: 409, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const sess = await createPcSession(env, "admin", "ADM-PC", ttlMinutes, "المشرف (كلمة مرور)", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE, pcId);
       return new Response(JSON.stringify({ ok: true, ...sess }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }

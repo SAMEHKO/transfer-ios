@@ -235,7 +235,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v173)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v174)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -292,7 +292,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v173</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v174</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -764,6 +764,11 @@
 
 <script>
 const WORKER_URL = "https://transfer-api.netflix737477.workers.dev";
+let pcDeviceId = localStorage.getItem("cpc_pc_id") || "";
+if (!pcDeviceId) {
+  pcDeviceId = "PC_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
+  localStorage.setItem("cpc_pc_id", pcDeviceId);
+}
 let adminSessionToken = "";
 let loginRole = "admin";
 let pcRole = "admin";
@@ -923,7 +928,7 @@ async function startQrLogin() {
   st.textContent = "⏳ جاري توليد باركود جديد...";
   box.innerHTML = "";
   try {
-    const res = await fetch(`${WORKER_URL}/pc-qr-new?t=${Date.now()}`);
+    const res = await fetch(`${WORKER_URL}/pc-qr-new?pcId=${encodeURIComponent(pcDeviceId)}&t=${Date.now()}`);
     const data = await res.json();
     if (!res.ok || !data.qrText) { st.textContent = "❌ تعذر توليد الباركود"; return; }
     qrChallengeId = data.challengeId;
@@ -1063,7 +1068,7 @@ async function doAdminLogin() {
   try {
     const res = await fetch(`${WORKER_URL}/admin-login`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, password, ttlMinutes: 720 })
+      body: JSON.stringify({ code, password, pcId: pcDeviceId, ttlMinutes: 720 })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.token) return setMsg("loginMsg", data.error || "فشل الدخول", "err");
