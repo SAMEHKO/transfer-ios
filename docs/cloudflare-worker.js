@@ -331,39 +331,74 @@ function getAdminSigningSecret(env) {
   return String(env.ADMIN_SECRET || env.GITHUB_TOKEN || "transfer-admin-fallback-key");
 }
 
-async function checkSinglePcConflict(env, role, ownerId, pcId) {
-  if (!env.LOCKS) return null;
-  const idxRaw = await env.LOCKS.get("pc_sessions_index");
-  if (!idxRaw) return null;
+async function readActivePcSessions(env) {
   let list = [];
-  try { list = JSON.parse(idxRaw); } catch (_) { return null; }
-  if (!Array.isArray(list)) return null;
+  let loaded = false;
+  if (env.R2) {
+    try {
+      const obj = await env.R2.get("_system/pc_sessions_active.json");
+      if (obj) {
+        const parsed = JSON.parse(await obj.text());
+        if (Array.isArray(parsed)) { list = parsed; loaded = true; }
+      } else {
+        loaded = true;
+      }
+    } catch (_) {}
+  }
+  if (!loaded && env.LOCKS) {
+    try {
+      const idxRaw = await env.LOCKS.get("pc_sessions_index");
+      if (idxRaw) {
+        const parsed = JSON.parse(idxRaw);
+        if (Array.isArray(parsed)) list = parsed;
+      }
+    } catch (_) {}
+  }
+  const now = Date.now();
+  return list.filter(x => x && x.sid && Number(x.exp || 0) > now);
+}
+
+async function writeActivePcSessions(env, list) {
+  const clean = (Array.isArray(list) ? list : []).filter(x => x && x.sid && Number(x.exp || 0) > Date.now()).slice(-30);
+  const raw = JSON.stringify(clean);
+  if (env.R2) {
+    try { await env.R2.put("_system/pc_sessions_active.json", raw, { httpMetadata: { contentType: "application/json" } }); } catch (_) {}
+  }
+  if (env.LOCKS) {
+    try { await env.LOCKS.put("pc_sessions_index", raw, { expirationTtl: 86400 }); } catch (_) {}
+  }
+  return clean;
+}
+
+async function revokeAccountPcSessions(env, role, ownerId, targetSid = "") {
+  const list = await readActivePcSessions(env);
   const safeRole = role === "accountant" ? "accountant" : "admin";
   const safeOwner = String(ownerId || "").trim().toUpperCase();
-  const cleanPcId = String(pcId || "").trim();
-  const activeKept = [];
-  let conflict = null;
+  const cleanSid = String(targetSid || "").trim();
+  const kept = [];
   for (const item of list) {
-    if (!item || !item.sid || item.exp <= Date.now()) continue;
-    const rawSess = await env.LOCKS.get(`pc_sess_${item.sid}`);
-    if (!rawSess) continue;
-    const sameAccount = safeRole === "admin"
+    const matchSid = cleanSid && item.sid === cleanSid;
+    const matchAcct = !cleanSid && (safeRole === "admin"
       ? (item.role === "admin")
-      : (item.role === "accountant" && String(item.ownerId || "").toUpperCase() === safeOwner);
-    if (sameAccount) {
-      if (cleanPcId && item.pcId && item.pcId === cleanPcId) {
-        // Same PC re-authenticating: replace previous sid cleanly
-        await env.LOCKS.delete(`pc_sess_${item.sid}`);
-        continue;
+      : (item.role === "accountant" && String(item.ownerId || "").toUpperCase() === safeOwner));
+    if (matchSid || matchAcct) {
+      if (env.LOCKS) {
+        try { await env.LOCKS.delete(`pc_sess_${item.sid}`); } catch (_) {}
       }
-      conflict = item;
+    } else {
+      kept.push(item);
     }
-    activeKept.push(item);
   }
-  if (activeKept.length !== list.length) {
-    await env.LOCKS.put("pc_sessions_index", JSON.stringify(activeKept), { expirationTtl: 86400 });
+  if (cleanSid && env.LOCKS) {
+    try { await env.LOCKS.delete(`pc_sess_${cleanSid}`); } catch (_) {}
   }
-  return conflict;
+  await writeActivePcSessions(env, kept);
+}
+
+async function checkSinglePcConflict(env, role, ownerId, pcId) {
+  // Automatically revoke any previous session for this account so the new PC links cleanly (1 active PC per account)
+  await revokeAccountPcSessions(env, role, ownerId);
+  return null;
 }
 
 async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC", ua = "", deviceObj = null, pcId = "") {
@@ -375,23 +410,19 @@ async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC
   const cleanPcId = String(pcId || "").trim().slice(0, 64);
   const payload = `${exp}.${sid}.${safeRole}`;
   const sig = await hmacSign(getAdminSigningSecret(env), payload);
+  await revokeAccountPcSessions(env, safeRole, safeOwner);
+  const ownerName = String((deviceObj && deviceObj.label) || (safeRole === "admin" ? "المشرف الرئيسي" : safeOwner)).trim().slice(0, 60);
   if (env.LOCKS) {
     const sessData = {
-      sid, role: safeRole, ownerId: safeOwner, pcId: cleanPcId, label: String(label || "PC").slice(0, 60),
+      sid, role: safeRole, ownerId: safeOwner, ownerName, pcId: cleanPcId, label: String(label || "PC").slice(0, 60),
       ua: String(ua || "").slice(0, 120), createdAt: Date.now(), exp,
       device: deviceObj || null
     };
     await env.LOCKS.put(`pc_sess_${sid}`, JSON.stringify(sessData), { expirationTtl: mins * 60 });
-    try {
-      const idxRaw = await env.LOCKS.get("pc_sessions_index");
-      let list = idxRaw ? JSON.parse(idxRaw) : [];
-      if (!Array.isArray(list)) list = [];
-      list = list.filter(item => item && item.sid !== sid && item.exp > Date.now()).slice(-29);
-      const ownerName = String((deviceObj && deviceObj.label) || (safeRole === "admin" ? "المشرف الرئيسي" : safeOwner)).trim().slice(0, 60);
-      list.push({ sid, role: safeRole, ownerId: safeOwner, ownerName, pcId: cleanPcId, label: sessData.label, createdAt: sessData.createdAt, exp });
-      await env.LOCKS.put("pc_sessions_index", JSON.stringify(list), { expirationTtl: 86400 });
-    } catch (_) {}
   }
+  const list = await readActivePcSessions(env);
+  list.push({ sid, role: safeRole, ownerId: safeOwner, ownerName, pcId: cleanPcId, label: String(label || "PC").slice(0, 60), createdAt: Date.now(), exp });
+  await writeActivePcSessions(env, list);
   return { token: `${payload}.${sig}`, sid, role: safeRole, ownerId: safeOwner, exp };
 }
 
@@ -485,62 +516,33 @@ export default {
 
     // === PUBLIC ACTIVE PC SESSION SUMMARY & FORCE LOGOUT FOR NEW PC LINK ===
     if (url.pathname === "/pc-active-summary" && request.method === "GET") {
-      if (!env.LOCKS) return new Response(JSON.stringify({ active: [] }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
-      const idxRaw = await env.LOCKS.get("pc_sessions_index");
-      let list = [];
-      try { list = idxRaw ? JSON.parse(idxRaw) : []; } catch (_) {}
-      if (!Array.isArray(list)) list = [];
-      const active = [];
-      const kept = [];
-      for (const item of list) {
-        if (!item || !item.sid || item.exp <= Date.now()) continue;
-        const rawSess = await env.LOCKS.get(`pc_sess_${item.sid}`);
-        if (!rawSess) continue;
-        let ownerName = item.ownerName || "";
-        if (!ownerName) {
-          try {
-            const parsed = JSON.parse(rawSess);
-            ownerName = (parsed.device && parsed.device.label) || (parsed.role === "admin" ? "المشرف الرئيسي" : parsed.ownerId) || "صاحب الحساب";
-          } catch (_) {
-            ownerName = item.role === "admin" ? "المشرف الرئيسي" : (item.ownerId || "صاحب الحساب");
-          }
-        }
-        kept.push({ ...item, ownerName });
-        active.push({
-          sid: item.sid,
-          ownerName,
-          label: item.label || "كمبيوتر",
-          createdAt: item.createdAt || 0,
-          exp: item.exp || 0
-        });
-      }
-      if (kept.length !== list.length) {
-        await env.LOCKS.put("pc_sessions_index", JSON.stringify(kept), { expirationTtl: 86400 });
-      }
+      const list = await readActivePcSessions(env);
+      const active = list.map(item => ({
+        sid: item.sid,
+        ownerName: item.ownerName || item.label || (item.role === "admin" ? "المشرف الرئيسي" : item.ownerId) || "صاحب الحساب",
+        label: item.label || "كمبيوتر",
+        createdAt: item.createdAt || 0,
+        exp: item.exp || 0
+      }));
       return new Response(JSON.stringify({ active }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
       });
     }
 
     if (url.pathname === "/pc-force-logout" && request.method === "POST") {
-      if (!env.LOCKS) return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       const body = await request.json().catch(() => ({}));
       const targetSid = String(body.sid || "").trim();
-      const idxRaw = await env.LOCKS.get("pc_sessions_index");
-      let list = [];
-      try { list = idxRaw ? JSON.parse(idxRaw) : []; } catch (_) {}
-      if (!Array.isArray(list)) list = [];
-      const kept = [];
-      for (const item of list) {
-        if (!item || !item.sid) continue;
-        if (!targetSid || item.sid === targetSid) {
-          await env.LOCKS.delete(`pc_sess_${item.sid}`);
-        } else {
-          kept.push(item);
+      if (targetSid) {
+        await revokeAccountPcSessions(env, "admin", "", targetSid);
+      } else {
+        const list = await readActivePcSessions(env);
+        if (env.LOCKS) {
+          for (const item of list) {
+            try { await env.LOCKS.delete(`pc_sess_${item.sid}`); } catch (_) {}
+          }
         }
+        await writeActivePcSessions(env, []);
       }
-      if (targetSid) await env.LOCKS.delete(`pc_sess_${targetSid}`);
-      await env.LOCKS.put("pc_sessions_index", JSON.stringify(kept), { expirationTtl: 86400 });
       return new Response(JSON.stringify({ ok: true }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
       });
@@ -631,15 +633,8 @@ export default {
     }
 
     if (url.pathname === "/pc-logout" && request.method === "POST") {
-      if (pcSession && pcSession.sid && env.LOCKS) {
-        await env.LOCKS.delete(`pc_sess_${pcSession.sid}`);
-        const idxRaw = await env.LOCKS.get("pc_sessions_index");
-        if (idxRaw) {
-          try {
-            const filtered = JSON.parse(idxRaw).filter(x => x && x.sid !== pcSession.sid);
-            await env.LOCKS.put("pc_sessions_index", JSON.stringify(filtered), { expirationTtl: 86400 });
-          } catch (_) {}
-        }
+      if (pcSession && pcSession.sid) {
+        await revokeAccountPcSessions(env, pcSession.role, pcSession.ownerId, pcSession.sid);
       }
       return new Response(JSON.stringify({ ok: true }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
@@ -648,13 +643,17 @@ export default {
 
     if (url.pathname === "/pc-session-check" && request.method === "GET") {
       if (!pcSession) return new Response(JSON.stringify({ ok: false, error: "تم إنهاء الجلسة" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      const activeList = await readActivePcSessions(env);
+      const stillActive = activeList.some(x => x.sid === pcSession.sid);
+      if (!stillActive) {
+        return new Response(JSON.stringify({ ok: false, error: "تم إنهاء الجلسة أو ربط جهاز آخر" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+      }
       return new Response(JSON.stringify({ ok: true, role: pcSession.role, ownerId: pcSession.ownerId, sid: pcSession.sid }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
       });
     }
 
     if (url.pathname === "/pc-sessions" && request.method === "GET") {
-      if (!env.LOCKS) return new Response(JSON.stringify({ sessions: [] }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       const devId = (url.searchParams.get("deviceId") || "").trim().toUpperCase();
       const ghToken = (request.headers.get("X-Admin-Token") || url.searchParams.get("ghToken") || "").trim();
       const isAdminCaller = Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim()) || devId.startsWith("ADM-");
@@ -662,44 +661,26 @@ export default {
       if (!isAdminCaller && !isAccCaller) {
         return new Response(JSON.stringify({ error: "غير مصرح" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       }
-      const idxRaw = await env.LOCKS.get("pc_sessions_index");
-      let list = idxRaw ? JSON.parse(idxRaw) : [];
-      if (!Array.isArray(list)) list = [];
-      const active = [];
-      for (const item of list) {
-        if (!item || !item.sid || item.exp <= Date.now()) continue;
-        if (!isAdminCaller && item.ownerId !== devId) continue;
-        const alive = await env.LOCKS.get(`pc_sess_${item.sid}`);
-        if (alive) active.push(item);
-      }
+      const list = await readActivePcSessions(env);
+      const active = list.filter(item => isAdminCaller || item.ownerId === devId);
       return new Response(JSON.stringify({ sessions: active.reverse() }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
       });
     }
 
     if (url.pathname === "/pc-revoke" && request.method === "POST") {
-      if (!env.LOCKS) return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       const body = await request.json().catch(() => ({}));
       const sid = String(body.sid || "").trim();
       const devId = String(body.deviceId || "").trim().toUpperCase();
       const ghToken = String(body.ghToken || request.headers.get("X-Admin-Token") || "").trim();
       const isAdminCaller = Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim()) || devId.startsWith("ADM-");
       if (!sid) return new Response(JSON.stringify({ error: "sid مطلوب" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
-      const raw = await env.LOCKS.get(`pc_sess_${sid}`);
-      if (raw) {
-        const sObj = JSON.parse(raw);
-        if (!isAdminCaller && sObj.ownerId !== devId) {
-          return new Response(JSON.stringify({ error: "غير مصرح" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
-        }
-        await env.LOCKS.delete(`pc_sess_${sid}`);
+      const list = await readActivePcSessions(env);
+      const target = list.find(x => x.sid === sid);
+      if (target && !isAdminCaller && target.ownerId !== devId) {
+        return new Response(JSON.stringify({ error: "غير مصرح" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       }
-      const idxRaw = await env.LOCKS.get("pc_sessions_index");
-      if (idxRaw) {
-        try {
-          const filtered = JSON.parse(idxRaw).filter(x => x && x.sid !== sid);
-          await env.LOCKS.put("pc_sessions_index", JSON.stringify(filtered), { expirationTtl: 86400 });
-        } catch (_) {}
-      }
+      await revokeAccountPcSessions(env, "admin", "", sid);
       return new Response(JSON.stringify({ ok: true }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
       });
