@@ -247,6 +247,7 @@
           <button class="sb-item" data-view="viewSmartTransfer" onclick="openView('viewSmartTransfer', this); runSmartTransfer()">🔄 التحويل الذكي بين الفروع</button>
           <button class="sb-item" data-view="viewTwoBranch" onclick="openView('viewTwoBranch', this)">⚖️ توازن فرعين</button>
           <button class="sb-item" data-view="viewNewPurchases" onclick="openView('viewNewPurchases', this); runNewPurchases()">🆕 المشتريات الجديدة</button>
+          <button class="sb-item" data-view="viewPriceReview" onclick="openView('viewPriceReview', this)">📊 مراجعة الأسعار (Excel)</button>
           <button class="sb-item" data-view="viewCalc15" onclick="openView('viewCalc15', this)">🧮 حاسبة +15% والربح</button>
           <button class="sb-item" data-view="viewBagSplit" onclick="openView('viewBagSplit', this); runBagSplit()">🧳 تقسيم شنط</button>
           <button class="sb-item" data-view="viewSuppliers" onclick="openView('viewSuppliers', this); runSupplierHub()">📦 بيانات الموردين</button>
@@ -284,6 +285,7 @@
             <button class="btn btn-green" style="padding:12px; border-radius:999px;" onclick="openView('viewLowStock'); runLowStock()">🔔 تنبيه النواقص</button>
             <button class="btn btn-blue" style="padding:12px; border-radius:999px;" onclick="openView('viewSmartTransfer'); runSmartTransfer()">🔄 التحويل الذكي بين الفروع</button>
             <button class="btn btn-purple" style="padding:12px; border-radius:999px;" onclick="openView('viewPictured'); loadPicturedItems()">🖼️ كشف الصور</button>
+            <button class="btn btn-amber" style="padding:12px; border-radius:999px;" onclick="openView('viewPriceReview')">📊 مراجعة الأسعار (Excel)</button>
           </div>
           <h4 style="color:var(--navy); margin-bottom:10px;">الوصول السريع للأدوات:</h4>
           <div class="grid-3" style="gap:8px;">
@@ -450,6 +452,76 @@
             </div>
           </div>
           <div class="tbl-wrap"><table><thead><tr><th>رقم الصنف</th><th>الاسم</th><th>تاريخ الشراء</th><th>الوارد</th><th>التكلفة</th><th>المورد</th></tr></thead><tbody id="newPurchBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 10B. VIEW: PRICE REVIEW (100% MATCH TO مراجعة الأسعار 2026.xlsm) -->
+      <section id="viewPriceReview" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <h3 style="color:var(--navy);">📊 مراجعة الأسعار (لصق مباشر من Excel — مطابق لملف المراجعة 100%)</h3>
+            <div style="display:flex; gap:7px; flex-wrap:wrap;">
+              <button class="btn btn-green" onclick="exportTableArrayExcel('مراجعة_الأسعار.xlsx', lastPriceReviewExport)">📥 تصدير Excel</button>
+              <button class="btn btn-red" onclick="clearPriceReview()">🗑️ مسح</button>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin-bottom:10px;">
+            <div style="width:140px;">
+              <label>نسبة الربح % (Q1)</label>
+              <input id="prMarginInput" type="number" step="0.5" value="49.5" oninput="recalcPriceReview()" />
+            </div>
+            <div style="width:130px;">
+              <label>عدد الدرزن (S1)</label>
+              <input id="prPackDivInput" type="number" min="1" value="12" oninput="recalcPriceReview()" />
+            </div>
+            <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
+              <button class="chip pr-pct-chip" data-pct="44" onclick="setPrMargin('44')">44%</button>
+              <button class="chip pr-pct-chip active" data-pct="49.5" onclick="setPrMargin('49.5')">49.5%</button>
+              <button class="chip pr-pct-chip" data-pct="55" onclick="setPrMargin('55')">55%</button>
+              <button class="chip pr-pct-chip" data-pct="61" onclick="setPrMargin('61')">61%</button>
+              <button class="chip pr-pct-chip" data-pct="65" onclick="setPrMargin('65')">65%</button>
+            </div>
+          </div>
+
+          <label>انسخ الأعمدة الخمسة من Excel (رقم الصنف | سعر الشراء | الكمية | العبوة | سعر البيع) والصقها هنا مباشرة (Ctrl+V):</label>
+          <textarea id="prPasteBox" rows="4" placeholder="الصق الصفوف المنسوخة من Excel هنا... مثال:&#10;4086-1284	70.00	1.00	درزن	10.00" oninput="parsePriceReviewPaste()"></textarea>
+
+          <div id="prSummaryBar" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center;">
+            <span class="pill">الإجمالي: <strong id="prTotalCnt">0</strong></span>
+            <span class="pill" style="background:#dcfce7; color:#166534; border-color:#86efac;">✅ الصح: <strong id="prOkCnt">0</strong></span>
+            <span class="pill" style="background:#fee2e2; color:#991b1b; border-color:#fca5a5;">❌ الخطأ: <strong id="prErrCnt">0</strong></span>
+            <div style="display:flex; gap:5px; margin-right:auto; flex-wrap:wrap;">
+              <button class="chip pr-flt-chip active" data-flt="all" onclick="setPrFilter('all')">الكل</button>
+              <button class="chip pr-flt-chip" data-flt="err" onclick="setPrFilter('err')">❌ الأخطاء فقط</button>
+              <button class="chip pr-flt-chip" data-flt="ok" onclick="setPrFilter('ok')">✅ الصح فقط</button>
+              <button class="chip pr-flt-chip" data-flt="up" onclick="setPrFilter('up')">⬆️ زيادة</button>
+              <button class="chip pr-flt-chip" data-flt="down" onclick="setPrFilter('down')">⬇️ نقص</button>
+            </div>
+          </div>
+
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>رقم الصنف</th>
+                  <th>اسم الصنف (من المخزون)</th>
+                  <th>سعر الشراء</th>
+                  <th>الكمية</th>
+                  <th>العبوة</th>
+                  <th>تكلفة الحبة</th>
+                  <th>سعر البيع</th>
+                  <th>المفروض</th>
+                  <th>النتيجة</th>
+                  <th>الفارق</th>
+                  <th>النسبة الفعلية %</th>
+                  <th>الملاحظة</th>
+                </tr>
+              </thead>
+              <tbody id="prTableBody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -1071,6 +1143,135 @@ function runNewPurchases() {
   const list = inventory.filter(p => p.lastBuy && parseDaysAgo(p.lastBuy) <= days).slice(0, 300);
   list.forEach(p => lastToolRows.push([p.itemNumber, p.name, p.lastBuy, p.received, p.cost, p.supplier]));
   document.getElementById("newPurchBody").innerHTML = list.map(p => `<tr><td>${esc(p.itemNumber)}</td><td>${esc(p.name)}</td><td>${esc(p.lastBuy)}</td><td>${p.received}</td><td>${p.cost}</td><td>${esc(p.supplier)}</td></tr>`).join("");
+}
+
+let prRawRows = [];
+let prFilterMode = "all";
+let lastPriceReviewExport = [["رقم الصنف", "اسم الصنف", "سعر الشراء", "الكمية", "العبوة", "تكلفة الحبة", "سعر البيع", "المفروض", "النتيجة", "الفارق", "النسبة الفعلية %", "الملاحظة"]];
+
+function setPrMargin(pct) {
+  document.getElementById("prMarginInput").value = pct;
+  recalcPriceReview();
+}
+function setPrFilter(flt) {
+  prFilterMode = flt;
+  document.querySelectorAll(".pr-flt-chip").forEach(b => b.classList.toggle("active", b.dataset.flt === flt));
+  recalcPriceReview();
+}
+function clearPriceReview() {
+  document.getElementById("prPasteBox").value = "";
+  prRawRows = [];
+  recalcPriceReview();
+}
+function parsePriceReviewPaste() {
+  const txt = document.getElementById("prPasteBox").value || "";
+  const lines = txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  prRawRows = [];
+  for (const line of lines) {
+    let cols = line.split("\t").map(c => c.trim());
+    if (cols.length < 4) cols = line.split(/[;,]+/).map(c => c.trim());
+    if (cols.length < 4) continue;
+    const first = cols[0] || "";
+    if (/^(رقم الصنف|م|جمالي|إجمالي|الاجمالي|ضريبة|الضريبة|تقرير)/i.test(first)) continue;
+    if (cols.some(c => /^(جمالي|إجمالي|ضريبة)$/i.test(c))) continue;
+
+    let itemNo = "", buyPrice = 0, qty = 1, pack = "حبة", sellPrice = 0;
+    if (cols.length >= 5) {
+      itemNo = cols[0];
+      buyPrice = parseFloat(cols[1].replace(/,/g, "")) || 0;
+      qty = parseFloat(cols[2].replace(/,/g, "")) || 0;
+      pack = cols[3] || "حبة";
+      sellPrice = parseFloat(cols[4].replace(/,/g, "")) || 0;
+    } else {
+      itemNo = cols[0];
+      buyPrice = parseFloat(cols[1].replace(/,/g, "")) || 0;
+      pack = cols[2] || "حبة";
+      sellPrice = parseFloat(cols[3].replace(/,/g, "")) || 0;
+    }
+    if (!itemNo && !buyPrice && !sellPrice) continue;
+    prRawRows.push({ itemNo, buyPrice, qty, pack, sellPrice });
+  }
+  recalcPriceReview();
+}
+
+function recalcPriceReview() {
+  const marginPct = parseFloat(String(document.getElementById("prMarginInput").value || "49.5").replace(",", ".")) || 0;
+  const packDiv = Math.max(1, parseFloat(String(document.getElementById("prPackDivInput").value || "12").replace(",", ".")) || 12);
+  document.querySelectorAll(".pr-pct-chip").forEach(b => {
+    b.classList.toggle("active", String(b.dataset.pct) === String(document.getElementById("prMarginInput").value).trim());
+  });
+
+  // Build quick lookup map by itemNumber / barcode
+  const invMap = new Map();
+  for (const p of inventory) {
+    if (p.itemNumber && !invMap.has(p.itemNumber)) invMap.set(p.itemNumber, p);
+    if (p.barcode && !invMap.has(p.barcode)) invMap.set(p.barcode, p);
+  }
+
+  let okCnt = 0, errCnt = 0;
+  const computed = prRawRows.map((r, idx) => {
+    const isDozen = /درزن|شد|كرتون/i.test(r.pack) && !/حبة/i.test(r.pack);
+    const unitCost = isDozen ? (r.buyPrice / packDiv) : r.buyPrice;
+    const exactSell = unitCost * (1 + marginPct / 100);
+    const expectedSell = Math.round(exactSell); // Excel ROUND(..., 0)
+    const diff = r.sellPrice - exactSell;       // Excel F3/H3 = (((unitCost*Q1%)+unitCost)-E3)*-1
+    const isOk = (r.buyPrice > 0 && expectedSell === Math.round(r.sellPrice) && Math.abs(r.sellPrice - expectedSell) < 0.001);
+    if (isOk) okCnt++; else errCnt++;
+    const actualPct = unitCost > 0 ? ((r.sellPrice - unitCost) / unitCost) * 100 : 0;
+    let note = "";
+    if (diff > 0.5) note = "زيادة في سعر البيع";
+    else if (diff < -0.5) note = "نقص في سعر البيع";
+    else if (!isOk) note = "فرق تقريب/كسور";
+    const invItem = invMap.get(r.itemNo);
+    return {
+      idx: idx + 1, ...r, name: invItem ? invItem.name : "—",
+      unitCost, expectedSell, isOk, diff, actualPct, note
+    };
+  });
+
+  document.getElementById("prTotalCnt").textContent = computed.length;
+  document.getElementById("prOkCnt").textContent = okCnt;
+  document.getElementById("prErrCnt").textContent = errCnt;
+
+  const filtered = computed.filter(c => {
+    if (prFilterMode === "ok") return c.isOk;
+    if (prFilterMode === "err") return !c.isOk;
+    if (prFilterMode === "up") return c.diff > 0.5;
+    if (prFilterMode === "down") return c.diff < -0.5;
+    return true;
+  });
+
+  lastPriceReviewExport = [["رقم الصنف", "اسم الصنف", "سعر الشراء", "الكمية", "العبوة", "تكلفة الحبة", "سعر البيع", "المفروض", "النتيجة", "الفارق", "النسبة الفعلية %", "الملاحظة"]];
+  filtered.forEach(c => {
+    lastPriceReviewExport.push([
+      c.itemNo, c.name, c.buyPrice, c.qty, c.pack, Number(c.unitCost.toFixed(2)),
+      c.sellPrice, c.expectedSell, c.isOk ? "صح" : "خطأ", Number(c.diff.toFixed(2)),
+      c.actualPct.toFixed(1) + "%", c.note
+    ]);
+  });
+
+  document.getElementById("prTableBody").innerHTML = filtered.map(c => {
+    const rowBg = c.isOk ? "#f0fdf4" : "#fef2f2";
+    const resBadge = c.isOk
+      ? '<span style="color:#166534;font-weight:800;">✅ صح</span>'
+      : '<span style="color:#b91c1c;font-weight:800;">❌ خطأ</span>';
+    const noteStyle = c.diff > 0.5 ? "color:#0369a1;font-weight:800;" : (c.diff < -0.5 ? "color:#b91c1c;font-weight:800;" : "color:#64748b;");
+    return `<tr style="background:${rowBg};">
+      <td>${c.idx}</td>
+      <td><strong>${esc(c.itemNo)}</strong></td>
+      <td>${esc(c.name)}</td>
+      <td>${c.buyPrice.toFixed(2)}</td>
+      <td>${c.qty}</td>
+      <td>${esc(c.pack)}</td>
+      <td>${c.unitCost.toFixed(2)}</td>
+      <td><strong>${c.sellPrice.toFixed(2)}</strong></td>
+      <td><strong>${c.expectedSell}</strong></td>
+      <td>${resBadge}</td>
+      <td dir="ltr">${c.diff >= 0 ? "+" : ""}${c.diff.toFixed(2)}</td>
+      <td>${c.actualPct.toFixed(1)}%</td>
+      <td style="${noteStyle}">${esc(c.note)}</td>
+    </tr>`;
+  }).join("");
 }
 
 function runCalc15() {
