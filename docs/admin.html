@@ -256,7 +256,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v182)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v183)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -313,7 +313,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v182</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v183</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -1014,7 +1014,7 @@ async function startQrLogin() {
         const pd = await pr.json();
         if (pd.status === "approved" && pd.token) {
           stopQrPolling();
-          completePcLogin(pd.token, pd.role || "admin", pd.ownerId || "", pd.permissions || {});
+          completePcLogin(pd.token, pd.role || "admin", pd.ownerId || "", pd.permissions || {}, false);
         } else if (pd.status === "expired") {
           startQrLogin();
         }
@@ -1066,7 +1066,7 @@ function startSessionHeartbeat() {
   }, 6000);
 }
 
-function completePcLogin(token, role, ownerId, perms) {
+function completePcLogin(token, role, ownerId, perms, hasLockPass) {
   adminSessionToken = token;
   stopQrPolling();
   setLoginMode(true);
@@ -1080,6 +1080,33 @@ function completePcLogin(token, role, ownerId, perms) {
   renderRecentChecks();
   runBagSplit();
   loadInventoryFromR2(false);
+  if (!hasLockPass) {
+    localStorage.removeItem("cpc_has_lock_pass");
+    const modal = document.getElementById("setLockPassModal");
+    if (modal) modal.classList.remove("hidden");
+    const inp = document.getElementById("sessionLockNewInput");
+    if (inp) { inp.value = ""; inp.focus(); }
+    const cInp = document.getElementById("sessionLockConfirmInput");
+    if (cInp) cInp.value = "";
+  } else {
+    localStorage.setItem("cpc_has_lock_pass", "1");
+  }
+}
+
+async function saveNewSessionLockPass() {
+  const p1 = (document.getElementById("sessionLockNewInput").value || "").trim();
+  const p2 = (document.getElementById("sessionLockConfirmInput").value || "").trim();
+  if (p1.length < 4) return setMsg("sessionLockModalMsg", "❌ كلمة المرور يجب أن تكون 4 أحرف/أرقام على الأقل", "err");
+  if (p1 !== p2) return setMsg("sessionLockModalMsg", "❌ كلمتا المرور غير متطابقتين", "err");
+  const res = await fetch(`${WORKER_URL}/pc-set-lock-pass`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ lockPassword: p1 })
+  });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) return setMsg("sessionLockModalMsg", d.error || "❌ فشل الحفظ", "err");
+  localStorage.setItem("cpc_has_lock_pass", "1");
+  document.getElementById("setLockPassModal").classList.add("hidden");
 }
 
 async function logoutAndUnlink() {
@@ -1102,6 +1129,10 @@ function lockNow(reason, isLogout) {
   if (sessionCheckTimer) clearInterval(sessionCheckTimer);
   if (isLogout) {
     localStorage.removeItem("cpc_pc_linked");
+    localStorage.removeItem("cpc_has_lock_pass");
+    localStorage.removeItem("adm_vault_hash");
+    const modal = document.getElementById("setLockPassModal");
+    if (modal) modal.classList.add("hidden");
     const codeEl = document.getElementById("unifiedCodeInput");
     if (codeEl) codeEl.value = "";
   }
@@ -1240,7 +1271,7 @@ async function sendAppOtpNow() {
 async function doAdminLogin(withOtp) {
   const code = (document.getElementById("unifiedCodeInput").value || "").trim();
   const password = (document.getElementById("adminPassInput").value || "").trim();
-  if (password.length < 6) return setMsg("loginMsg", "❌ كلمة المرور قصيرة جداً", "err");
+  if (password.length < (code ? 6 : 4)) return setMsg("loginMsg", "❌ كلمة المرور قصيرة جداً", "err");
   const otpBox = document.getElementById("otpVerifyBox");
   const otpEl = document.getElementById("appOtpInput");
   const otpCode = (withOtp || (otpBox && !otpBox.classList.contains("hidden"))) && otpEl ? otpEl.value.trim() : "";
@@ -1262,7 +1293,7 @@ async function doAdminLogin(withOtp) {
     stopOtpCountdown();
     if (otpBox) otpBox.classList.add("hidden");
     if (otpEl) otpEl.value = "";
-    completePcLogin(data.token, data.role || "admin", data.ownerId || code.toUpperCase() || "ADM-PC", data.permissions || {});
+    completePcLogin(data.token, data.role || "admin", data.ownerId || code.toUpperCase() || "ADM-PC", data.permissions || {}, Boolean(data.hasLockPass));
   } catch (_) {
     setMsg("loginMsg", "❌ تعذر الاتصال بالسيرفر", "err");
   } finally { btn.disabled = false; }
@@ -2103,5 +2134,18 @@ async function changeAdminPassword() {
 initLoginStatus();
 startQrLogin();
 </script>
+
+<div id="setLockPassModal" class="hidden" style="position:fixed; inset:0; z-index:9999; background:rgba(15,41,66,0.78); display:flex; align-items:center; justify-content:center; padding:16px;">
+  <div style="background:#fff; border-radius:16px; max-width:420px; width:100%; padding:20px; box-shadow:0 20px 50px rgba(0,0,0,0.35); text-align:right;">
+    <h3 style="color:#0f2942; margin:0 0 8px;">🔐 تعيين كلمة مرور القفل المؤقت</h3>
+    <p style="font-size:12px; color:#475569; margin:0 0 12px;">
+      تم ربط هذا الكمبيوتر بجلسة جديدة. عيّن كلمة مرور خاصة بالقفل المؤقت لهذا الجهاز (4 أحرف/أرقام فأكثر) — وتُحذف تلقائياً عند تسجيل الخروج.
+    </p>
+    <input id="sessionLockNewInput" type="password" placeholder="أدخل كلمة مرور القفل المؤقت الجديدة" style="margin-bottom:8px;" />
+    <input id="sessionLockConfirmInput" type="password" placeholder="تأكيد كلمة مرور القفل المؤقت" style="margin-bottom:10px;" />
+    <button class="btn btn-primary" style="width:100%; padding:10px;" onclick="saveNewSessionLockPass()">💾 حفظ كلمة مرور القفل</button>
+    <div id="sessionLockModalMsg" class="msg hidden"></div>
+  </div>
+</div>
 </body>
 </html>

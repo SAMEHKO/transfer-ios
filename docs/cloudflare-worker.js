@@ -545,7 +545,7 @@ async function checkSinglePcConflict(env, role, ownerId, pcId) {
   return null;
 }
 
-async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC", ua = "", deviceObj = null, pcId = "") {
+async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC", ua = "", deviceObj = null, pcId = "", lockCfg = null) {
   const mins = Math.max(5, Math.min(1440, Number(ttlMinutes) || 720));
   const exp = Date.now() + mins * 60 * 1000;
   const sid = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10))).replace(/[^a-zA-Z0-9_-]/g, "");
@@ -565,9 +565,9 @@ async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC
     await env.LOCKS.put(`pc_sess_${sid}`, JSON.stringify(sessData), { expirationTtl: mins * 60 });
   }
   const list = await readActivePcSessions(env);
-  list.push({ sid, role: safeRole, ownerId: safeOwner, ownerName, pcId: cleanPcId, label: String(label || "PC").slice(0, 60), createdAt: Date.now(), exp });
+  list.push({ sid, role: safeRole, ownerId: safeOwner, ownerName, pcId: cleanPcId, label: String(label || "PC").slice(0, 60), createdAt: Date.now(), exp, lockSalt: (lockCfg && lockCfg.lockSalt) || "", lockHash: (lockCfg && lockCfg.lockHash) || "" });
   await writeActivePcSessions(env, list);
-  return { token: `${payload}.${sig}`, sid, role: safeRole, ownerId: safeOwner, exp };
+  return { token: `${payload}.${sig}`, sid, role: safeRole, ownerId: safeOwner, exp, hasLockPass: Boolean(lockCfg && lockCfg.lockHash) };
 }
 
 async function verifyPcSession(env, token) {
@@ -896,6 +896,39 @@ export default {
       });
     }
 
+    if (url.pathname === "/pc-set-lock-pass" && request.method === "POST") {
+      if (!pcSession || !pcSession.sid) {
+        return new Response(JSON.stringify({ error: "انتهت الجلسة" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const body = await request.json().catch(() => ({}));
+      const lockPassword = String(body.lockPassword || "").trim();
+      const oldLockPassword = String(body.oldLockPassword || "").trim();
+      if (lockPassword.length < 4) {
+        return new Response(JSON.stringify({ error: "كلمة مرور القفل المؤقت يجب أن تكون 4 أحرف/أرقام على الأقل" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const list = await readActivePcSessions(env);
+      const idx = list.findIndex(x => x.sid === pcSession.sid);
+      if (idx !== -1 && list[idx].lockHash) {
+        if (!oldLockPassword) {
+          return new Response(JSON.stringify({ error: "❌ أدخل كلمة مرور القفل الحالية أولاً" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        }
+        const calcOld = await sha256Hex(`${list[idx].lockSalt}:${oldLockPassword}`);
+        if (calcOld !== list[idx].lockHash) {
+          return new Response(JSON.stringify({ error: "❌ كلمة مرور القفل الحالية غير صحيحة" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        }
+      }
+      const lockSalt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const lockHash = await sha256Hex(`${lockSalt}:${lockPassword}`);
+      if (idx !== -1) {
+        list[idx].lockSalt = lockSalt;
+        list[idx].lockHash = lockHash;
+        await writeActivePcSessions(env, list);
+      }
+      return new Response(JSON.stringify({ ok: true, hasLockPass: true }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
     if (url.pathname === "/pc-sessions" && request.method === "GET") {
       const devId = (url.searchParams.get("deviceId") || "").trim().toUpperCase();
       const ghToken = (request.headers.get("X-Admin-Token") || url.searchParams.get("ghToken") || "").trim();
@@ -1020,8 +1053,36 @@ export default {
       if (!unifiedCode) {
         if (!existingSamePc) {
           return new Response(JSON.stringify({
-            error: "🔒 تم إلغاء الارتباط — أدخل رمز الجهاز (ADM-... أو ACC-...) مع كلمة المرور، أو امسح باركود QR من الجوال للربط"
+            error: "🔒 تم إلغاء الارتباط — أدخل رمز الجهاز (DEV-... أو ACC-...) مع كلمة المرور، أو امسح باركود QR من الجوال للربط"
           }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        }
+        if (existingSamePc.lockHash) {
+          if (!password) {
+            return new Response(JSON.stringify({ error: "❌ أدخل كلمة مرور القفل المؤقت الخاصة بهذا الجهاز" }), {
+              status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+          const calcLock = await sha256Hex(`${existingSamePc.lockSalt}:${password}`);
+          if (calcLock !== existingSamePc.lockHash) {
+            return new Response(JSON.stringify({ error: "❌ كلمة مرور القفل المؤقت غير صحيحة" }), {
+              status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+          await env.LOCKS.delete(failKey);
+          const lockCfg = { lockSalt: existingSamePc.lockSalt, lockHash: existingSamePc.lockHash };
+          if (existingSamePc.role === "accountant") {
+            const chk = await verifyDevice(env, existingSamePc.ownerId, "android_app");
+            if (!chk.ok) return new Response(JSON.stringify({ error: chk.reason || "تم إيقاف الحساب" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+            const sess = await createPcSession(env, "accountant", existingSamePc.ownerId, ttlMinutes, existingSamePc.label || "محاسب", request.headers.get("User-Agent") || "", chk.device, reqPcId, lockCfg);
+            return new Response(JSON.stringify({ ok: true, token: sess.token, role: "accountant", ownerId: existingSamePc.ownerId, permissions: chk.device, exp: sess.exp, hasLockPass: true }), {
+              status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          } else {
+            const sess = await createPcSession(env, "admin", existingSamePc.ownerId || "ADM-PC", ttlMinutes, existingSamePc.label || "المشرف", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE, reqPcId, lockCfg);
+            return new Response(JSON.stringify({ ok: true, ...sess, hasLockPass: true }), {
+              status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
         }
         if (existingSamePc.role === "accountant" && existingSamePc.ownerId) {
           upperCode = String(existingSamePc.ownerId).toUpperCase();
