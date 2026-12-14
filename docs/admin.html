@@ -208,14 +208,22 @@
         </select>
       </div>
 
-      <div style="font-size:11px; color:#0369a1; font-weight:700; margin:6px 0 8px; text-align:right;">🔐 التحقق بكلمة مرور التطبيق (يُرسل رمز التحقق داخل خانة البريد في التطبيق عند ربط رمز جديد)</div>
-      <button id="loginBtn" class="btn btn-primary" style="width:100%; padding:11px;" onclick="doAdminLogin()">🔓 دخول</button>
+      <div style="display:flex; gap:8px; margin-top:4px;">
+        <button id="sendOtpBtn" class="btn btn-ghost" style="flex:1; padding:10px; font-size:12px; font-weight:800; color:#0369a1; border-color:#93c5fd; background:#eff6ff;" onclick="sendAppOtpNow()">📩 إرسال الرمز لبريد التطبيق</button>
+        <button id="loginBtn" class="btn btn-primary" style="flex:1; padding:10px;" onclick="doAdminLogin()">🔓 دخول</button>
+      </div>
       <div id="otpVerifyBox" class="hidden" style="margin-top:10px; padding:12px; border-radius:12px; background:#eff6ff; border:1px solid #93c5fd; text-align:right;">
-        <div id="otpVerifyLabel" style="font-size:12px; font-weight:800; color:#1e40af; margin-bottom:6px;">📩 تم إرسال كلمة المرور داخل التطبيق (خانة البريد)</div>
-        <input id="appOtpInput" type="text" inputmode="numeric" maxlength="8" placeholder="أدخل رمز التحقق من التطبيق (7 أرقام)" style="margin-bottom:8px; text-align:center; font-size:16px; font-weight:900; letter-spacing:3px;" />
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+          <span id="otpVerifyLabel" style="font-size:12px; font-weight:800; color:#1e40af;">📩 أدخل الرمز المؤقت من بريد التطبيق</span>
+          <span id="otpCountdownBadge" style="font-size:12px; font-weight:900; color:#b91c1c; background:#fee2e2; padding:2px 8px; border-radius:999px;">⏳ 03:00</span>
+        </div>
+        <input id="appOtpInput" type="text" inputmode="numeric" maxlength="8" placeholder="أدخل الرمز المؤقت (7 أرقام)" style="margin-bottom:8px; text-align:center; font-size:16px; font-weight:900; letter-spacing:3px;" />
+        <div id="otpExpiredPrompt" class="hidden" style="font-size:12px; font-weight:800; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; padding:8px 10px; border-radius:8px; margin-bottom:8px;">
+          ⌛ انتهت مدة الرمز (3 دقائق) وتم حرقه — هل تريد إرسال الرمز مرة أخرى؟
+        </div>
         <div style="display:flex; gap:8px;">
-          <button id="confirmOtpBtn" class="btn btn-primary" style="flex:1; padding:9px;" onclick="doAdminLogin(true)">✅ تأكيد التحقق والدخول</button>
-          <button class="btn btn-ghost" style="padding:9px 12px; font-size:12px;" onclick="resendAppOtp()">🔄 إعادة إرسال</button>
+          <button id="confirmOtpBtn" class="btn btn-primary" style="flex:1; padding:9px;" onclick="doAdminLogin(true)">✅ تأكيد الرمز والدخول</button>
+          <button id="resendOtpBtn" class="btn btn-ghost" style="padding:9px 12px; font-size:12px;" onclick="sendAppOtpNow()">🔄 إرسال مرة أخرى</button>
         </div>
       </div>
       <div id="loginMsg" class="msg hidden"></div>
@@ -248,7 +256,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v179)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v180)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -305,7 +313,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v179</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v180</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -1135,11 +1143,66 @@ async function initLoginStatus() {
   } catch (_) {}
 }
 
-async function resendAppOtp() {
-  const otpEl = document.getElementById("appOtpInput");
-  if (otpEl) otpEl.value = "";
-  await doAdminLogin(false);
+let otpCountdownTimer = null;
+let otpSecondsLeft = 0;
+
+function stopOtpCountdown() {
+  if (otpCountdownTimer) { clearInterval(otpCountdownTimer); otpCountdownTimer = null; }
 }
+function startOtpCountdown(seconds) {
+  stopOtpCountdown();
+  otpSecondsLeft = Number(seconds || 180);
+  const badge = document.getElementById("otpCountdownBadge");
+  const expBox = document.getElementById("otpExpiredPrompt");
+  const confirmBtn = document.getElementById("confirmOtpBtn");
+  const resendBtn = document.getElementById("resendOtpBtn");
+  if (expBox) expBox.classList.add("hidden");
+  if (confirmBtn) confirmBtn.disabled = false;
+  if (resendBtn) resendBtn.textContent = "🔄 إرسال مرة أخرى";
+
+  const tick = () => {
+    const m = String(Math.floor(Math.max(0, otpSecondsLeft) / 60)).padStart(2, "0");
+    const s = String(Math.max(0, otpSecondsLeft) % 60).padStart(2, "0");
+    if (badge) badge.textContent = `⏳ ${m}:${s}`;
+    if (otpSecondsLeft <= 0) {
+      stopOtpCountdown();
+      if (badge) badge.textContent = "⌛ 00:00 (منتهي)";
+      if (expBox) expBox.classList.remove("hidden");
+      if (confirmBtn) confirmBtn.disabled = true;
+      if (resendBtn) resendBtn.textContent = "🔄 نعم، أرسل الرمز مرة أخرى";
+      return;
+    }
+    otpSecondsLeft--;
+  };
+  tick();
+  otpCountdownTimer = setInterval(tick, 1000);
+}
+
+async function sendAppOtpNow() {
+  const code = (document.getElementById("unifiedCodeInput").value || "").trim();
+  if (!code) return setMsg("loginMsg", "❌ أدخل رمز الجهاز (ADM-... أو ACC-...) أولاً", "err");
+  const sendBtn = document.getElementById("sendOtpBtn");
+  if (sendBtn) sendBtn.disabled = true;
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-otp-send`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return setMsg("loginMsg", data.error || "❌ تعذر إرسال الرمز", "err");
+    const otpBox = document.getElementById("otpVerifyBox");
+    const otpEl = document.getElementById("appOtpInput");
+    if (otpBox) otpBox.classList.remove("hidden");
+    if (otpEl) { otpEl.value = ""; otpEl.focus(); }
+    startOtpCountdown(data.expiresIn || 180);
+    setMsg("loginMsg", data.message || "📩 تم إرسال الرمز المؤقت إلى بريد التطبيق", "info");
+  } catch (_) {
+    setMsg("loginMsg", "❌ تعذر الاتصال بالسيرفر", "err");
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+
 async function doAdminLogin(withOtp) {
   const code = (document.getElementById("unifiedCodeInput").value || "").trim();
   const password = (document.getElementById("adminPassInput").value || "").trim();
@@ -1147,7 +1210,7 @@ async function doAdminLogin(withOtp) {
   const otpBox = document.getElementById("otpVerifyBox");
   const otpEl = document.getElementById("appOtpInput");
   const otpCode = (withOtp || (otpBox && !otpBox.classList.contains("hidden"))) && otpEl ? otpEl.value.trim() : "";
-  if (withOtp && !otpCode) return setMsg("loginMsg", "❌ أدخل رمز التحقق المرسل داخل التطبيق", "err");
+  if (withOtp && !otpCode) return setMsg("loginMsg", "❌ أدخل الرمز المؤقت المرسل في بريد التطبيق", "err");
   const btn = document.getElementById("loginBtn"); btn.disabled = true;
   try {
     const res = await fetch(`${WORKER_URL}/admin-login`, {
@@ -1158,9 +1221,11 @@ async function doAdminLogin(withOtp) {
     if (data.requiresOtp) {
       if (otpBox) otpBox.classList.remove("hidden");
       if (otpEl) { otpEl.value = ""; otpEl.focus(); }
-      return setMsg("loginMsg", data.message || "📩 تم إرسال كلمة المرور داخل التطبيق (خانة البريد)", "info");
+      startOtpCountdown(data.expiresIn || 180);
+      return setMsg("loginMsg", data.message || "📩 تم إرسال الرمز المؤقت داخل التطبيق (خانة البريد)", "info");
     }
     if (!res.ok || !data.token) { if (res.status === 409) loadActivePcSummary(); return setMsg("loginMsg", data.error || "فشل الدخول", "err"); }
+    stopOtpCountdown();
     if (otpBox) otpBox.classList.add("hidden");
     if (otpEl) otpEl.value = "";
     completePcLogin(data.token, data.role || "admin", data.ownerId || code.toUpperCase() || "ADM-PC", data.permissions || {});

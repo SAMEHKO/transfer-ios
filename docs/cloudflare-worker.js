@@ -463,13 +463,13 @@ async function pushAppMail(env, item) {
 async function issuePcLoginOtp(env, targetCode, label) {
   const code = generateCryptoOtp(7); // 7-digit cryptographically random one-time password
   const targetKey = String(targetCode || "ALL_ADMIN").trim().toUpperCase();
-  const exp = Date.now() + 10 * 60 * 1000;
+  const exp = Date.now() + 3 * 60 * 1000;
   const payload = JSON.stringify({ code, targetKey, exp, attempts: 0 });
   if (env.R2) {
     try { await env.R2.put(`_system/pc_otp_${targetKey}.json`, payload, { httpMetadata: { contentType: "application/json" } }); } catch (_) {}
   }
   if (env.LOCKS) {
-    try { await env.LOCKS.put(`pc_otp_${targetKey}`, payload, { expirationTtl: 600 }); } catch (_) {}
+    try { await env.LOCKS.put(`pc_otp_${targetKey}`, payload, { expirationTtl: 180 }); } catch (_) {}
   }
   // Remove any previous unused OTP mail for this same account so only the newest one-time code remains
   const existingMail = await readAppMail(env);
@@ -482,7 +482,7 @@ async function issuePcLoginOtp(env, targetCode, label) {
     type: "otp",
     title: "🔐 كلمة مرور لمرة واحدة لدخول الكمبيوتر",
     otp: code,
-    body: `كلمة المرور لمرة واحدة لحساب (${label || targetKey}): ${code} — صالحة لمرة واحدة فقط خلال 10 دقائق.`,
+    body: `كلمة المرور لمرة واحدة لحساب (${label || targetKey}): ${code} — صالحة لمرة واحدة فقط خلال 3 دقائق.`,
     sender: "نظام الأمان",
     exp
   });
@@ -527,7 +527,7 @@ async function verifyPcLoginOtp(env, targetCode, enteredCode) {
       } else {
         const upd = JSON.stringify({ ...parsed, attempts: nextAttempts });
         if (env.R2) { try { await env.R2.put(`_system/pc_otp_${targetKey}.json`, upd, { httpMetadata: { contentType: "application/json" } }); } catch (_) {} }
-        if (env.LOCKS) { try { await env.LOCKS.put(`pc_otp_${targetKey}`, upd, { expirationTtl: 600 }); } catch (_) {} }
+        if (env.LOCKS) { try { await env.LOCKS.put(`pc_otp_${targetKey}`, upd, { expirationTtl: 180 }); } catch (_) {} }
       }
       return false;
     }
@@ -657,6 +657,53 @@ export default {
     const isAdminSessionValid = Boolean(pcSession && pcSession.role === "admin");
     const isAnyPcSessionValid = Boolean(pcSession);
     const clientIp = (request.headers.get("CF-Connecting-IP") || "pc").trim();
+
+    // === SEND 3-MINUTE ONE-TIME PASSWORD TO IN-APP MAILBOX ===
+    if (url.pathname === "/pc-otp-send" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const rawCode = String(body.code || "").trim();
+      const upperCode = rawCode.toUpperCase();
+      if (!rawCode) {
+        return new Response(JSON.stringify({ error: "❌ أدخل رمز الجهاز (ADM-... أو ACC-...) أولاً لإرسال الرمز لبريده" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      let targetKey = "";
+      let label = "";
+      if (upperCode.startsWith("ACC-")) {
+        const chk = await verifyDevice(env, upperCode, "android_app");
+        if (!chk.ok) {
+          return new Response(JSON.stringify({ error: chk.reason || "حساب المحاسب غير مفعّل أو موقوف" }), {
+            status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        targetKey = upperCode;
+        label = chk.device.label || upperCode;
+      } else if (upperCode.startsWith("ADM-")) {
+        const chk = await verifyDevice(env, upperCode, "android_app");
+        if (!chk.ok) {
+          return new Response(JSON.stringify({ error: chk.reason || "رمز المشرف غير مفعّل" }), {
+            status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        targetKey = upperCode;
+        label = chk.device.label || upperCode;
+      } else if (env.GITHUB_TOKEN && rawCode === String(env.GITHUB_TOKEN).trim()) {
+        targetKey = "ALL_ADMIN";
+        label = "المشرف الرئيسي";
+      } else {
+        return new Response(JSON.stringify({ error: "❌ أدخل رمز جهاز صحيح (يبدأ بـ ADM- أو ACC-)" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      await issuePcLoginOtp(env, targetKey, label);
+      return new Response(JSON.stringify({
+        ok: true,
+        target: targetKey,
+        expiresIn: 180,
+        message: "📩 تم إرسال الرمز المؤقت داخل التطبيق (خانة البريد) — صالح لمدة 3 دقائق"
+      }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+    }
 
     // === IN-APP MAILBOX & OTP ENDPOINTS ===
     if (url.pathname === "/app-mail" && request.method === "GET") {
@@ -1038,7 +1085,7 @@ export default {
             return new Response(JSON.stringify({
               requiresOtp: true,
               target: accCode,
-              message: "📩 تم إرسال كلمة مرور التحقق داخل تطبيق المحاسب (خانة البريد)"
+              expiresIn: 180, message: "📩 تم إرسال الرمز المؤقت داخل تطبيق المحاسب (خانة البريد)"
             }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
           }
           const otpOk = await verifyPcLoginOtp(env, accCode, otpCode);
@@ -1145,7 +1192,7 @@ export default {
           return new Response(JSON.stringify({
             requiresOtp: true,
             target: otpTarget,
-            message: "📩 تم إرسال كلمة مرور التحقق داخل تطبيق المشرف (خانة البريد)"
+            expiresIn: 180, message: "📩 تم إرسال الرمز المؤقت داخل تطبيق المشرف (خانة البريد)"
           }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
         }
         const otpOk = await verifyPcLoginOtp(env, otpTarget, otpCode);
