@@ -1047,6 +1047,7 @@ export default {
       let upperCode = unifiedCode.toUpperCase();
       const password = String(body.password || "").trim();
       const reqPcId = String(body.pcId || "").trim().slice(0, 64);
+      const ttlMinutes = Number(body.ttlMinutes || 720);
 
       const activeList = await readActivePcSessions(env);
       const existingSamePc = reqPcId ? activeList.find(x => x && x.pcId && x.pcId === reqPcId) : null;
@@ -1092,7 +1093,6 @@ export default {
       const loginRole = upperCode.startsWith("ACC-") ? "accountant" : (String(body.role || "admin").trim().toLowerCase() === "accountant" ? "accountant" : "admin");
       const admCode = upperCode;
       const accCode = upperCode;
-      const ttlMinutes = Number(body.ttlMinutes || 720);
 
       if (loginRole === "accountant") {
         if (!accCode.startsWith("ACC-")) {
