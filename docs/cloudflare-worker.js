@@ -1,7 +1,8 @@
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-Device-Id, X-Client-Key, X-Inv-Admin-Pass, X-Admin-Token"
+  "Access-Control-Allow-Headers": "Content-Type, X-Device-Id, X-Client-Key, X-Inv-Admin-Pass, X-Admin-Token",
+  "Access-Control-Expose-Headers": "ETag, X-Inventory-Seq",
 };
 
 async function ghFetch(env, path, accept = "application/vnd.github.raw") {
@@ -187,6 +188,101 @@ async function mergeBatchesToGzipBase64(env, batches, preloadedMap = {}) {
   const mergedList = Array.from(mergedMap.values());
   const gzB64 = await gzipJsonToBase64(mergedList);
   return { gzB64, count: mergedList.length };
+}
+
+
+const DELTA_MANIFEST_KEY = "_system/inventory_deltas.json";
+const MAX_DELTA_CHUNKS = 40;
+const DELTA_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+
+async function readDeltaManifest(env) {
+  if (!hasR2(env)) return { latestSeq: 0, minSeq: 0, chunks: [] };
+  try {
+    const obj = await env.R2.get(DELTA_MANIFEST_KEY);
+    if (!obj) return { latestSeq: 0, minSeq: 0, chunks: [] };
+    const data = await obj.json();
+    const chunks = Array.isArray(data?.chunks) ? data.chunks : [];
+    return {
+      latestSeq: Number(data?.latestSeq || 0),
+      minSeq: Number(data?.minSeq || 0),
+      chunks
+    };
+  } catch (_) {
+    return { latestSeq: 0, minSeq: 0, chunks: [] };
+  }
+}
+
+async function writeDeltaManifest(env, manifest) {
+  if (!hasR2(env)) return false;
+  await env.R2.put(DELTA_MANIFEST_KEY, JSON.stringify(manifest), {
+    httpMetadata: { contentType: "application/json; charset=utf-8" }
+  });
+  return true;
+}
+
+async function resetDeltaManifest(env, seq) {
+  if (!hasR2(env)) return;
+  const old = await readDeltaManifest(env);
+  for (const c of (old.chunks || [])) {
+    if (c && c.fileName) await env.R2.delete(c.fileName).catch(() => {});
+  }
+  await writeDeltaManifest(env, { latestSeq: seq, minSeq: seq, chunks: [] });
+}
+
+function normalizeDeltaRow(r) {
+  if (Array.isArray(r)) return r;
+  if (!r || typeof r !== "object") return null;
+  const branches = Array.isArray(r.branches)
+    ? r.branches.map(b => Array.isArray(b) ? b : [String(b?.branchName || b?.name || ""), String(b?.balance ?? "0"), String(b?.received ?? "")])
+    : [];
+  return [
+    String(r.barcode || "").trim(),
+    String(r.itemNumber || "").trim(),
+    String(r.name || "").trim(),
+    String(r.supplier || "").trim(),
+    String(r.unit || "").trim(),
+    String(r.packSize || r.pack || "").trim(),
+    String(r.cost ?? "").trim(),
+    String(r.sellingPrice ?? r.price ?? "").trim(),
+    String(r.totalBalance ?? r.balance ?? "").trim(),
+    String(r.totalReceived ?? r.received ?? "").trim(),
+    String(r.lastPurchaseDate || r.lastBuy || "").trim(),
+    String(r.lastSaleDate || r.lastSale || "").trim(),
+    branches,
+    String(r.supplierCode || "").trim()
+  ];
+}
+
+async function appendDeltaChunk(env, rawRows, label = "تحديث تفاضلي") {
+  if (!hasR2(env) || !Array.isArray(rawRows) || rawRows.length === 0) return 0;
+  const rows = rawRows.map(normalizeDeltaRow).filter(r => Array.isArray(r) && (String(r[1] || "").trim() || String(r[0] || "").trim()));
+  if (!rows.length) return 0;
+  const manifest = await readDeltaManifest(env);
+  const now = Date.now();
+  const seq = Math.max(now, (manifest.latestSeq || 0) + 1);
+  const fileName = `inventory_deltas/delta_${seq}.json.gz`;
+  const gzB64 = await gzipJsonToBase64(rows);
+  await env.R2.put(fileName, base64ToBytes(gzB64), {
+    httpMetadata: { contentType: "application/gzip" }
+  });
+  const cutoff = now - DELTA_RETENTION_MS;
+  const kept = [];
+  const toDelete = [];
+  for (const c of (manifest.chunks || [])) {
+    if (Number(c.ts || 0) >= cutoff) kept.push(c);
+    else if (c.fileName) toDelete.push(c.fileName);
+  }
+  kept.push({ seq, ts: now, count: rows.length, fileName, label });
+  while (kept.length > MAX_DELTA_CHUNKS) {
+    const removed = kept.shift();
+    if (removed?.fileName) toDelete.push(removed.fileName);
+  }
+  for (const fn of toDelete) {
+    await env.R2.delete(fn).catch(() => {});
+  }
+  const minSeq = kept.length > 0 ? Math.max(manifest.minSeq || 0, kept[0].seq - 1) : seq;
+  await writeDeltaManifest(env, { latestSeq: seq, minSeq, chunks: kept });
+  return seq;
 }
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -1614,17 +1710,77 @@ export default {
       let etag = "";
       let updatedAt = 0;
       let size = 0;
+      let latestSeq = 0;
       if (hasR2(env)) {
         try {
-          const head = await env.R2.head("inventory_fast.json.gz");
+          const [head, manifest] = await Promise.all([
+            env.R2.head("inventory_fast.json.gz"),
+            readDeltaManifest(env)
+          ]);
           if (head) {
             etag = head.httpEtag || (`"${head.etag || ""}"`);
             updatedAt = head.uploaded ? head.uploaded.getTime() : 0;
             size = head.size || 0;
           }
+          latestSeq = manifest.latestSeq || 0;
         } catch (_) {}
       }
-      return new Response(JSON.stringify({ etag, updatedAt, size }), {
+      return new Response(JSON.stringify({ etag, updatedAt, size, latestSeq }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/inventory-delta" && request.method === "GET") {
+      if (auth.device.allowInventory === false) {
+        return new Response(JSON.stringify({ error: "صلاحية المخزون موقوفة من الإدارة" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const since = Number(url.searchParams.get("since") || 0);
+      const manifest = await readDeltaManifest(env);
+      const latestSeq = manifest.latestSeq || 0;
+      if (latestSeq === 0 || (since > 0 && since >= latestSeq)) {
+        return new Response(JSON.stringify({ ok: true, upToDate: true, fullSyncRequired: false, latestSeq, count: 0, items: [] }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      const needed = (manifest.chunks || []).filter(c => Number(c.seq || 0) > since).sort((a, b) => a.seq - b.seq);
+      if (since <= 0 || (manifest.minSeq > 0 && since < manifest.minSeq) || needed.length === 0) {
+        return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: true, latestSeq, count: 0, items: [] }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      const fetched = await Promise.all(needed.map(async (c) => {
+        try {
+          const obj = await env.R2.get(c.fileName);
+          if (!obj) return null;
+          const buf = await obj.arrayBuffer();
+          const arr = await gunzipToJson(new Uint8Array(buf));
+          return Array.isArray(arr) ? arr : [];
+        } catch (_) {
+          return null;
+        }
+      }));
+      if (fetched.some(x => x === null)) {
+        return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: true, latestSeq, count: 0, items: [] }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      const mergedMap = new Map();
+      for (const rows of fetched) {
+        for (const r of rows) {
+          if (!Array.isArray(r)) continue;
+          const key = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
+          if (key) mergedMap.set(key, r);
+        }
+      }
+      const items = Array.from(mergedMap.values());
+      return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: false, latestSeq, count: items.length, items }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
       });
@@ -1646,12 +1802,14 @@ export default {
             if (ifNoneMatch && etag && ifNoneMatch === etag) {
               return new Response(null, { status: 304, headers: { ...corsHeaders, "ETag": etag } });
             }
+            const deltaManifest = await readDeltaManifest(env);
             return new Response(obj.body, {
               status: 200,
               headers: {
                 ...corsHeaders,
                 "Content-Type": "application/gzip",
                 ...(etag ? { "ETag": etag } : {}),
+                "X-Inventory-Seq": String(deltaManifest.latestSeq || 0),
                 "Cache-Control": "no-store"
               }
             });
@@ -2071,13 +2229,103 @@ export default {
       ]);
 
       const ok = upBatchRes.ok && upHistRes.ok && upFastRes.ok;
+      let latestSeq = 0;
+      if (ok && hasR2(env)) {
+        try {
+          if (mergeMode === "replace") {
+            await resetDeltaManifest(env, now);
+            latestSeq = now;
+          } else {
+            const parsedForDelta = await gunzipToJson(base64ToBytes(gzipBase64)).catch(() => []);
+            latestSeq = await appendDeltaChunk(env, Array.isArray(parsedForDelta) ? parsedForDelta : [], rawLabel);
+          }
+        } catch (_) {}
+      }
       return new Response(JSON.stringify({
         ok,
         count: totalCount,
+        latestSeq,
         batch: newBatch,
         batches: [...allBatches].sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0))
       }), {
         status: ok ? 200 : 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (url.pathname === "/upload-inventory-delta" && request.method === "POST") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      if (!auth.device.allowInventoryUpload && !devId.startsWith("ADM-")) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية رفع المخزون" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const reqInvPass = String(auth.device.invAdminPassword || "").trim();
+      if (reqInvPass && !devId.startsWith("ADM-")) {
+        const givenPass = String(request.headers.get("X-Inv-Admin-Pass") || "").trim();
+        if (givenPass !== reqInvPass) {
+          return new Response(JSON.stringify({ error: "🔐 كلمة مرور المشرف غير صحيحة — يلزم إذن المشرف للرفع" }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+      }
+      const body = await request.json().catch(() => ({}));
+      const rawLabel = String(body.label || "").trim() || "تحديث تفاضلي";
+      let rawRows = [];
+      if (Array.isArray(body.items)) {
+        rawRows = body.items;
+      } else if (body.gzipBase64) {
+        try {
+          const parsed = await gunzipToJson(base64ToBytes(String(body.gzipBase64).trim()));
+          if (Array.isArray(parsed)) rawRows = parsed;
+        } catch (_) {}
+      }
+      const deltaRows = rawRows.map(normalizeDeltaRow).filter(r => Array.isArray(r) && (String(r[1] || "").trim() || String(r[0] || "").trim()));
+      if (!deltaRows.length) {
+        return new Response(JSON.stringify({ error: "لا توجد أصناف صالحة في التحديث التفاضلي" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+
+      const mergedMap = new Map();
+      const fastRes = await r2OrGhGetBuffer(env, "inventory_fast.json.gz");
+      if (fastRes.ok) {
+        try {
+          const curArr = await gunzipToJson(new Uint8Array(fastRes.buffer));
+          if (Array.isArray(curArr)) {
+            for (const r of curArr) {
+              if (!Array.isArray(r)) continue;
+              const k = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
+              if (k) mergedMap.set(k, r);
+            }
+          }
+        } catch (_) {}
+      }
+      for (const r of deltaRows) {
+        const k = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
+        if (k) mergedMap.set(k, r);
+      }
+      const mergedList = Array.from(mergedMap.values());
+      const mergedGzB64 = await gzipJsonToBase64(mergedList);
+      const upFastRes = await putStorageBytes(
+        env,
+        "inventory_fast.json.gz",
+        base64ToBytes(mergedGzB64),
+        mergedGzB64,
+        `Delta publish (+${deltaRows.length} -> ${mergedList.length} items) (${auth.device.label || devId})`,
+        "application/gzip"
+      );
+      const latestSeq = upFastRes.ok ? await appendDeltaChunk(env, deltaRows, rawLabel) : 0;
+      return new Response(JSON.stringify({
+        ok: upFastRes.ok,
+        updatedCount: deltaRows.length,
+        totalCount: mergedList.length,
+        latestSeq
+      }), {
+        status: upFastRes.ok ? 200 : 500,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
       });
     }
