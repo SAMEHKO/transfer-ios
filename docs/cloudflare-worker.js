@@ -2511,7 +2511,57 @@ export default {
         await writeDeletedItems(env, filteredDel);
       }
       const latestSeq = await appendDeltaChunk(env, [tombstone], `حذف ${deleteMode === "barcode" ? "باركود" : "صنف"}: ${targetBarcode || itemNumber}`);
-      return new Response(JSON.stringify({ ok: true, latestSeq, deleteMode, itemNumber, targetBarcode }), {
+      let totalCount = null;
+      if (hasR2(env)) {
+        try {
+          const fastObj = await env.R2.get("inventory_fast.json.gz");
+          if (fastObj) {
+            const arr = await gunzipToJson(new Uint8Array(await fastObj.arrayBuffer()));
+            if (Array.isArray(arr)) {
+              const itemLow = itemNumber.toLowerCase();
+              const bcLow = targetBarcode.toLowerCase();
+              const nextArr = [];
+              let changedFast = false;
+              for (const r of arr) {
+                if (!Array.isArray(r)) continue;
+                const rItem = String(r[1] || "").trim().toLowerCase();
+                const rBc = String(r[0] || "");
+                const rBcParts = rBc.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+                const matchesItem = itemLow && rItem === itemLow;
+                const matchesBc = bcLow && rBcParts.some(x => x.toLowerCase() === bcLow);
+                if (deleteMode === "barcode" && bcLow && (matchesItem || matchesBc)) {
+                  const rem = rBcParts.filter(x => x.toLowerCase() !== bcLow);
+                  if (rem.length !== rBcParts.length) {
+                    const copy = [...r];
+                    copy[0] = rem.join(", ");
+                    nextArr.push(copy);
+                    changedFast = true;
+                  } else {
+                    nextArr.push(r);
+                  }
+                } else if (deleteMode !== "barcode" && ((itemLow && matchesItem) || (!itemLow && matchesBc))) {
+                  changedFast = true;
+                } else {
+                  nextArr.push(r);
+                }
+              }
+              totalCount = nextArr.length;
+              if (changedFast) {
+                const gzB64 = await gzipJsonToBase64(nextArr);
+                await putStorageBytes(
+                  env,
+                  "inventory_fast.json.gz",
+                  base64ToBytes(gzB64),
+                  gzB64,
+                  `Remove deleted ${deleteMode}: ${targetBarcode || itemNumber}`,
+                  "application/gzip"
+                );
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      return new Response(JSON.stringify({ ok: true, latestSeq, totalCount, deleteMode, itemNumber, targetBarcode }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
       });
