@@ -1806,6 +1806,11 @@ export default {
           }
           const key = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
           if (!key) continue;
+          mergedMap.delete(`__DEL__:${key}::item`);
+          String(r[0] || "").split(/[,;\s]+/).forEach(b => {
+            const bl = b.trim().toLowerCase();
+            if (bl) mergedMap.delete(`__DEL__:${key}:${bl}:barcode`);
+          });
           const prev = mergedMap.get(key);
           if (!prev) { mergedMap.set(key, r); continue; }
           const out = [...prev];
