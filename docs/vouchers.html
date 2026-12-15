@@ -450,7 +450,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v171)</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v205)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
@@ -1165,9 +1165,11 @@ async function sendPcPdfToMobile(idx) {
       headers: { "Content-Type": "application/json", "X-Admin-Session": vouchSessionToken, "X-Device-Id": deviceId, "X-Client-Key": clientKey },
       body: JSON.stringify({ target, fileName: item.name, pdfBase64: b64, note })
     });
-    const d = await res.json().catch(() => ({}));
+    const rawTxt = await res.text();
+    let d = {};
+    try { d = JSON.parse(rawTxt); } catch (_) {}
     if (!res.ok || !d.ok) {
-      alert(d.error || "❌ تعذر إرسال الملف للجوال");
+      alert(d.error || `❌ تعذر إرسال الملف للجوال (كود ${res.status}): ${rawTxt.slice(0, 120)}`);
       item.sending = false;
     } else {
       item.sending = false;
@@ -1403,7 +1405,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v162`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v205`;
 }
 
 async function loadQuickPrints() {

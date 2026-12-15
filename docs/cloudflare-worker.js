@@ -909,10 +909,7 @@ export default {
         for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
         const id = `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
         await env.R2.put(`pc_mail_pdfs/${id}.pdf`, bytes, {
-          httpMetadata: {
-            contentType: "application/pdf",
-            contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(safeName)}`
-          }
+          httpMetadata: { contentType: "application/pdf" }
         });
         const senderName = (pcSession && (pcSession.ownerName || pcSession.label || pcSession.ownerId))
           || (devAuth && devAuth.device && (devAuth.device.label || devAuth.device.deviceId))
