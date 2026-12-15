@@ -627,7 +627,8 @@
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <h3 style="color:var(--navy);">📦 بيانات الموردين (الاسم أو رقم المورد 6 أرقام)</h3>
             <div style="display:flex; gap:8px;">
-              <input id="supFilterInput" type="text" style="width:240px;" placeholder="ابحث باسم المورد أو رقمه..." oninput="runSupplierHub()" />
+              <input id="supCodeQuickInput" type="text" style="width:150px;" placeholder="رقم المورد (سريع)..." oninput="document.getElementById('supFilterInput').value=this.value; runSupplierHub();" />
+              <input id="supFilterInput" type="text" style="width:220px;" placeholder="ابحث باسم المورد أو رقمه..." oninput="runSupplierHub()" />
               <button class="btn btn-green" onclick="exportTableArrayExcel('بيانات_الموردين.xlsx', lastToolRows)">📥 Excel</button>
             </div>
           </div>

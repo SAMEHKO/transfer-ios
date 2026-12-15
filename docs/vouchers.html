@@ -340,8 +340,16 @@
       <div id="vAddTargetChips" class="chip-row"></div>
     </div>
 
-    <label class="v-field-lbl">بحث / كتابة اسم التاجر أو المورد:</label>
-    <input type="text" id="vAddMerchant" class="v-input" placeholder="اسم التاجر أو المورد" style="margin:0;" oninput="renderMerchantSuggestions()">
+    <div style="display:grid; grid-template-columns:140px 1fr; gap:8px; align-items:end;">
+      <div>
+        <label class="v-field-lbl">رقم المورد (سريع):</label>
+        <input type="text" id="vAddSupCode" class="v-input" placeholder="مثال: 201543" style="margin:0; text-align:center; font-weight:700;" oninput="onSupCodeSearchInput()">
+      </div>
+      <div>
+        <label class="v-field-lbl">بحث / كتابة اسم التاجر أو المورد:</label>
+        <input type="text" id="vAddMerchant" class="v-input" placeholder="اسم التاجر أو المورد" style="margin:0;" oninput="renderMerchantSuggestions()">
+      </div>
+    </div>
     <div id="vAddMerchantSugs" class="chip-row"></div>
 
     <div class="v-qty-grid">
@@ -450,7 +458,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v206)</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v207)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
@@ -1405,7 +1413,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v206`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v207`;
 }
 
 async function loadQuickPrints() {
@@ -1846,13 +1854,94 @@ function renderAddVoucherChips() {
   }
 }
 
+let cachedSuppliersIndex = [];
+try {
+  const rawSup = localStorage.getItem("cpc_suppliers_index");
+  if (rawSup) cachedSuppliersIndex = JSON.parse(rawSup) || [];
+} catch (_) {}
+
+async function ensureSuppliersIndexLoaded() {
+  if (cachedSuppliersIndex.length > 0) return;
+  if (!window.indexedDB) return;
+  try {
+    const db = await new Promise((res) => {
+      const r = indexedDB.open("cpc_inv_cache_v1", 1);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => res(null);
+      r.onupgradeneeded = () => res(null);
+    });
+    if (!db || !db.objectStoreNames.contains("store")) return;
+    const payload = await new Promise((res) => {
+      try {
+        const tx = db.transaction("store", "readonly");
+        const req = tx.objectStore("store").get("main");
+        req.onsuccess = () => res(req.result || null);
+        req.onerror = () => res(null);
+      } catch (_) { res(null); }
+    });
+    const rows = payload && Array.isArray(payload.compact) ? payload.compact : [];
+    const sMap = new Map();
+    for (const r of rows) {
+      const code = String(r[13] || "").trim();
+      const name = String(r[3] || "").trim();
+      if (code && name && !sMap.has(code)) sMap.set(code, name);
+    }
+    if (sMap.size > 0) {
+      cachedSuppliersIndex = Array.from(sMap.entries()).map(([code, name]) => ({ code, name }));
+      try { localStorage.setItem("cpc_suppliers_index", JSON.stringify(cachedSuppliersIndex)); } catch (_) {}
+    }
+  } catch (_) {}
+}
+
+function selectSupplierSug(code, name) {
+  const cEl = document.getElementById("vAddSupCode");
+  const mEl = document.getElementById("vAddMerchant");
+  if (cEl && code) cEl.value = code;
+  if (mEl) mEl.value = name;
+  const sugs = document.getElementById("vAddMerchantSugs");
+  if (sugs) sugs.innerHTML = "";
+}
+
+function onSupCodeSearchInput() {
+  const codeQ = (document.getElementById("vAddSupCode")?.value || "").trim().toLowerCase();
+  if (!codeQ) { renderMerchantSuggestions(); return; }
+  const matches = cachedSuppliersIndex.filter(s => s.code.toLowerCase().includes(codeQ)).slice(0, 10);
+  const exact = cachedSuppliersIndex.find(s => s.code.toLowerCase() === codeQ);
+  if (exact) {
+    document.getElementById("vAddMerchant").value = exact.name;
+  } else if (matches.length === 1) {
+    document.getElementById("vAddMerchant").value = matches[0].name;
+  }
+  const box = document.getElementById("vAddMerchantSugs");
+  if (box) {
+    box.innerHTML = matches.map(s =>
+      `<button type="button" class="chip-btn sug" onclick="selectSupplierSug('${esc(s.code).replace(/'/g, "\\'")}', '${esc(s.name).replace(/'/g, "\\'")}')">${esc(s.code)} — ${esc(s.name)}</button>`
+    ).join("");
+  }
+}
+
 function renderMerchantSuggestions() {
   const q = (document.getElementById("vAddMerchant").value || "").trim().toLowerCase();
+  const supMatches = q
+    ? cachedSuppliersIndex.filter(s => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)).slice(0, 8)
+    : [];
   const names = Array.from(new Set(allMyVouchers.map(v => (v.merchantName || "").trim()).filter(Boolean)));
-  const matches = q ? names.filter(n => n.toLowerCase().includes(q)).slice(0, 8) : names.slice(0, 8);
-  document.getElementById("vAddMerchantSugs").innerHTML = matches.map(m =>
-    `<button type="button" class="chip-btn sug" onclick="document.getElementById('vAddMerchant').value='${esc(m).replace(/'/g, "\'")}'; document.getElementById('vAddMerchantSugs').innerHTML='';">${esc(m)}</button>`
-  ).join("");
+  const vMatches = q ? names.filter(n => n.toLowerCase().includes(q)).slice(0, 6) : names.slice(0, 8);
+  const seen = new Set();
+  const chips = [];
+  for (const s of supMatches) {
+    const k = s.name.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    chips.push(`<button type="button" class="chip-btn sug" onclick="selectSupplierSug('${esc(s.code).replace(/'/g, "\\'")}', '${esc(s.name).replace(/'/g, "\\'")}')">${esc(s.code)} — ${esc(s.name)}</button>`);
+  }
+  for (const m of vMatches) {
+    const k = m.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    chips.push(`<button type="button" class="chip-btn sug" onclick="selectSupplierSug('', '${esc(m).replace(/'/g, "\\'")}')">${esc(m)}</button>`);
+  }
+  document.getElementById("vAddMerchantSugs").innerHTML = chips.slice(0, 10).join("");
 }
 
 function openAddVoucherModal() {
@@ -1860,6 +1949,8 @@ function openAddVoucherModal() {
   document.getElementById("vAddModalTitle").textContent = "➕ إضافة سند جديد (تجريبي)";
   document.getElementById("vAddSubmitBtn").textContent = "➕ إضافة السند للكشف";
   document.getElementById("vAddNo").value = "";
+  if (document.getElementById("vAddSupCode")) document.getElementById("vAddSupCode").value = "";
+  ensureSuppliersIndexLoaded();
   document.getElementById("vAddMerchant").value = "";
   document.getElementById("vAddCartons").value = "";
   document.getElementById("vAddBags").value = "";
