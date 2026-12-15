@@ -297,6 +297,28 @@
 </head>
 <body>
 
+<div id="vTempLockOverlay" class="lock-overlay" style="display:none; z-index:9998;">
+  <div class="lock-card" style="max-width:360px;">
+    <h2 style="margin:0 0 6px; color:#0f2942;">🔒 الطابعة مقفلة مؤقتاً</h2>
+    <p id="vTempLockReason" style="font-size:12px; color:#475569; margin:0 0 12px;">أدخل كلمة مرور القفل المؤقت للمتابعة</p>
+    <input type="password" id="vTempUnlockInput" placeholder="كلمة مرور القفل المؤقت" onkeydown="if(event.key==='Enter') unlockVouchTemp()" style="margin-bottom:10px;" />
+    <button type="button" class="btn-green" style="width:100%; margin-bottom:8px;" onclick="unlockVouchTemp()">🔓 فتح الطابعة</button>
+    <button type="button" class="btn-red" style="width:100%; font-size:12px; padding:8px;" onclick="logout()">🚪 تسجيل خروج وإلغاء الربط</button>
+    <p id="vTempUnlockErr" style="color:#b91c1c; font-size:12px; font-weight:700; margin-top:8px;"></p>
+  </div>
+</div>
+
+<div id="vSetLockPassModal" class="lock-overlay" style="display:none; z-index:9999;">
+  <div class="lock-card" style="max-width:380px; text-align:right;">
+    <h3 style="margin:0 0 6px; color:#0f2942; text-align:center;">🔐 كلمة مرور القفل المؤقت</h3>
+    <p style="font-size:12px; color:#475569; margin:0 0 10px; text-align:center;">اضبط كلمة مرور للقفل المؤقت عند ترك الطابعة (تُمسح تلقائياً عند تسجيل الخروج)</p>
+    <input type="password" id="vSessionLockNew" placeholder="كلمة مرور القفل (4 أحرف/أرقام على الأقل)" style="margin-bottom:8px;" />
+    <input type="password" id="vSessionLockConfirm" placeholder="تأكيد كلمة المرور" onkeydown="if(event.key==='Enter') saveVouchSessionLockPass()" style="margin-bottom:10px;" />
+    <p id="vSetLockMsg" style="color:#b91c1c; font-size:12px; font-weight:700; margin:0 0 8px;"></p>
+    <button type="button" class="btn-green" style="width:100%;" onclick="saveVouchSessionLockPass()">💾 حفظ والمتابعة</button>
+  </div>
+</div>
+
 <div id="addVoucherModal" class="lock-overlay" style="display:none;overflow-y:auto;" onclick="if(event.target===this) closeAddVoucherModal()">
   <div class="lock-card" style="text-align:right;max-width:460px;max-height:92vh;overflow-y:auto;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -649,6 +671,13 @@ function saveVouchLockMinutes(val) {
   resetVouchIdle();
 }
 
+async function sha256Hex(str) {
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  } catch (_) { return str; }
+}
+
 function updateVouchIdleDisplay() {
   const m = String(Math.floor(Math.max(0, vouchIdleSecondsLeft) / 60)).padStart(2, "0");
   const s = String(Math.max(0, vouchIdleSecondsLeft) % 60).padStart(2, "0");
@@ -657,6 +686,8 @@ function updateVouchIdleDisplay() {
 }
 
 function resetVouchIdle() {
+  const ov = document.getElementById("vTempLockOverlay");
+  if (ov && ov.style.display === "flex") return;
   vouchIdleSecondsLeft = vouchLockMinutes * 60;
   updateVouchIdleDisplay();
 }
@@ -666,6 +697,8 @@ function startVouchIdleLoop() {
   resetVouchIdle();
   vouchIdleInterval = setInterval(() => {
     if (!vouchSessionToken) return;
+    const ov = document.getElementById("vTempLockOverlay");
+    if (ov && ov.style.display === "flex") return;
     vouchIdleSecondsLeft--;
     updateVouchIdleDisplay();
     if (vouchIdleSecondsLeft <= 0) {
@@ -675,17 +708,59 @@ function startVouchIdleLoop() {
 }
 
 function vouchLockNow(reason) {
-  if (vouchIdleInterval) { clearInterval(vouchIdleInterval); vouchIdleInterval = null; }
-  if (vSessionCheckTimer) { clearInterval(vSessionCheckTimer); vSessionCheckTimer = null; }
-  vouchSessionToken = "";
-  localStorage.removeItem("vouch_session_token");
-  document.getElementById("mainSection").style.display = "none";
-  document.getElementById("authSection").style.display = "block";
-  loadVouchActiveSummary();
-  startVouchQrLogin();
-  if (reason) {
-    const errEl = document.getElementById("authErr");
-    if (errEl) { errEl.style.color = "#0369a1"; errEl.textContent = reason; }
+  if (!vouchSessionToken) return;
+  const hasLock = localStorage.getItem("vouch_session_lock_hash") || "";
+  if (!hasLock) {
+    const m = document.getElementById("vSetLockPassModal");
+    if (m) m.style.display = "flex";
+    return;
+  }
+  const ov = document.getElementById("vTempLockOverlay");
+  const rEl = document.getElementById("vTempLockReason");
+  const inp = document.getElementById("vTempUnlockInput");
+  const errEl = document.getElementById("vTempUnlockErr");
+  if (rEl) rEl.textContent = reason || "أدخل كلمة مرور القفل المؤقت للمتابعة";
+  if (inp) inp.value = "";
+  if (errEl) errEl.textContent = "";
+  if (ov) ov.style.display = "flex";
+  if (inp) setTimeout(() => inp.focus(), 50);
+}
+
+async function unlockVouchTemp() {
+  const val = (document.getElementById("vTempUnlockInput")?.value || "").trim();
+  const errEl = document.getElementById("vTempUnlockErr");
+  if (!val) { if (errEl) errEl.textContent = "❌ أدخل كلمة المرور"; return; }
+  const savedHash = localStorage.getItem("vouch_session_lock_hash") || "";
+  const valHash = await sha256Hex(val);
+  if (valHash === savedHash || val === savedHash) {
+    document.getElementById("vTempLockOverlay").style.display = "none";
+    resetVouchIdle();
+  } else {
+    if (errEl) errEl.textContent = "❌ كلمة مرور القفل المؤقت غير صحيحة";
+  }
+}
+
+async function saveVouchSessionLockPass() {
+  const p1 = (document.getElementById("vSessionLockNew")?.value || "").trim();
+  const p2 = (document.getElementById("vSessionLockConfirm")?.value || "").trim();
+  const msgEl = document.getElementById("vSetLockMsg");
+  if (p1.length < 4) { if (msgEl) msgEl.textContent = "❌ كلمة المرور يجب أن تكون 4 أحرف/أرقام على الأقل"; return; }
+  if (p1 !== p2) { if (msgEl) msgEl.textContent = "❌ كلمتا المرور غير متطابقتين"; return; }
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-set-lock-pass`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": vouchSessionToken },
+      body: JSON.stringify({ lockPassword: p1 })
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { if (msgEl) msgEl.textContent = d.error || "❌ تعذر الحفظ"; return; }
+    const h = await sha256Hex(p1);
+    localStorage.setItem("vouch_session_lock_hash", h);
+    localStorage.setItem("vouch_has_lock_pass", "1");
+    document.getElementById("vSetLockPassModal").style.display = "none";
+    resetVouchIdle();
+  } catch (_) {
+    if (msgEl) msgEl.textContent = "❌ تعذر الاتصال بالسيرفر";
   }
 }
 
@@ -804,7 +879,7 @@ async function startVouchQrLogin() {
         const pd = await pr.json();
         if (pd.status === "approved" && pd.token) {
           stopVouchQrPolling();
-          completeVouchPcLogin(pd.token, pd.role || "admin", pd.ownerId || "");
+          completeVouchPcLogin(pd.token, pd.role || "admin", pd.ownerId || "", Boolean(pd.hasLockPass));
         } else if (pd.status === "expired") {
           startVouchQrLogin();
         }
@@ -874,7 +949,7 @@ async function doVouchPcLogin(withOtp) {
     }
     stopVouchOtpCountdown();
     if (otpBox) otpBox.style.display = "none";
-    completeVouchPcLogin(data.token, data.role || "admin", data.ownerId || code.toUpperCase() || "ADM-PC");
+    completeVouchPcLogin(data.token, data.role || "admin", data.ownerId || code.toUpperCase() || "ADM-PC", Boolean(data.hasLockPass));
   } catch (_) {
     errEl.style.color = "#b91c1c"; errEl.textContent = "❌ تعذر الاتصال بالسيرفر";
   } finally {
@@ -897,7 +972,7 @@ function startVouchSessionHeartbeat() {
   }, 8000);
 }
 
-function completeVouchPcLogin(token, role, ownerId) {
+function completeVouchPcLogin(token, role, ownerId, hasLockPass) {
   vouchSessionToken = token;
   localStorage.setItem("vouch_session_token", token);
   deviceId = (ownerId || (role === "admin" ? "ADM-PC" : "ACC-PC")).trim().toUpperCase();
@@ -909,6 +984,18 @@ function completeVouchPcLogin(token, role, ownerId) {
   startVouchIdleLoop();
   startVouchSessionHeartbeat();
   refreshAll(true);
+  if (!hasLockPass || !localStorage.getItem("vouch_session_lock_hash")) {
+    localStorage.removeItem("vouch_has_lock_pass");
+    const m = document.getElementById("vSetLockPassModal");
+    const n1 = document.getElementById("vSessionLockNew");
+    const n2 = document.getElementById("vSessionLockConfirm");
+    const msg = document.getElementById("vSetLockMsg");
+    if (n1) n1.value = "";
+    if (n2) n2.value = "";
+    if (msg) msg.textContent = "";
+    if (m) m.style.display = "flex";
+    if (n1) setTimeout(() => n1.focus(), 50);
+  }
 }
 
 async function init() {
@@ -980,6 +1067,10 @@ async function logout(silent) {
   localStorage.removeItem("vouch_session_token");
   localStorage.removeItem("vouch_device_id");
   localStorage.removeItem("vouch_device_label");
+  localStorage.removeItem("vouch_session_lock_hash");
+  localStorage.removeItem("vouch_has_lock_pass");
+  const ov = document.getElementById("vTempLockOverlay"); if (ov) ov.style.display = "none";
+  const sm = document.getElementById("vSetLockPassModal"); if (sm) sm.style.display = "none";
   vouchSessionToken = "";
   deviceId = "";
   deviceLabel = "";
