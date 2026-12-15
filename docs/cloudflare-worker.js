@@ -2574,14 +2574,19 @@ export default {
 
     if (url.pathname === "/upload-inventory-delta" && request.method === "POST") {
       const devId = (auth.device.deviceId || "").trim().toUpperCase();
-      if (!auth.device.allowInventoryUpload && !devId.startsWith("ADM-")) {
+      const body = await request.json().catch(() => ({}));
+      const isAdminCaller = Boolean(isAdminSessionValid) ||
+        devId.startsWith("ADM-") ||
+        auth.device.deviceRole === "admin" ||
+        (Boolean(body.isAdminApp) && devId.startsWith("DEV-"));
+      if (!isAdminCaller && !auth.device.allowInventoryUpload) {
         return new Response(JSON.stringify({ error: "ليست لديك صلاحية رفع المخزون" }), {
           status: 403,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
       const reqInvPass = String(auth.device.invAdminPassword || "").trim();
-      if (reqInvPass && !devId.startsWith("ADM-")) {
+      if (reqInvPass && !isAdminCaller) {
         const givenPass = String(request.headers.get("X-Inv-Admin-Pass") || "").trim();
         if (givenPass !== reqInvPass) {
           return new Response(JSON.stringify({ error: "🔐 كلمة مرور المشرف غير صحيحة — يلزم إذن المشرف للرفع" }), {
@@ -2590,7 +2595,6 @@ export default {
           });
         }
       }
-      const body = await request.json().catch(() => ({}));
       const rawLabel = String(body.label || "").trim() || "تحديث تفاضلي";
       const gzipB64 = String(body.gzipBase64 || "").trim();
       let latestSeq = 0;
@@ -2761,14 +2765,19 @@ export default {
 
     if (url.pathname === "/upload-inventory-delta" && request.method === "POST") {
       const devId = (auth.device.deviceId || "").trim().toUpperCase();
-      if (!auth.device.allowInventoryUpload && !devId.startsWith("ADM-")) {
+      const body = await request.json().catch(() => ({}));
+      const isAdminCaller = Boolean(isAdminSessionValid) ||
+        devId.startsWith("ADM-") ||
+        auth.device.deviceRole === "admin" ||
+        (Boolean(body.isAdminApp) && devId.startsWith("DEV-"));
+      if (!isAdminCaller && !auth.device.allowInventoryUpload) {
         return new Response(JSON.stringify({ error: "ليست لديك صلاحية رفع المخزون" }), {
           status: 403,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
       const reqInvPass = String(auth.device.invAdminPassword || "").trim();
-      if (reqInvPass && !devId.startsWith("ADM-")) {
+      if (reqInvPass && !isAdminCaller) {
         const givenPass = String(request.headers.get("X-Inv-Admin-Pass") || "").trim();
         if (givenPass !== reqInvPass) {
           return new Response(JSON.stringify({ error: "🔐 كلمة مرور المشرف غير صحيحة — يلزم إذن المشرف للرفع" }), {
@@ -2777,7 +2786,6 @@ export default {
           });
         }
       }
-      const body = await request.json().catch(() => ({}));
       const rawLabel = String(body.label || "").trim() || "تحديث تفاضلي";
       let rawRows = [];
       if (Array.isArray(body.items)) {
