@@ -1431,7 +1431,7 @@ async function loadInventoryFromR2(force) {
     };
     if (!force && inventory.length > 0) {
       try {
-        const dRes = await fetch(`${WORKER_URL}/inventory-delta?since=${cachedDeltaSeq}&t=${Date.now()}`, { headers: hdrs });
+        const dRes = await fetch(`${WORKER_URL}/inventory-delta?since=${cachedDeltaSeq}&hasLocal=1&t=${Date.now()}`, { headers: hdrs });
         if (dRes.status === 403) return lockNow("انتهت الجلسة");
         if (dRes.ok) {
           const dData = await dRes.json();
@@ -1503,8 +1503,10 @@ async function loadInventoryFromR2(force) {
           if (dr.ok) { const dj = await dr.json(); pendingDeletedItems = dj.items || []; if (dj.latestSeq) latestDeltaSeqFromCheck = Number(dj.latestSeq); }
         } catch (_) {}
       }
-      if (applyDeletedListToInv(pendingDeletedItems) || latestDeltaSeqFromCheck > cachedDeltaSeq) {
-        idbPutInv({ etag: cachedEtag, deltaSeq: latestDeltaSeqFromCheck, items: inventory, branches: cachedBranches, savedAt: Date.now() });
+      const delApplied = applyDeletedListToInv(pendingDeletedItems);
+      const nextSeq304 = (cachedDeltaSeq > 0 && latestDeltaSeqFromCheck > cachedDeltaSeq) ? latestDeltaSeqFromCheck : cachedDeltaSeq;
+      if (delApplied || nextSeq304 !== cachedDeltaSeq) {
+        idbPutInv({ etag: cachedEtag, deltaSeq: nextSeq304, items: inventory, branches: cachedBranches, savedAt: Date.now() });
       }
       pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡`;
       return;

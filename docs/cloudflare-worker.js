@@ -236,13 +236,12 @@ async function readDeletedItems(env) {
     const obj = await env.R2.get("_system/deleted_items.json");
     if (obj) {
       const arr = await obj.json();
-      if (Array.isArray(arr) && arr.length > 0) return arr;
+      if (Array.isArray(arr)) return arr;
     }
     const manifest = await readDeltaManifest(env);
-    const chunks = manifest.chunks || [];
+    const chunks = (manifest.chunks || []).slice().sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0));
     if (!chunks.length) return [];
-    const found = [];
-    const seen = new Set();
+    const activeMap = new Map();
     for (const c of chunks.slice(-30)) {
       try {
         const cObj = await env.R2.get(c.fileName);
@@ -250,15 +249,29 @@ async function readDeletedItems(env) {
         const rows = await gunzipToJson(new Uint8Array(await cObj.arrayBuffer()));
         if (!Array.isArray(rows)) continue;
         for (const r of rows) {
-          if (Array.isArray(r) && r[0] === "__DELETE__") {
+          if (!Array.isArray(r)) continue;
+          if (r[0] === "__DELETE__") {
             const rec = { itemNumber: String(r[1] || "").trim(), targetBarcode: String(r[2] || "").trim(), deleteMode: String(r[3] || "item").trim(), ts: Number(c.ts || Date.now()) };
             const k = `${rec.itemNumber.toLowerCase()}|${rec.targetBarcode.toLowerCase()}|${rec.deleteMode}`;
-            if (!seen.has(k)) { seen.add(k); found.push(rec); }
+            activeMap.set(k, rec);
+          } else {
+            const itemNo = String(r[1] || "").trim().toLowerCase();
+            const bcs = String(r[0] || "").split(/[,;\s]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+            for (const [k, d] of Array.from(activeMap.entries())) {
+              const di = String(d.itemNumber || "").trim().toLowerCase();
+              const db = String(d.targetBarcode || "").trim().toLowerCase();
+              if (d.deleteMode === "barcode") {
+                if (db && bcs.includes(db)) activeMap.delete(k);
+              } else if (di && itemNo && di === itemNo) {
+                activeMap.delete(k);
+              }
+            }
           }
         }
       } catch (_) {}
     }
-    if (found.length) await writeDeletedItems(env, found);
+    const found = Array.from(activeMap.values());
+    await writeDeletedItems(env, found);
     return found;
   } catch (_) {
     return [];
