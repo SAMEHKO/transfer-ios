@@ -296,7 +296,7 @@ async function clearDeletedItemsForRows(env, rows) {
     const db = String(d.targetBarcode || "").trim().toLowerCase();
     const dm = String(d.deleteMode || "item").trim();
     if (dm === "barcode") return !(db && uploadedBarcodes.has(db));
-    if (di && uploadedItems.has(di)) return false;
+    if (di) return !uploadedItems.has(di);
     if (db && uploadedBarcodes.has(db)) return false;
     return true;
   });
@@ -2051,10 +2051,17 @@ export default {
           }
           const key = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
           if (!key) continue;
-          mergedMap.delete(`__DEL__:${key}::item`);
+          for (const mk of Array.from(mergedMap.keys())) {
+            if (mk.startsWith(`__DEL__:${key}:`) && mk.endsWith(":item")) {
+              mergedMap.delete(mk);
+            }
+          }
           String(r[0] || "").split(/[,;\s]+/).forEach(b => {
             const bl = b.trim().toLowerCase();
-            if (bl) mergedMap.delete(`__DEL__:${key}:${bl}:barcode`);
+            if (bl) {
+              mergedMap.delete(`__DEL__:${key}:${bl}:barcode`);
+              mergedMap.delete(`__DEL__::${bl}:barcode`);
+            }
           });
           const prev = mergedMap.get(key);
           if (!prev) { mergedMap.set(key, r); continue; }
@@ -2067,8 +2074,27 @@ export default {
           mergedMap.set(key, out);
         }
       }
+      const liveItemKeys = new Set();
+      const liveBarcodes = new Set();
+      for (const [mk, mv] of mergedMap.entries()) {
+        if (mk.startsWith("__DEL__:") || !Array.isArray(mv) || mv[0] === "__DELETE__") continue;
+        const itemK = String(mv[1] || "").trim().toLowerCase();
+        if (itemK) liveItemKeys.add(itemK);
+        String(mv[0] || "").split(/[,;\s]+/).forEach(b => {
+          const bl = b.trim().toLowerCase();
+          if (bl) liveBarcodes.add(bl);
+        });
+      }
+      const filteredDeletedItems = (Array.isArray(deletedItems) ? deletedItems : []).filter(d => {
+        const di = String(d?.itemNumber || "").trim().toLowerCase();
+        const db = String(d?.targetBarcode || "").trim().toLowerCase();
+        const dm = String(d?.deleteMode || "item").trim();
+        if (dm === "barcode") return !(db && liveBarcodes.has(db));
+        if (di && liveItemKeys.has(di)) return false;
+        return true;
+      });
       const items = Array.from(mergedMap.values());
-      return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: false, latestSeq, count: items.length, items, deletedItems }), {
+      return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: false, latestSeq, count: items.length, items, deletedItems: filteredDeletedItems }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
       });
@@ -2696,209 +2722,6 @@ export default {
       return new Response(JSON.stringify({ batches: sorted }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
-      });
-    }
-
-    if (url.pathname === "/upload-inventory" && request.method === "POST") {
-      const devId = (auth.device.deviceId || "").trim().toUpperCase();
-      if (!auth.device.allowInventoryUpload && !devId.startsWith("ADM-")) {
-        return new Response(JSON.stringify({ error: "ليست لديك صلاحية رفع المخزون" }), {
-          status: 403,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-        });
-      }
-      const reqInvPass = String(auth.device.invAdminPassword || "").trim();
-      if (reqInvPass && !devId.startsWith("ADM-")) {
-        const givenPass = String(request.headers.get("X-Inv-Admin-Pass") || "").trim();
-        if (givenPass !== reqInvPass) {
-          return new Response(JSON.stringify({ error: "🔐 كلمة مرور المشرف غير صحيحة — يلزم إذن المشرف للرفع" }), {
-            status: 403,
-            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-          });
-        }
-      }
-      const body = await request.json().catch(() => ({}));
-      const gzipBase64 = String(body.gzipBase64 || "").trim();
-      const count = Number(body.count || 0);
-      const rawLabel = String(body.label || "").trim() || "مخزون آيفون";
-      const mergeMode = String(body.mergeMode || "merge").trim();
-      if (!gzipBase64) {
-        return new Response(JSON.stringify({ error: "بيانات المخزون فارغة" }), {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-        });
-      }
-      const now = Date.now();
-      const batchId = `inv_${now}`;
-      const batchFile = `inventory_batches/${batchId}.json.gz`;
-      const existing = mergeMode === "replace" ? [] : await fetchInventoryHistory(env);
-      const oldToDelete = mergeMode === "replace" ? await fetchInventoryHistory(env) : [];
-      const newBatch = {
-        id: batchId,
-        uploadedAt: now,
-        itemCount: count,
-        fileName: batchFile,
-        label: rawLabel
-      };
-      const allBatches = [...existing, newBatch];
-
-      let mergedGzB64 = gzipBase64;
-      let totalCount = count;
-      if (existing.length > 0) {
-        try {
-          const parsedNew = await gunzipToJson(base64ToBytes(gzipBase64));
-          const mergedRes = await mergeBatchesToGzipBase64(env, allBatches, { [batchId]: Array.isArray(parsedNew) ? parsedNew : [] });
-          mergedGzB64 = mergedRes.gzB64;
-          totalCount = mergedRes.count;
-        } catch (_) {}
-      }
-
-      const histJsonStr = JSON.stringify(allBatches, null, 2);
-      const [upBatchRes, upHistRes, upFastRes] = await Promise.all([
-        putStorageBytes(env, batchFile, base64ToBytes(gzipBase64), gzipBase64, `Upload batch ${rawLabel} from iPhone Web`, "application/gzip"),
-        putStorageBytes(env, "inventory_history.json", histJsonStr, toBase64Utf8(histJsonStr), `Update inventory history (${rawLabel})`, "application/json"),
-        putStorageBytes(env, "inventory_fast.json.gz", base64ToBytes(mergedGzB64), mergedGzB64, `Publish inventory (${totalCount} items) from iPhone Web (${auth.device.label || devId})`, "application/gzip"),
-        ...oldToDelete.filter(b => b.fileName).map(b => deleteStorageKey(env, b.fileName, `Replace old batch ${b.id}`))
-      ]);
-
-      const ok = upBatchRes.ok && upHistRes.ok && upFastRes.ok;
-      let latestSeq = 0;
-      if (ok && hasR2(env)) {
-        try {
-          if (mergeMode === "replace") {
-            await resetDeltaManifest(env, now);
-            latestSeq = now;
-          } else {
-            const parsedForDelta = await gunzipToJson(base64ToBytes(gzipBase64)).catch(() => []);
-            if (Array.isArray(parsedForDelta) && parsedForDelta.length > 0) {
-              if (parsedForDelta.length > 20000) {
-                // Avoid storing 186K-item delta chunks on full re-upload; reset manifest if huge so clients do clean ETag/full sync once, OR diff if needed
-                await resetDeltaManifest(env, now);
-                latestSeq = now;
-              } else {
-                latestSeq = await appendDeltaChunk(env, parsedForDelta, rawLabel);
-              }
-            }
-          }
-        } catch (_) {}
-      }
-      return new Response(JSON.stringify({
-        ok,
-        count: totalCount,
-        latestSeq,
-        batch: newBatch,
-        batches: [...allBatches].sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0))
-      }), {
-        status: ok ? 200 : 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-      });
-    }
-
-    if (url.pathname === "/upload-inventory-delta" && request.method === "POST") {
-      const devId = (auth.device.deviceId || "").trim().toUpperCase();
-      const body = await request.json().catch(() => ({}));
-      const isAdminCaller = Boolean(isAdminSessionValid) ||
-        devId.startsWith("ADM-") ||
-        auth.device.deviceRole === "admin" ||
-        (Boolean(body.isAdminApp) && devId.startsWith("DEV-"));
-      if (!isAdminCaller && !auth.device.allowInventoryUpload) {
-        return new Response(JSON.stringify({ error: "ليست لديك صلاحية رفع المخزون" }), {
-          status: 403,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-        });
-      }
-      const reqInvPass = String(auth.device.invAdminPassword || "").trim();
-      if (reqInvPass && !isAdminCaller) {
-        const givenPass = String(request.headers.get("X-Inv-Admin-Pass") || "").trim();
-        if (givenPass !== reqInvPass) {
-          return new Response(JSON.stringify({ error: "🔐 كلمة مرور المشرف غير صحيحة — يلزم إذن المشرف للرفع" }), {
-            status: 403,
-            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-          });
-        }
-      }
-      const rawLabel = String(body.label || "").trim() || "تحديث تفاضلي";
-      let rawRows = [];
-      if (Array.isArray(body.items)) {
-        rawRows = body.items;
-      } else if (body.gzipBase64) {
-        try {
-          const parsed = await gunzipToJson(base64ToBytes(String(body.gzipBase64).trim()));
-          if (Array.isArray(parsed)) rawRows = parsed;
-        } catch (_) {}
-      }
-      const deltaRows = rawRows.map(normalizeDeltaRow).filter(r => Array.isArray(r) && (String(r[1] || "").trim() || String(r[0] || "").trim()));
-      if (!deltaRows.length) {
-        return new Response(JSON.stringify({ error: "لا توجد أصناف صالحة في التحديث التفاضلي" }), {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-        });
-      }
-
-      const mergedMap = new Map();
-      const fastRes = await r2OrGhGetBuffer(env, "inventory_fast.json.gz");
-      if (fastRes.ok) {
-        try {
-          const curArr = await gunzipToJson(new Uint8Array(fastRes.buffer));
-          if (Array.isArray(curArr)) {
-            for (const r of curArr) {
-              if (!Array.isArray(r)) continue;
-              const k = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
-              if (k) mergedMap.set(k, r);
-            }
-          }
-        } catch (_) {}
-      }
-      const mergeTwoRows = (prev, next) => {
-        if (!prev) return next;
-        const out = [...prev];
-        for (let i = 0; i < 14; i++) {
-          if (i === 12) {
-            const nextBr = Array.isArray(next[12]) ? next[12] : [];
-            if (nextBr.length > 0) out[12] = nextBr;
-            else if (!Array.isArray(out[12])) out[12] = [];
-          } else {
-            const nv = String(next[i] ?? "").trim();
-            if (nv !== "") out[i] = nv;
-            else if (out[i] === undefined) out[i] = "";
-          }
-        }
-        return out;
-      };
-      const actuallyChanged = [];
-      for (let i = 0; i < deltaRows.length; i++) {
-        const r = deltaRows[i];
-        const k = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
-        if (k) {
-          const prev = mergedMap.get(k);
-          const mergedRow = mergeTwoRows(prev, r);
-          if (!prev || JSON.stringify(prev) !== JSON.stringify(mergedRow)) {
-            actuallyChanged.push(mergedRow);
-          }
-          mergedMap.set(k, mergedRow);
-        }
-      }
-      const mergedList = Array.from(mergedMap.values());
-      const mergedGzB64 = await gzipJsonToBase64(mergedList);
-      const upFastRes = await putStorageBytes(
-        env,
-        "inventory_fast.json.gz",
-        base64ToBytes(mergedGzB64),
-        mergedGzB64,
-        `Delta publish (+${deltaRows.length} -> ${mergedList.length} items) (${auth.device.label || devId})`,
-        "application/gzip"
-      );
-      const latestSeq = (upFastRes.ok && actuallyChanged.length > 0)
-        ? await appendDeltaChunk(env, actuallyChanged, rawLabel)
-        : (await readDeltaManifest(env)).latestSeq;
-      return new Response(JSON.stringify({
-        ok: upFastRes.ok,
-        updatedCount: actuallyChanged.length,
-        totalCount: mergedList.length,
-        latestSeq
-      }), {
-        status: upFastRes.ok ? 200 : 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
       });
     }
 
