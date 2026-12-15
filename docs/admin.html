@@ -256,7 +256,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v193)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v194)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -313,7 +313,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v193</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v194</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -2418,7 +2418,7 @@ async function deleteAllBatches() {
 
 const PERM_FLAGS = [
   ["isFrozen", "🔒 تجميد الجهاز", true], ["allowInventory", "📦 عرض المخزون", false],
-  ["allowInventoryUpload", "📤 رفع المخزون", false], ["allowInventoryDelete", "🗑️ حذف المخزون والأصناف", false],
+  ["allowInventoryUpload", "📤 رفع المخزون", false], ["allowInventoryDelete", "🗑️ حذف الموديلات والأصناف", false],
   ["allowBranchVouchers", "📑 سندات الفروع", false], ["allowTransferTab", "📋 ورقة التحويل", false],
   ["allowWhatsAppShare", "📲 فواتير الواتساب", false], ["allowCost", "💰 التكلفة", false],
   ["allowSupplier", "🏢 المورد", false], ["allowShowItemImages", "🖼️ الصور", false],

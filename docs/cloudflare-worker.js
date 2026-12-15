@@ -2189,14 +2189,18 @@ export default {
     }
 
     if (url.pathname === "/delete-inventory-item" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
       const devId = (auth.device.deviceId || "").trim().toUpperCase();
-      if (!auth.device.allowInventoryDelete && !devId.startsWith("ADM-")) {
+      const isAdminCaller = Boolean(isAdminSessionValid) ||
+        devId.startsWith("ADM-") ||
+        auth.device.deviceRole === "admin" ||
+        (Boolean(body.isAdminApp) && devId.startsWith("DEV-"));
+      if (!isAdminCaller && !auth.device.allowInventoryDelete) {
         return new Response(JSON.stringify({ error: "ليست لديك صلاحية حذف الأصناف أو الباركود" }), {
           status: 403,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
-      const body = await request.json().catch(() => ({}));
       const itemNumber = String(body.itemNumber || "").trim();
       const targetBarcode = String(body.targetBarcode || body.barcode || "").trim();
       const deleteMode = String(body.deleteMode || "item").trim() === "barcode" ? "barcode" : "item";
