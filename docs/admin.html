@@ -256,7 +256,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v192)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v193)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -313,7 +313,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v192</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v193</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -647,11 +647,8 @@
             <h3 style="color:var(--navy); margin-bottom:10px;">📤 رفع مخزون واحد (Excel -> R2)</h3>
             <label>اسم المستودع / الفرع</label>
             <input id="singleLabelInput" type="text" placeholder="مثال: مستودع الخمرة" style="margin-bottom:8px;" />
-            <label>طريقة النشر</label>
-            <select id="singleMergeMode" style="margin-bottom:10px;">
-              <option value="merge">دمج مع المخزون الموجود</option>
-              <option value="replace">استبدال كل المخزون</option>
-            </select>
+            <select id="singleMergeMode" class="hidden"><option value="merge" selected>دمج مع المخزون الموجود</option></select>
+            <div class="msg info" style="margin-bottom:10px; font-size:12px;">⚡ يتم تحديث الأصناف الجديدة والباركودات وحركات الفروع فوق المخزون الحالي تلقائياً بدون تكرار.</div>
             <div id="singleDrop" class="dropzone" onclick="document.getElementById('singleFileInput').click()">
               <div style="font-size:24px;">📄</div>
               <div style="font-weight:800;">اسحب ملف الإكسل هنا أو اضغط للاختيار</div>
@@ -668,11 +665,7 @@
               <div><label>1. ملف البيانات</label><input id="mergeDataFile" type="file" accept=".xlsx,.xls,.csv" /></div>
               <div><label>2. الباركود + رقم المورد</label><input id="mergeBarcodeFile" type="file" accept=".xlsx,.xls,.csv" /></div>
             </div>
-            <label>طريقة النشر</label>
-            <select id="mergePublishMode" style="margin-bottom:10px;">
-              <option value="merge">دمج مع المخزون الموجود</option>
-              <option value="replace">استبدال كل المخزون</option>
-            </select>
+            <select id="mergePublishMode" class="hidden"><option value="merge" selected>دمج مع المخزون الموجود</option></select>
             <button class="btn btn-green" style="width:100%;" onclick="handleTwoFileMerge()">🚀 دمج ونشر إلى Cloudflare R2</button>
             <div id="mergeStatus" class="msg hidden"></div>
           </div>
@@ -1415,6 +1408,28 @@ async function loadInventoryFromR2(force) {
               if (k) map.set(k, it);
             }
             for (const r of dData.items) {
+              if (Array.isArray(r) && r[0] === "__DELETE__") {
+                const delItem = String(r[1] || "").trim().toLowerCase();
+                const delBc = String(r[2] || "").trim().toLowerCase();
+                const delMode = String(r[3] || "item").trim();
+                if (delMode === "item") {
+                  if (delItem && map.has(delItem)) map.delete(delItem);
+                  else if (delBc) {
+                    for (const [mk, mv] of map.entries()) {
+                      const bcs = String(mv.barcode || "").split(/[,;\s]+/).map(x => x.trim().toLowerCase());
+                      if (bcs.includes(delBc)) { map.delete(mk); break; }
+                    }
+                  }
+                } else if (delMode === "barcode" && delBc) {
+                  const target = (delItem && map.get(delItem)) || Array.from(map.values()).find(mv => String(mv.barcode || "").split(/[,;\s]+/).map(x => x.trim().toLowerCase()).includes(delBc));
+                  if (target) {
+                    const remaining = String(target.barcode || "").split(/[,;\s]+/).map(x => x.trim()).filter(x => x && x.toLowerCase() !== delBc);
+                    if (remaining.length === 0 && !target.itemNumber) map.delete((target.itemNumber || delBc).toLowerCase());
+                    else target.barcode = remaining.join(", ");
+                  }
+                }
+                continue;
+              }
               const obj = mapCompactRowToInvObj(r, bSet);
               const k = (obj.itemNumber || "").trim().toLowerCase() || (obj.barcode || "").trim();
               if (k) map.set(k, obj);
@@ -1538,8 +1553,9 @@ function showCheckProduct(p) {
           <span class="pill" style="background:#fef3c7; color:#92400e;">إجمالي الرصيد: ${p.balance}</span>
           <span class="pill" style="background:#f1f5f9; color:#334155;">آخر شراء: ${esc(p.lastBuy || "-")} | آخر بيع: ${esc(p.lastSale || "-")}</span>
         </div>
-        <div style="margin-top:10px;">
+        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn btn-primary" onclick='addProductToTransfer(${JSON.stringify(p.itemNumber || p.barcode)}, 1)'>➕ إضافة لورقة التحويل</button>
+          ${(pcRole === "admin" || pcPermissions.allowInventoryDelete === true) ? `<button class="btn btn-red" onclick='deleteCheckItemPrompt(${JSON.stringify(p.itemNumber || p.barcode)})'>🗑️ حذف من المخزون</button>` : ""}
         </div>
       </div>
       <div style="width:150px; text-align:center;">
@@ -1550,6 +1566,61 @@ function showCheckProduct(p) {
     <div class="grid-3">${brHtml || "<div style='color:var(--muted)'>لا توجد تفاصيل فروع</div>"}</div>
   `;
   card.classList.remove("hidden");
+}
+
+
+async function deleteCheckItemPrompt(key) {
+  const p = inventory.find(x => x.itemNumber === key || x.barcode === key);
+  if (!p) return;
+  const bcs = String(p.barcode || "").split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+  let deleteMode = "item";
+  let targetBarcode = "";
+  if (bcs.length > 1) {
+    const choice = prompt(
+      `اختر طريقة الحذف للصنف «${p.name}» (${p.itemNumber}):\n` +
+      `• اكتب (1) لحذف الموديل/الصنف بالكامل\n` +
+      `• أو اكتب رقم الباركود المراد حذفه فقط من القائمة:\n${bcs.join(" , ")}`,
+      "1"
+    );
+    if (choice === null) return;
+    const cleanChoice = choice.trim();
+    if (cleanChoice !== "1") {
+      deleteMode = "barcode";
+      targetBarcode = cleanChoice;
+    }
+  } else {
+    if (!confirm(`هل أنت متأكد من حذف «${p.name}» (${p.itemNumber || p.barcode}) من المخزون نهائياً؟`)) return;
+  }
+  try {
+    const res = await fetch(`${WORKER_URL}/delete-inventory-item`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+      body: JSON.stringify({ itemNumber: p.itemNumber, barcode: p.barcode, targetBarcode, deleteMode })
+    });
+    if (res.status === 403) return lockNow("انتهت الجلسة أو لا توجد صلاحية");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return alert("❌ " + (data.error || "فشل الحذف"));
+    if (deleteMode === "barcode" && targetBarcode) {
+      const rem = bcs.filter(x => x.toLowerCase() !== targetBarcode.toLowerCase());
+      p.barcode = rem.join(", ");
+      showCheckProduct(p);
+    } else {
+      inventory = inventory.filter(x => x !== p);
+      document.getElementById("chkProductCard").classList.add("hidden");
+    }
+    const curIdb = await idbGetInv();
+    idbPutInv({
+      etag: curIdb?.etag || "",
+      deltaSeq: data.latestSeq || curIdb?.deltaSeq || 0,
+      items: inventory,
+      branches: branchNames,
+      savedAt: Date.now()
+    });
+    document.getElementById("invStatusPill").textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡`;
+    alert(deleteMode === "barcode" ? `✅ تم حذف الباركود ${targetBarcode} بنجاح` : `✅ تم حذف الصنف «${p.name}» من المخزون`);
+  } catch (e) {
+    alert("❌ خطأ: " + (e.message || e));
+  }
 }
 
 function addProductToTransfer(key, qty) {
@@ -2347,7 +2418,7 @@ async function deleteAllBatches() {
 
 const PERM_FLAGS = [
   ["isFrozen", "🔒 تجميد الجهاز", true], ["allowInventory", "📦 عرض المخزون", false],
-  ["allowInventoryUpload", "📤 رفع المخزون", false], ["allowInventoryDelete", "🗑️ حذف المخزون", false],
+  ["allowInventoryUpload", "📤 رفع المخزون", false], ["allowInventoryDelete", "🗑️ حذف المخزون والأصناف", false],
   ["allowBranchVouchers", "📑 سندات الفروع", false], ["allowTransferTab", "📋 ورقة التحويل", false],
   ["allowWhatsAppShare", "📲 فواتير الواتساب", false], ["allowCost", "💰 التكلفة", false],
   ["allowSupplier", "🏢 المورد", false], ["allowShowItemImages", "🖼️ الصور", false],

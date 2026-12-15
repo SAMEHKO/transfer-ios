@@ -1796,6 +1796,14 @@ export default {
       for (const rows of fetched) {
         for (const r of rows) {
           if (!Array.isArray(r)) continue;
+          if (r[0] === "__DELETE__") {
+            const delItem = String(r[1] || "").trim().toLowerCase();
+            const delBc = String(r[2] || "").trim().toLowerCase();
+            const delMode = String(r[3] || "item").trim();
+            if (delMode === "item" && delItem) mergedMap.delete(delItem);
+            mergedMap.set(`__DEL__:${delItem}:${delBc}:${delMode}`, r);
+            continue;
+          }
           const key = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
           if (!key) continue;
           const prev = mergedMap.get(key);
@@ -2178,6 +2186,32 @@ export default {
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
+    }
+
+    if (url.pathname === "/delete-inventory-item" && request.method === "POST") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      if (!auth.device.allowInventoryDelete && !devId.startsWith("ADM-")) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية حذف الأصناف أو الباركود" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const body = await request.json().catch(() => ({}));
+      const itemNumber = String(body.itemNumber || "").trim();
+      const targetBarcode = String(body.targetBarcode || body.barcode || "").trim();
+      const deleteMode = String(body.deleteMode || "item").trim() === "barcode" ? "barcode" : "item";
+      if (!itemNumber && !targetBarcode) {
+        return new Response(JSON.stringify({ error: "رقم الصنف أو الباركود مطلوب" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const tombstone = ["__DELETE__", itemNumber, targetBarcode, deleteMode];
+      const latestSeq = await appendDeltaChunk(env, [tombstone], `حذف ${deleteMode === "barcode" ? "باركود" : "صنف"}: ${targetBarcode || itemNumber}`);
+      return new Response(JSON.stringify({ ok: true, latestSeq, deleteMode, itemNumber, targetBarcode }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
     }
 
     if (url.pathname === "/inventory-batches" && request.method === "GET") {
