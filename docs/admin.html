@@ -2265,11 +2265,6 @@ async function handleSingleExcel(file) {
     setMsg("singleStatus", "⏳ جاري فحص بصمة الملف...", "info");
     const ab = await file.arrayBuffer();
     const fileSha = await computeArrayBufSha256(ab);
-    const prevSha = localStorage.getItem("cpc_last_xlsx_sha") || "";
-    if (mergeMode === "merge" && inventory.length > 0 && fileSha && fileSha === prevSha) {
-      setMsg("singleStatus", "⚡ هذا الملف مطابق تماماً لآخر رفع (SHA-256) — تم التخطي في 0.1 ثانية", "ok");
-      return;
-    }
     setMsg("singleStatus", "⏳ جاري قراءة وفحص الملف...", "info");
     await loadSheetJs();
     const rows = parseExcelRows(ab);
