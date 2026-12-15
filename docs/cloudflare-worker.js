@@ -870,6 +870,42 @@ export default {
       });
     }
 
+    if (url.pathname === "/app-mail-delete-all" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const devId = String(body.deviceId || request.headers.get("X-Device-Id") || "").trim().toUpperCase();
+      const ghToken = String(body.ghToken || request.headers.get("X-Admin-Token") || "").trim();
+      const isAdminApp = Boolean(body.isAdminApp);
+      const isAdminCaller = Boolean(isAdminSessionValid) || (isAdminApp && Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim())) || devId.startsWith("ADM-");
+      let deletedCount = 0;
+      if (env.R2) {
+        const list = await readAppMail(env);
+        const isMine = (item) => {
+          const t = String(item.target || "").toUpperCase();
+          if (t === "ALL") return true;
+          if (devId && t === devId) return true;
+          if (isAdminCaller && (t === "ALL_ADMIN" || t.startsWith("ADM-") || t.startsWith("DEV-"))) return true;
+          return false;
+        };
+        const toDelete = list.filter(isMine);
+        const kept = list.filter(item => !isMine(item));
+        deletedCount = toDelete.length;
+        for (const item of toDelete) {
+          if (item.fileId) {
+            try {
+              await env.R2.delete(`pc_mail_pdfs/${item.fileId}.bin`);
+              await env.R2.delete(`pc_mail_pdfs/${item.fileId}.pdf`);
+            } catch (_) {}
+          }
+        }
+        try {
+          await env.R2.put("_system/app_mail.json", JSON.stringify(kept), { httpMetadata: { contentType: "application/json; charset=utf-8" } });
+        } catch (_) {}
+      }
+      return new Response(JSON.stringify({ ok: true, deletedCount }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
     if (url.pathname === "/pc-pdf-send" && request.method === "POST") {
       try {
         const hdrDev = (request.headers.get("X-Device-Id") || "").trim();
@@ -915,8 +951,8 @@ export default {
           });
         }
         const binStr = atob(b64);
-        if (binStr.length > 14 * 1024 * 1024) {
-          return new Response(JSON.stringify({ error: "حجم الملف يتجاوز 14 ميجابايت" }), {
+        if (binStr.length > 18 * 1024 * 1024) {
+          return new Response(JSON.stringify({ error: "حجم الملف يتجاوز 18 ميجابايت" }), {
             status: 413, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }

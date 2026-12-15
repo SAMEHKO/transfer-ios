@@ -458,7 +458,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v207)</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v208)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
@@ -1158,6 +1158,43 @@ function previewPcPdf(idx) {
   window.open(url, "_blank");
 }
 
+async function compressPcImageFileIfNeeded(file) {
+  const isImg = (file.type && file.type.startsWith("image/")) || /\.(jpg|jpeg|png|webp)$/i.test(file.name || "");
+  if (!isImg || file.size <= 2.5 * 1024 * 1024) {
+    return { buffer: await file.arrayBuffer(), mimeType: file.type || "", fileName: file.name };
+  }
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = url;
+    });
+    URL.revokeObjectURL(url);
+    const maxSide = 2048;
+    const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+    const w = Math.max(1, Math.round((img.width || 1) * scale));
+    const h = Math.max(1, Math.round((img.height || 1) * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    let blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.86));
+    if (blob && blob.size > 10 * 1024 * 1024) {
+      blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.76));
+    }
+    if (blob && blob.size < file.size) {
+      const outName = String(file.name || "image.jpg").replace(/\.(png|webp)$/i, ".jpg");
+      return { buffer: await blob.arrayBuffer(), mimeType: "image/jpeg", fileName: outName };
+    }
+  } catch (_) {}
+  return { buffer: await file.arrayBuffer(), mimeType: file.type || "", fileName: file.name };
+}
+
 async function sendPcPdfToMobile(idx) {
   const item = pcCapturedPdfs[idx];
   if (!item || !item.file || (!vouchSessionToken && !deviceId)) return;
@@ -1166,12 +1203,12 @@ async function sendPcPdfToMobile(idx) {
   item.sending = true;
   renderPcPdfList();
   try {
-    const ab = await item.file.arrayBuffer();
-    const b64 = arrayBufferToBase64(ab);
+    const prepared = await compressPcImageFileIfNeeded(item.file);
+    const b64 = arrayBufferToBase64(prepared.buffer);
     const res = await fetch(`${WORKER_URL}/pc-pdf-send`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Admin-Session": vouchSessionToken, "X-Device-Id": deviceId, "X-Client-Key": clientKey },
-      body: JSON.stringify({ target, fileName: item.name, mimeType: (item.file && item.file.type) || "", pdfBase64: b64, note })
+      body: JSON.stringify({ target, fileName: prepared.fileName, mimeType: prepared.mimeType, pdfBase64: b64, note })
     });
     const rawTxt = await res.text();
     let d = {};
@@ -1413,7 +1450,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v207`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v208`;
 }
 
 async function loadQuickPrints() {
