@@ -450,7 +450,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v205)</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v206)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
@@ -464,7 +464,7 @@
       <button id="tabQuick" class="tab-btn" onclick="setTab('quick')">📄 أوراق وفواتير (<span id="cntQuick">0</span>)</button>
       <button id="tabSheets" class="tab-btn" onclick="setTab('sheets')">📋 أوراق التحويل (<span id="cntSheets">0</span>)</button>
       <button id="tabPriceReview" class="tab-btn" onclick="setTab('priceReview')">📊 مراجعة الأسعار</button>
-      <button id="tabSendMobile" class="tab-btn" onclick="setTab('sendMobile')">📤 إرسال PDF للجوال (<span id="cntPcPdfs">0</span>)</button>
+      <button id="tabSendMobile" class="tab-btn" onclick="setTab('sendMobile')">📤 إرسال ملفات للجوال (<span id="cntPcPdfs">0</span>)</button>
     </div>
 
     <div id="activeFilterBar" class="filter-bar" style="display:flex; justify-content:space-between;">
@@ -507,14 +507,14 @@
     <div id="sendMobilePanel" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:16px; margin-bottom:14px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <div>
-          <h3 style="margin:0; color:#0f2942;">📤 التقاط PDF من الحاسوب وإرساله لبريد الجوال</h3>
+          <h3 style="margin:0; color:#0f2942;">📤 التقاط الملفات من الحاسوب وإرسالها لبريد الجوال (PDF / صور / إكسل / APK)</h3>
           <p style="margin:3px 0 0; font-size:12px; color:#64748b;">اربط مجلد على الحاسوب لالتقاط آخر ملف PDF ينزل فيه تلقائياً، أو اختر ملفاً يدوياً وأرسله مباشرة للجوال.</p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" id="watchFolderBtn" class="btn-green" onclick="togglePcPdfFolderWatch()">📂 ربط مجلد (التقاط تلقائي لآخر PDF)</button>
           <label class="btn-navy" style="cursor:pointer; display:inline-flex; align-items:center; gap:5px; padding:9px 14px; border-radius:10px; font-size:13px; font-weight:700;">
-            📄 اختيار PDF يدوياً
-            <input type="file" accept="application/pdf,.pdf" multiple style="display:none;" onchange="handleManualPcPdfFiles(this.files); this.value='';" />
+            📁 اختيار ملفات يدوياً
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xls,.csv,.apk,.zip,.doc,.docx,application/pdf,image/*" multiple style="display:none;" onchange="handleManualPcPdfFiles(this.files); this.value='';" />
           </label>
         </div>
       </div>
@@ -1163,7 +1163,7 @@ async function sendPcPdfToMobile(idx) {
     const res = await fetch(`${WORKER_URL}/pc-pdf-send`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Admin-Session": vouchSessionToken, "X-Device-Id": deviceId, "X-Client-Key": clientKey },
-      body: JSON.stringify({ target, fileName: item.name, pdfBase64: b64, note })
+      body: JSON.stringify({ target, fileName: item.name, mimeType: (item.file && item.file.type) || "", pdfBase64: b64, note })
     });
     const rawTxt = await res.text();
     let d = {};
@@ -1185,7 +1185,7 @@ async function sendPcPdfToMobile(idx) {
 function handleManualPcPdfFiles(fileList) {
   if (!fileList || !fileList.length) return;
   for (const f of fileList) {
-    if (!String(f.name || "").toLowerCase().endsWith(".pdf")) continue;
+    if (!String(f.name || "").toLowerCase().match(/\.(pdf|jpg|jpeg|png|webp|xlsx|xls|csv|apk|zip|doc|docx)$/)) continue;
     const key = `${f.name}_${f.size}_${f.lastModified}`;
     if (pcKnownPdfKeys.has(key)) continue;
     pcKnownPdfKeys.add(key);
@@ -1203,7 +1203,7 @@ async function scanWatchedPdfFolder(isInitial) {
   try {
     const found = [];
     for await (const entry of pcDirHandle.values()) {
-      if (entry.kind === "file" && entry.name.toLowerCase().endsWith(".pdf")) {
+      if (entry.kind === "file" && entry.name.toLowerCase().match(/\.(pdf|jpg|jpeg|png|webp|xlsx|xls|csv|apk|zip|doc|docx)$/)) {
         const f = await entry.getFile();
         found.push(f);
       }
@@ -1405,7 +1405,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v205`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v206`;
 }
 
 async function loadQuickPrints() {

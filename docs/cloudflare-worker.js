@@ -820,7 +820,7 @@ export default {
       if (expiredPdfs.length > 0 && env.R2) {
         list = list.filter(item => !(item.type === "pdf" && nowMs > Number(item.expiresAt || ((item.createdAt || 0) + PC_PDF_TTL_MS))));
         for (const ep of expiredPdfs) {
-          if (ep.fileId) { try { await env.R2.delete(`pc_mail_pdfs/${ep.fileId}.pdf`); } catch (_) {} }
+          if (ep.fileId) { try { await env.R2.delete(`pc_mail_pdfs/${ep.fileId}.bin`); await env.R2.delete(`pc_mail_pdfs/${ep.fileId}.pdf`); } catch (_) {} }
         }
         try { await env.R2.put("_system/app_mail.json", JSON.stringify(list), { httpMetadata: { contentType: "application/json; charset=utf-8" } }); } catch (_) {}
       }
@@ -863,7 +863,7 @@ export default {
         const list = await readAppMail(env);
         const kept = list.filter(x => x.id !== id);
         try { await env.R2.put("_system/app_mail.json", JSON.stringify(kept), { httpMetadata: { contentType: "application/json; charset=utf-8" } }); } catch (_) {}
-        try { await env.R2.delete(`pc_mail_pdfs/${id}.pdf`); } catch (_) {}
+        try { await env.R2.delete(`pc_mail_pdfs/${id}.bin`); await env.R2.delete(`pc_mail_pdfs/${id}.pdf`); } catch (_) {}
       }
       return new Response(JSON.stringify({ ok: true }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
@@ -890,12 +890,27 @@ export default {
         const target = String(body.target || "ALL").trim().toUpperCase() || "ALL";
         const rawName = String(body.fileName || "document.pdf").trim();
         const safeName = rawName.replace(/[\\/:*?"<>|]/g, "_").slice(0, 120) || "document.pdf";
+        const lowerName = safeName.toLowerCase();
+        const inferMime = (n, reqMime) => {
+          if (reqMime && String(reqMime).includes("/")) return String(reqMime).trim();
+          if (n.endsWith(".pdf")) return "application/pdf";
+          if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+          if (n.endsWith(".png")) return "image/png";
+          if (n.endsWith(".webp")) return "image/webp";
+          if (n.endsWith(".xlsx")) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+          if (n.endsWith(".xls")) return "application/vnd.ms-excel";
+          if (n.endsWith(".csv")) return "text/csv";
+          if (n.endsWith(".apk")) return "application/vnd.android.package-archive";
+          if (n.endsWith(".zip")) return "application/zip";
+          return "application/octet-stream";
+        };
+        const mimeType = inferMime(lowerName, body.mimeType);
         const note = String(body.note || "").trim();
-        let b64 = String(body.pdfBase64 || "").trim();
+        let b64 = String(body.pdfBase64 || body.fileBase64 || "").trim();
         const commaIdx = b64.indexOf(",");
         if (commaIdx !== -1 && b64.slice(0, commaIdx).includes("base64")) b64 = b64.slice(commaIdx + 1);
         if (!b64) {
-          return new Response(JSON.stringify({ error: "ملف PDF فارغ" }), {
+          return new Response(JSON.stringify({ error: "الملف فارغ" }), {
             status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }
@@ -908,19 +923,20 @@ export default {
         const bytes = new Uint8Array(binStr.length);
         for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
         const id = `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        await env.R2.put(`pc_mail_pdfs/${id}.pdf`, bytes, {
-          httpMetadata: { contentType: "application/pdf" }
+        await env.R2.put(`pc_mail_pdfs/${id}.bin`, bytes, {
+          httpMetadata: { contentType: mimeType }
         });
         const senderName = (pcSession && (pcSession.ownerName || pcSession.label || pcSession.ownerId))
           || (devAuth && devAuth.device && (devAuth.device.label || devAuth.device.deviceId))
           || "طابعة الحاسوب";
         const PC_PDF_TTL_MS = 2 * 24 * 60 * 60 * 1000;
+        const icon = lowerName.endsWith(".pdf") ? "📄" : (lowerName.endsWith(".apk") ? "📲" : (lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls") || lowerName.endsWith(".csv") ? "📊" : (lowerName.match(/\.(jpg|jpeg|png|webp)$/) ? "🖼️" : "📁")));
         const entry = await pushAppMail(env, {
           id,
           target,
           type: "pdf",
-          title: `📄 ${safeName}`,
-          body: note || `ملف PDF مرسل من طابعة الحاسوب (${safeName})`,
+          title: `${icon} ${safeName}`,
+          body: note || `ملف مرسل من الحاسوب (${safeName})`,
           sender: senderName,
           fileId: id,
           fileName: safeName,
@@ -941,18 +957,24 @@ export default {
       if (!env.R2) return new Response("R2 missing", { status: 500, headers: corsHeaders });
       const id = (url.searchParams.get("id") || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
       if (!id) return new Response("Missing id", { status: 400, headers: corsHeaders });
-      const obj = await env.R2.get(`pc_mail_pdfs/${id}.pdf`);
+      let obj = await env.R2.get(`pc_mail_pdfs/${id}.bin`);
+      let objKey = `pc_mail_pdfs/${id}.bin`;
+      if (!obj) {
+        obj = await env.R2.get(`pc_mail_pdfs/${id}.pdf`);
+        objKey = `pc_mail_pdfs/${id}.pdf`;
+      }
       if (!obj) return new Response("Not found", { status: 404, headers: corsHeaders });
       const uploadedMs = obj.uploaded ? new Date(obj.uploaded).getTime() : 0;
       if (uploadedMs > 0 && (Date.now() - uploadedMs) > (2 * 24 * 60 * 60 * 1000)) {
-        try { await env.R2.delete(`pc_mail_pdfs/${id}.pdf`); } catch (_) {}
+        try { await env.R2.delete(objKey); } catch (_) {}
         return new Response("انتهت مهلة الملف (يومين) وتم حذفه لتوفير المساحة", { status: 410, headers: corsHeaders });
       }
+      const cType = (obj.httpMetadata && obj.httpMetadata.contentType) ? obj.httpMetadata.contentType : "application/octet-stream";
       return new Response(obj.body, {
         status: 200,
         headers: {
           ...corsHeaders,
-          "Content-Type": "application/pdf",
+          "Content-Type": cType,
           "Cache-Control": "no-store"
         }
       });
