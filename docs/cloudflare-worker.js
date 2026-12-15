@@ -871,62 +871,73 @@ export default {
     }
 
     if (url.pathname === "/pc-pdf-send" && request.method === "POST") {
-      const hasValidDevice = Boolean(auth && auth.ok && auth.device);
-      if (!isAdminSessionValid && !hasValidDevice) {
-        return new Response(JSON.stringify({ error: "غير مصرح — سجل الدخول أولاً من بوابة الحاسوب" }), {
-          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      try {
+        const hdrDev = (request.headers.get("X-Device-Id") || "").trim();
+        const hdrKey = (request.headers.get("X-Client-Key") || "").trim();
+        const devAuth = (!isAnyPcSessionValid && hdrDev) ? await verifyDevice(env, hdrDev, hdrKey) : null;
+        const hasValidDevice = Boolean(devAuth && devAuth.ok && devAuth.device);
+        if (!isAnyPcSessionValid && !hasValidDevice) {
+          return new Response(JSON.stringify({ error: "غير مصرح — سجل الدخول أولاً من بوابة الحاسوب" }), {
+            status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        if (!env.R2) {
+          return new Response(JSON.stringify({ error: "R2 غير مربوط" }), {
+            status: 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const body = await request.json().catch(() => ({}));
+        const target = String(body.target || "ALL").trim().toUpperCase() || "ALL";
+        const rawName = String(body.fileName || "document.pdf").trim();
+        const safeName = rawName.replace(/[\\/:*?"<>|]/g, "_").slice(0, 120) || "document.pdf";
+        const note = String(body.note || "").trim();
+        let b64 = String(body.pdfBase64 || "").trim();
+        const commaIdx = b64.indexOf(",");
+        if (commaIdx !== -1 && b64.slice(0, commaIdx).includes("base64")) b64 = b64.slice(commaIdx + 1);
+        if (!b64) {
+          return new Response(JSON.stringify({ error: "ملف PDF فارغ" }), {
+            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const binStr = atob(b64);
+        if (binStr.length > 14 * 1024 * 1024) {
+          return new Response(JSON.stringify({ error: "حجم الملف يتجاوز 14 ميجابايت" }), {
+            status: 413, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        const id = `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        await env.R2.put(`pc_mail_pdfs/${id}.pdf`, bytes, {
+          httpMetadata: {
+            contentType: "application/pdf",
+            contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(safeName)}`
+          }
         });
-      }
-      if (!env.R2) {
-        return new Response(JSON.stringify({ error: "R2 غير مربوط" }), {
+        const senderName = (pcSession && (pcSession.ownerName || pcSession.label || pcSession.ownerId))
+          || (devAuth && devAuth.device && (devAuth.device.label || devAuth.device.deviceId))
+          || "طابعة الحاسوب";
+        const PC_PDF_TTL_MS = 2 * 24 * 60 * 60 * 1000;
+        const entry = await pushAppMail(env, {
+          id,
+          target,
+          type: "pdf",
+          title: `📄 ${safeName}`,
+          body: note || `ملف PDF مرسل من طابعة الحاسوب (${safeName})`,
+          sender: senderName,
+          fileId: id,
+          fileName: safeName,
+          fileSize: bytes.length,
+          expiresAt: Date.now() + PC_PDF_TTL_MS
+        });
+        return new Response(JSON.stringify({ ok: true, id, fileName: safeName, item: entry }), {
+          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      } catch (e) {
+        return new Response(JSON.stringify({ error: "خطأ في السيرفر: " + (e && e.message ? e.message : String(e)) }), {
           status: 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
-      const body = await request.json().catch(() => ({}));
-      const target = String(body.target || "ALL").trim().toUpperCase() || "ALL";
-      const rawName = String(body.fileName || "document.pdf").trim();
-      const safeName = rawName.replace(/[\\/:*?"<>|]/g, "_").slice(0, 120) || "document.pdf";
-      const note = String(body.note || "").trim();
-      let b64 = String(body.pdfBase64 || "").trim();
-      const commaIdx = b64.indexOf(",");
-      if (commaIdx !== -1 && b64.slice(0, commaIdx).includes("base64")) b64 = b64.slice(commaIdx + 1);
-      if (!b64) {
-        return new Response(JSON.stringify({ error: "ملف PDF فارغ" }), {
-          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-        });
-      }
-      const binStr = atob(b64);
-      if (binStr.length > 14 * 1024 * 1024) {
-        return new Response(JSON.stringify({ error: "حجم الملف يتجاوز 14 ميجابايت" }), {
-          status: 413, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-        });
-      }
-      const bytes = new Uint8Array(binStr.length);
-      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-      const id = `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      await env.R2.put(`pc_mail_pdfs/${id}.pdf`, bytes, {
-        httpMetadata: {
-          contentType: "application/pdf",
-          contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(safeName)}`
-        }
-      });
-      const senderName = (pcSessionData && (pcSessionData.ownerName || pcSessionData.label || pcSessionData.ownerId)) || (auth && auth.device && (auth.device.label || auth.device.deviceId)) || "طابعة الحاسوب";
-      const PC_PDF_TTL_MS = 2 * 24 * 60 * 60 * 1000;
-      const entry = await pushAppMail(env, {
-        id,
-        target,
-        type: "pdf",
-        title: `📄 ${safeName}`,
-        body: note || `ملف PDF مرسل من طابعة الحاسوب (${safeName})`,
-        sender: senderName,
-        fileId: id,
-        fileName: safeName,
-        fileSize: bytes.length,
-        expiresAt: Date.now() + PC_PDF_TTL_MS
-      });
-      return new Response(JSON.stringify({ ok: true, id, fileName: safeName, item: entry }), {
-        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-      });
     }
 
     if (url.pathname === "/pc-pdf-download" && request.method === "GET") {
