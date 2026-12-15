@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>الطباعة السريعة للسندات والتقرير النهائي — السعر المنافس</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
   @page { margin: 10mm; }
   @page landscape_page { size: A4 landscape; margin: 10mm; }
@@ -398,12 +399,49 @@
 </div>
 
 <div class="screen-only">
-  <div id="authSection" class="auth-box" style="display:none;">
-    <h2>🖨️ الطباعة السريعة للسندات</h2>
-    <p style="font-size:13px; color:#475569;">أدخل كود الجهاز الخاص بك لعرض سنداتك فقط</p>
-    <input id="devInput" placeholder="مثال: ADM-XXXX أو ACC-XXXX">
-    <button class="btn-green" style="width:100%;" onclick="saveAuth()">دخول وربط تلقائي</button>
-    <p id="authErr" style="color:#b91c1c; font-size:12px; margin-top:8px;"></p>
+  <div id="authSection" class="auth-box" style="display:none; max-width:780px; margin:24px auto; padding:22px; text-align:right;">
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(270px, 1fr)); gap:20px; align-items:center;">
+      <div>
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
+          <img src="admin-icon.png" style="width:44px; height:44px; border-radius:10px; object-fit:cover;" alt="Logo" />
+          <div>
+            <h2 style="margin:0; font-size:17px; color:#0f2942;">🖨️ طابعة الحاسوب والسندات</h2>
+            <p style="margin:2px 0 0; font-size:12px; color:#64748b;">بوابة الدخول الآمن — نفس دخول الحاسوب (QR أو رمز البريد)</p>
+          </div>
+        </div>
+        <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">معرّف الدخول (رمز الجهاز)</label>
+        <input id="vUnifiedCodeInput" type="text" placeholder="أدخل الرمز (أو اتركه فارغاً للمشرف)" autocomplete="off" style="margin-bottom:8px;" />
+        <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">كلمة المرور</label>
+        <input id="vAdminPassInput" type="password" placeholder="أدخل كلمة المرور" onkeydown="if(event.key==='Enter') doVouchPcLogin()" style="margin-bottom:10px;" />
+        <div style="display:flex; gap:8px;">
+          <button id="vSendOtpBtn" type="button" class="btn-light" style="flex:1; padding:10px; font-size:12px; font-weight:800; color:#0369a1; border:1px solid #93c5fd; background:#eff6ff;" onclick="sendVouchOtpNow()">📩 إرسال الرمز لبريد التطبيق</button>
+          <button id="vLoginBtn" type="button" class="btn-green" style="flex:1; padding:10px;" onclick="doVouchPcLogin()">🔓 دخول</button>
+        </div>
+        <div id="vOtpVerifyBox" style="display:none; margin-top:10px; padding:10px; border-radius:10px; background:#eff6ff; border:1px solid #93c5fd;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:12px; font-weight:800; color:#1e40af;">📩 أدخل الرمز المؤقت من بريد التطبيق</span>
+            <span id="vOtpCountdownBadge" style="font-size:11px; font-weight:900; color:#b91c1c; background:#fee2e2; padding:2px 8px; border-radius:999px;">⏳ 03:00</span>
+          </div>
+          <input id="vAppOtpInput" type="text" inputmode="numeric" maxlength="8" placeholder="أدخل الرمز المؤقت (7 أرقام)" style="margin-bottom:8px; text-align:center; font-size:15px; font-weight:900; letter-spacing:2px;" />
+          <div style="display:flex; gap:8px;">
+            <button id="vConfirmOtpBtn" type="button" class="btn-green" style="flex:1; padding:8px;" onclick="doVouchPcLogin(true)">✅ تأكيد الرمز والدخول</button>
+            <button type="button" class="btn-light" style="padding:8px 10px; font-size:12px;" onclick="sendVouchOtpNow()">🔄 إعادة إرسال</button>
+          </div>
+        </div>
+        <p id="authErr" style="color:#b91c1c; font-size:12px; font-weight:700; margin-top:8px; min-height:16px;"></p>
+        <div id="vActivePcSessionBox" style="display:none; margin-top:8px; padding:10px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a;">
+          <div id="vActivePcOwnerText" style="font-size:12px; font-weight:800; color:#92400e; margin-bottom:6px;"></div>
+          <button type="button" class="btn-red" style="width:100%; font-size:12px; padding:7px;" onclick="forceLogoutVouchSession()">🚪 تسجيل خروج من آخر جلسة وربط هذا الجهاز</button>
+        </div>
+      </div>
+      <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:14px; padding:16px; text-align:center;">
+        <h3 style="margin:0 0 4px; color:#0f2942; font-size:15px;">📷 الدخول السريع (QR)</h3>
+        <p style="font-size:12px; color:#64748b; margin:0 0 10px;">امسح الرمز من التطبيق لربط الطابعة تلقائياً</p>
+        <div id="vQrBox" style="width:176px; height:176px; margin:0 auto 10px; background:#fff; padding:8px; border-radius:10px; border:1px solid #e2e8f0; display:flex; align-items:center; justify-content:center;"></div>
+        <div id="vQrStatusText" style="font-size:12px; font-weight:800; color:#0369a1; margin-bottom:8px;">⏳ جاري تجهيز الباركود...</div>
+        <button type="button" class="btn-light" style="font-size:12px; padding:6px 12px;" onclick="startVouchQrLogin()">🔄 تجديد الباركود</button>
+      </div>
+    </div>
   </div>
 
   <div id="mainSection" style="display:none;">
@@ -436,6 +474,7 @@
       <button id="tabQuick" class="tab-btn" onclick="setTab('quick')">📄 أوراق وفواتير (<span id="cntQuick">0</span>)</button>
       <button id="tabSheets" class="tab-btn" onclick="setTab('sheets')">📋 أوراق التحويل (<span id="cntSheets">0</span>)</button>
       <button id="tabPriceReview" class="tab-btn" onclick="setTab('priceReview')">📊 مراجعة الأسعار</button>
+      <button id="tabSendMobile" class="tab-btn" onclick="setTab('sendMobile')">📤 إرسال PDF للجوال (<span id="cntPcPdfs">0</span>)</button>
     </div>
 
     <div id="activeFilterBar" class="filter-bar" style="display:flex; justify-content:space-between;">
@@ -473,6 +512,42 @@
       <label style="cursor:pointer; font-weight:700;">
         <input type="checkbox" id="autoRefreshChk" checked> تحديث تلقائي كل 5 ثواني
       </label>
+    </div>
+
+    <div id="sendMobilePanel" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:16px; margin-bottom:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div>
+          <h3 style="margin:0; color:#0f2942;">📤 التقاط PDF من الحاسوب وإرساله لبريد الجوال</h3>
+          <p style="margin:3px 0 0; font-size:12px; color:#64748b;">اربط مجلد على الحاسوب لالتقاط آخر ملف PDF ينزل فيه تلقائياً، أو اختر ملفاً يدوياً وأرسله مباشرة للجوال.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="watchFolderBtn" class="btn-green" onclick="togglePcPdfFolderWatch()">📂 ربط مجلد (التقاط تلقائي لآخر PDF)</button>
+          <label class="btn-navy" style="cursor:pointer; display:inline-flex; align-items:center; gap:5px; padding:9px 14px; border-radius:10px; font-size:13px; font-weight:700;">
+            📄 اختيار PDF يدوياً
+            <input type="file" accept="application/pdf,.pdf" multiple style="display:none;" onchange="handleManualPcPdfFiles(this.files); this.value='';" />
+          </label>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px; margin-bottom:12px;">
+        <div style="min-width:200px; flex:1;">
+          <label class="v-field-lbl" style="margin-bottom:3px;">المستلم في الجوال (بريد التطبيق)</label>
+          <input id="pcPdfTargetInput" type="text" class="v-input" value="ALL" placeholder="ALL للجميع أو ACC-... أو DEV-..." style="margin:0;" />
+        </div>
+        <div style="min-width:200px; flex:1;">
+          <label class="v-field-lbl" style="margin-bottom:3px;">ملاحظة مرفقة (اختياري)</label>
+          <input id="pcPdfNoteInput" type="text" class="v-input" placeholder="مثال: فاتورة أو كشف من الحاسوب" style="margin:0;" />
+        </div>
+        <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:800; color:#0f766e; cursor:pointer; padding-top:16px;">
+          <input type="checkbox" id="autoSendPdfChk" />
+          ⚡ إرسال تلقائي للجوال فور التقاط PDF جديد
+        </label>
+      </div>
+
+      <div id="pcPdfWatchStatus" style="font-size:12px; font-weight:700; color:#0369a1; margin-bottom:10px;"></div>
+      <div id="pcPdfListContainer" style="display:flex; flex-direction:column; gap:8px;">
+        <div style="text-align:center; color:#64748b; font-size:13px; padding:18px;">لم يتم التقاط أو اختيار أي ملف PDF بعد.</div>
+      </div>
     </div>
 
     <div id="priceReviewPanel" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:16px; margin-bottom:14px;">
@@ -710,14 +785,250 @@ function saveLockSettings() {
   }
 }
 
-function init() {
+let vouchSessionToken = localStorage.getItem("vouch_session_token") || "";
+let vouchPcId = localStorage.getItem("vouch_pc_id") || ("VCH-" + Math.random().toString(36).slice(2, 10).toUpperCase());
+localStorage.setItem("vouch_pc_id", vouchPcId);
+let vQrChallengeId = "";
+let vQrPollTimer = null;
+let vQrExpireTimer = null;
+let vQrSecondsLeft = 0;
+let vOtpCountdownTimer = null;
+let vOtpSecondsLeft = 0;
+let vLastActiveSid = "";
+let vSessionCheckTimer = null;
+
+function stopVouchQrPolling() {
+  if (vQrPollTimer) { clearInterval(vQrPollTimer); vQrPollTimer = null; }
+  if (vQrExpireTimer) { clearInterval(vQrExpireTimer); vQrExpireTimer = null; }
+}
+function stopVouchOtpCountdown() {
+  if (vOtpCountdownTimer) { clearInterval(vOtpCountdownTimer); vOtpCountdownTimer = null; }
+}
+function startVouchOtpCountdown(sec) {
+  stopVouchOtpCountdown();
+  vOtpSecondsLeft = Number(sec || 180);
+  const badge = document.getElementById("vOtpCountdownBadge");
+  const confirmBtn = document.getElementById("vConfirmOtpBtn");
+  if (confirmBtn) confirmBtn.disabled = false;
+  const tick = () => {
+    const m = String(Math.floor(Math.max(0, vOtpSecondsLeft) / 60)).padStart(2, "0");
+    const s = String(Math.max(0, vOtpSecondsLeft) % 60).padStart(2, "0");
+    if (badge) badge.textContent = `⏳ ${m}:${s}`;
+    if (vOtpSecondsLeft <= 0) {
+      stopVouchOtpCountdown();
+      if (badge) badge.textContent = "⌛ 00:00 (منتهي)";
+      if (confirmBtn) confirmBtn.disabled = true;
+      return;
+    }
+    vOtpSecondsLeft--;
+  };
+  tick();
+  vOtpCountdownTimer = setInterval(tick, 1000);
+}
+
+async function loadVouchActiveSummary() {
+  const box = document.getElementById("vActivePcSessionBox");
+  const txt = document.getElementById("vActivePcOwnerText");
+  if (!box || !txt) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-active-summary?t=${Date.now()}`);
+    const data = await res.json().catch(() => ({}));
+    const arr = Array.isArray(data.active) ? data.active : [];
+    if (arr.length > 0) {
+      const last = arr[arr.length - 1];
+      vLastActiveSid = last.sid || "";
+      const when = last.createdAt ? new Date(last.createdAt).toLocaleString("ar-SA") : "";
+      txt.textContent = `👤 آخر جلسة مرتبطة: ${last.ownerName || "صاحب الحساب"}` + (when ? ` (${when})` : "");
+      box.style.display = "block";
+    } else {
+      vLastActiveSid = "";
+      box.style.display = "none";
+    }
+  } catch (_) {}
+}
+
+async function forceLogoutVouchSession() {
+  if (!confirm("هل تريد تسجيل الخروج من آخر جلسة مرتبطة وفتح الربط لهذه الطابعة؟")) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-force-logout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sid: vLastActiveSid || "" })
+    });
+    if (res.ok) {
+      document.getElementById("vActivePcSessionBox").style.display = "none";
+      vLastActiveSid = "";
+      document.getElementById("authErr").style.color = "#107c41";
+      document.getElementById("authErr").textContent = "✅ تم فك الجلسة السابقة — يمكنك الدخول الآن أو مسح الباركود";
+      startVouchQrLogin();
+    }
+  } catch (_) {}
+}
+
+async function startVouchQrLogin() {
+  stopVouchQrPolling();
+  const box = document.getElementById("vQrBox");
+  const st = document.getElementById("vQrStatusText");
+  if (!box || !st) return;
+  st.textContent = "⏳ جاري توليد باركود جديد...";
+  box.innerHTML = "";
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-qr-new?pcId=${encodeURIComponent(vouchPcId)}&t=${Date.now()}`);
+    const data = await res.json();
+    if (!res.ok || !data.qrText) { st.textContent = "❌ تعذر توليد الباركود"; return; }
+    vQrChallengeId = data.challengeId;
+    if (window.QRCode) {
+      new QRCode(box, { text: data.qrText, width: 160, height: 160, colorDark: "#0f2942", colorLight: "#ffffff" });
+    } else {
+      box.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(data.qrText)}" width="160" height="160" alt="QR" style="border-radius:6px;display:block;" />`;
+    }
+    vQrSecondsLeft = Number(data.expiresIn || 60);
+    st.textContent = `📷 جاهز للمسح (${vQrSecondsLeft} ث)`;
+    vQrExpireTimer = setInterval(() => {
+      vQrSecondsLeft--;
+      if (vQrSecondsLeft <= 0) startVouchQrLogin();
+      else st.textContent = `📷 جاهز للمسح (${vQrSecondsLeft} ث)`;
+    }, 1000);
+    vQrPollTimer = setInterval(async () => {
+      if (!vQrChallengeId || vouchSessionToken) return;
+      try {
+        const pr = await fetch(`${WORKER_URL}/pc-qr-poll?id=${encodeURIComponent(vQrChallengeId)}&t=${Date.now()}`);
+        const pd = await pr.json();
+        if (pd.status === "approved" && pd.token) {
+          stopVouchQrPolling();
+          completeVouchPcLogin(pd.token, pd.role || "admin", pd.ownerId || "");
+        } else if (pd.status === "expired") {
+          startVouchQrLogin();
+        }
+      } catch (_) {}
+    }, 2000);
+  } catch (_) {
+    st.textContent = "❌ تعذر الاتصال بالسيرفر";
+  }
+}
+
+async function sendVouchOtpNow() {
+  const code = (document.getElementById("vUnifiedCodeInput").value || "").trim();
+  const errEl = document.getElementById("authErr");
+  if (!code) { errEl.style.color = "#b91c1c"; errEl.textContent = "❌ أدخل رمز الجهاز (DEV-... أو ACC-...) أولاً ليرسل الرمز لنفس المستخدم"; return; }
+  const btn = document.getElementById("vSendOtpBtn");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-otp-send`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { errEl.style.color = "#b91c1c"; errEl.textContent = data.error || "❌ تعذر إرسال الرمز"; return; }
+    document.getElementById("vOtpVerifyBox").style.display = "block";
+    const otpEl = document.getElementById("vAppOtpInput");
+    if (otpEl) { otpEl.value = ""; otpEl.focus(); }
+    startVouchOtpCountdown(data.expiresIn || 180);
+    errEl.style.color = "#0369a1";
+    errEl.textContent = data.message || "📩 تم إرسال الرمز المؤقت إلى بريد التطبيق لنفس المستخدم";
+  } catch (_) {
+    errEl.style.color = "#b91c1c"; errEl.textContent = "❌ تعذر الاتصال بالسيرفر";
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function doVouchPcLogin(withOtp) {
+  const code = (document.getElementById("vUnifiedCodeInput").value || "").trim();
+  const password = (document.getElementById("vAdminPassInput").value || "").trim();
+  const errEl = document.getElementById("authErr");
+  if (password.length < (code ? 6 : 4)) { errEl.style.color = "#b91c1c"; errEl.textContent = "❌ كلمة المرور قصيرة جداً"; return; }
+  const otpBox = document.getElementById("vOtpVerifyBox");
+  const otpEl = document.getElementById("vAppOtpInput");
+  const otpCode = (withOtp || (otpBox && otpBox.style.display !== "none")) && otpEl ? otpEl.value.trim() : "";
+  if (withOtp && !otpCode) { errEl.style.color = "#b91c1c"; errEl.textContent = "❌ أدخل الرمز المؤقت من بريد التطبيق"; return; }
+  const btn = document.getElementById("vLoginBtn");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-login`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, password, pcId: vouchPcId, ttlMinutes: 720, otpCode })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.requiresOtp) {
+      if (otpBox) otpBox.style.display = "block";
+      if (otpEl) { otpEl.value = ""; otpEl.focus(); }
+      startVouchOtpCountdown(data.expiresIn || 180);
+      errEl.style.color = "#0369a1";
+      errEl.textContent = data.message || "📩 تم إرسال الرمز المؤقت إلى بريد التطبيق لنفس المستخدم";
+      return;
+    }
+    if (!res.ok || !data.token) {
+      if (res.status === 409) loadVouchActiveSummary();
+      errEl.style.color = "#b91c1c";
+      errEl.textContent = data.error || "❌ فشل الدخول";
+      return;
+    }
+    stopVouchOtpCountdown();
+    if (otpBox) otpBox.style.display = "none";
+    completeVouchPcLogin(data.token, data.role || "admin", data.ownerId || code.toUpperCase() || "ADM-PC");
+  } catch (_) {
+    errEl.style.color = "#b91c1c"; errEl.textContent = "❌ تعذر الاتصال بالسيرفر";
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function startVouchSessionHeartbeat() {
+  if (vSessionCheckTimer) clearInterval(vSessionCheckTimer);
+  vSessionCheckTimer = setInterval(async () => {
+    if (!vouchSessionToken) return;
+    try {
+      const res = await fetch(`${WORKER_URL}/pc-session-check?t=${Date.now()}`, {
+        headers: { "X-Admin-Session": vouchSessionToken }
+      });
+      if (res.status === 403) {
+        logout(true);
+      }
+    } catch (_) {}
+  }, 8000);
+}
+
+function completeVouchPcLogin(token, role, ownerId) {
+  vouchSessionToken = token;
+  localStorage.setItem("vouch_session_token", token);
+  deviceId = (ownerId || (role === "admin" ? "ADM-PC" : "ACC-PC")).trim().toUpperCase();
+  localStorage.setItem("vouch_device_id", deviceId);
+  stopVouchQrPolling();
+  document.getElementById("authErr").textContent = "";
+  document.getElementById("authSection").style.display = "none";
+  document.getElementById("mainSection").style.display = "block";
+  startVouchSessionHeartbeat();
+  refreshAll(true);
+}
+
+async function init() {
   checkLockOnBoot();
-  if (!deviceId) {
+  if (!vouchSessionToken || !deviceId) {
+    vouchSessionToken = "";
+    localStorage.removeItem("vouch_session_token");
     document.getElementById("authSection").style.display = "block";
     document.getElementById("mainSection").style.display = "none";
+    loadVouchActiveSummary();
+    startVouchQrLogin();
   } else {
+    try {
+      const chk = await fetch(`${WORKER_URL}/pc-session-check?t=${Date.now()}`, {
+        headers: { "X-Admin-Session": vouchSessionToken }
+      });
+      if (chk.status === 403) {
+        vouchSessionToken = "";
+        localStorage.removeItem("vouch_session_token");
+        document.getElementById("authSection").style.display = "block";
+        document.getElementById("mainSection").style.display = "none";
+        loadVouchActiveSummary();
+        startVouchQrLogin();
+        return;
+      }
+    } catch (_) {}
     document.getElementById("authSection").style.display = "none";
     document.getElementById("mainSection").style.display = "block";
+    startVouchSessionHeartbeat();
     refreshAll();
   }
 }
@@ -730,14 +1041,18 @@ function setTab(tab) {
   document.getElementById("tabQuick").className = "tab-btn" + (tab === "quick" ? " active" : "") + (quickPrintItems.length ? " has-items" : "");
   document.getElementById("tabSheets").className = "tab-btn" + (tab === "sheets" ? " active" : "") + (transferSheetItems.length ? " has-items" : "");
   document.getElementById("tabPriceReview").className = "tab-btn" + (tab === "priceReview" ? " active" : "");
+  const tSend = document.getElementById("tabSendMobile");
+  if (tSend) tSend.className = "tab-btn" + (tab === "sendMobile" ? " active" : "") + (pcCapturedPdfs.length ? " has-items" : "");
   document.getElementById("activeFilterBar").style.display = tab === "active" ? "flex" : "none";
   document.getElementById("archiveFilterBar").style.display = tab === "archive" ? "flex" : "none";
   document.getElementById("searchFilterBar").style.display = tab === "search" ? "flex" : "none";
   document.getElementById("quickFilterBar").style.display = tab === "quick" ? "flex" : "none";
   document.getElementById("sheetsFilterBar").style.display = tab === "sheets" ? "flex" : "none";
   document.getElementById("priceReviewPanel").style.display = tab === "priceReview" ? "block" : "none";
-  document.getElementById("cardsGrid").style.display = tab === "priceReview" ? "none" : "grid";
-  if (tab !== "priceReview") renderCards();
+  const sPanel = document.getElementById("sendMobilePanel");
+  if (sPanel) sPanel.style.display = tab === "sendMobile" ? "block" : "none";
+  document.getElementById("cardsGrid").style.display = (tab === "priceReview" || tab === "sendMobile") ? "none" : "grid";
+  if (tab !== "priceReview" && tab !== "sendMobile") renderCards();
 }
 
 function clearDateFilter() {
@@ -746,31 +1061,173 @@ function clearDateFilter() {
   renderCards();
 }
 
-async function saveAuth() {
-  const val = document.getElementById("devInput").value.trim().toUpperCase();
-  if (!val) return;
-  deviceId = val;
-  localStorage.setItem("vouch_device_id", deviceId);
-  document.getElementById("authErr").textContent = "";
-  try {
-    const authRes = await fetch(`${WORKER_URL}/auth?t=${Date.now()}`, {
-      headers: { "X-Device-Id": deviceId, "X-Client-Key": clientKey }
-    });
-    const authData = await authRes.json();
-    if (authRes.ok && authData.device) {
-      deviceLabel = (authData.device.label || "").trim();
-      localStorage.setItem("vouch_device_label", deviceLabel);
-    }
-  } catch (_) {}
-  await refreshAll(true);
-}
-
-function logout() {
+async function logout(silent) {
+  const tok = vouchSessionToken;
+  if (tok && !silent) {
+    try { await fetch(`${WORKER_URL}/pc-logout`, { method: "POST", headers: { "X-Admin-Session": tok } }); } catch (_) {}
+  }
+  if (vSessionCheckTimer) { clearInterval(vSessionCheckTimer); vSessionCheckTimer = null; }
+  localStorage.removeItem("vouch_session_token");
   localStorage.removeItem("vouch_device_id");
   localStorage.removeItem("vouch_device_label");
+  vouchSessionToken = "";
   deviceId = "";
   deviceLabel = "";
   init();
+}
+
+// === PC PDF FOLDER WATCHER & SEND TO MOBILE APP MAIL ===
+let pcDirHandle = null;
+let pcDirWatchTimer = null;
+let pcKnownPdfKeys = new Set();
+let pcCapturedPdfs = [];
+
+function updatePcPdfCountUI() {
+  const el = document.getElementById("cntPcPdfs");
+  if (el) el.textContent = String(pcCapturedPdfs.length);
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function renderPcPdfList() {
+  updatePcPdfCountUI();
+  const box = document.getElementById("pcPdfListContainer");
+  if (!box) return;
+  if (pcCapturedPdfs.length === 0) {
+    box.innerHTML = '<div style="text-align:center; color:#64748b; font-size:13px; padding:18px;">لم يتم التقاط أو اختيار أي ملف PDF بعد.</div>';
+    return;
+  }
+  box.innerHTML = pcCapturedPdfs.map((item, idx) => {
+    const kb = Math.max(1, Math.round(item.size / 1024));
+    const dt = new Date(item.lastModified).toLocaleString("ar-SA");
+    const statusBadge = item.sent
+      ? '<span style="background:#dcfce7;color:#166534;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;">✅ تم الإرسال للجوال</span>'
+      : (item.sending ? '<span style="background:#dbeafe;color:#1e40af;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;">⏳ جاري الإرسال...</span>' : '');
+    return `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px;">
+        <div>
+          <div style="font-weight:800; color:#0f2942; font-size:13px;">📄 ${item.name.replace(/[<>&"]/g, "")} ${statusBadge}</div>
+          <div style="font-size:11px; color:#64748b; margin-top:2px;">الحجم: ${kb} KB • ${dt}</div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn-navy" style="padding:7px 10px; font-size:12px;" onclick="previewPcPdf(${idx})">🖨️ فتح / طباعة</button>
+          <button type="button" class="btn-green" style="padding:7px 10px; font-size:12px;" onclick="sendPcPdfToMobile(${idx})" ${item.sending ? "disabled" : ""}>📲 إرسال لبريد الجوال</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function previewPcPdf(idx) {
+  const item = pcCapturedPdfs[idx];
+  if (!item || !item.file) return;
+  const url = URL.createObjectURL(item.file);
+  window.open(url, "_blank");
+}
+
+async function sendPcPdfToMobile(idx) {
+  const item = pcCapturedPdfs[idx];
+  if (!item || !item.file || !vouchSessionToken) return;
+  const target = (document.getElementById("pcPdfTargetInput")?.value || "ALL").trim().toUpperCase() || "ALL";
+  const note = (document.getElementById("pcPdfNoteInput")?.value || "").trim();
+  item.sending = true;
+  renderPcPdfList();
+  try {
+    const ab = await item.file.arrayBuffer();
+    const b64 = arrayBufferToBase64(ab);
+    const res = await fetch(`${WORKER_URL}/pc-pdf-send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": vouchSessionToken },
+      body: JSON.stringify({ target, fileName: item.name, pdfBase64: b64, note })
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.ok) {
+      alert(d.error || "❌ تعذر إرسال الملف للجوال");
+      item.sending = false;
+    } else {
+      item.sending = false;
+      item.sent = true;
+    }
+  } catch (e) {
+    item.sending = false;
+    alert("❌ تعذر الاتصال بالسيرفر أثناء الإرسال");
+  }
+  renderPcPdfList();
+}
+
+function handleManualPcPdfFiles(fileList) {
+  if (!fileList || !fileList.length) return;
+  for (const f of fileList) {
+    if (!String(f.name || "").toLowerCase().endsWith(".pdf")) continue;
+    const key = `${f.name}_${f.size}_${f.lastModified}`;
+    if (pcKnownPdfKeys.has(key)) continue;
+    pcKnownPdfKeys.add(key);
+    pcCapturedPdfs.unshift({ key, name: f.name, size: f.size, lastModified: f.lastModified || Date.now(), file: f, sent: false, sending: false });
+  }
+  if (pcCapturedPdfs.length > 30) pcCapturedPdfs = pcCapturedPdfs.slice(0, 30);
+  renderPcPdfList();
+  if (document.getElementById("autoSendPdfChk")?.checked && pcCapturedPdfs.length > 0 && !pcCapturedPdfs[0].sent) {
+    sendPcPdfToMobile(0);
+  }
+}
+
+async function scanWatchedPdfFolder(isInitial) {
+  if (!pcDirHandle) return;
+  try {
+    const found = [];
+    for await (const entry of pcDirHandle.values()) {
+      if (entry.kind === "file" && entry.name.toLowerCase().endsWith(".pdf")) {
+        const f = await entry.getFile();
+        found.push(f);
+      }
+    }
+    found.sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));
+    let newestIdx = -1;
+    for (const f of found.slice(0, 15).reverse()) {
+      const key = `${f.name}_${f.size}_${f.lastModified}`;
+      if (!pcKnownPdfKeys.has(key)) {
+        pcKnownPdfKeys.add(key);
+        pcCapturedPdfs.unshift({ key, name: f.name, size: f.size, lastModified: f.lastModified || Date.now(), file: f, sent: false, sending: false });
+        newestIdx = 0;
+      }
+    }
+    if (pcCapturedPdfs.length > 30) pcCapturedPdfs = pcCapturedPdfs.slice(0, 30);
+    renderPcPdfList();
+    if (!isInitial && newestIdx === 0 && document.getElementById("autoSendPdfChk")?.checked) {
+      sendPcPdfToMobile(0);
+    }
+  } catch (_) {}
+}
+
+async function togglePcPdfFolderWatch() {
+  const btn = document.getElementById("watchFolderBtn");
+  const st = document.getElementById("pcPdfWatchStatus");
+  if (pcDirWatchTimer) {
+    clearInterval(pcDirWatchTimer);
+    pcDirWatchTimer = null;
+    pcDirHandle = null;
+    if (btn) btn.textContent = "📂 ربط مجلد (التقاط تلقائي لآخر PDF)";
+    if (st) st.textContent = "⏹️ تم إيقاف مراقبة المجلد.";
+    return;
+  }
+  if (!window.showDirectoryPicker) {
+    alert("❌ المتصفح لا يدعم مراقبة المجلد مباشرة — استخدم متصفح Chrome أو Edge على الكمبيوتر، أو استخدم زر (اختيار PDF يدوياً).");
+    return;
+  }
+  try {
+    pcDirHandle = await window.showDirectoryPicker({ mode: "read" });
+    if (btn) btn.textContent = "⏹️ إيقاف مراقبة المجلد (" + pcDirHandle.name + ")";
+    if (st) st.textContent = "✅ يراقب المجلد: " + pcDirHandle.name + " — أي PDF جديد ينزل هنا سيظهر فوراً!";
+    await scanWatchedPdfFolder(true);
+    pcDirWatchTimer = setInterval(() => scanWatchedPdfFolder(false), 2000);
+  } catch (_) {}
 }
 
 let idleTimer = null;

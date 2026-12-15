@@ -849,9 +849,79 @@ export default {
         const list = await readAppMail(env);
         const kept = list.filter(x => x.id !== id);
         try { await env.R2.put("_system/app_mail.json", JSON.stringify(kept), { httpMetadata: { contentType: "application/json; charset=utf-8" } }); } catch (_) {}
+        try { await env.R2.delete(`pc_mail_pdfs/${id}.pdf`); } catch (_) {}
       }
       return new Response(JSON.stringify({ ok: true }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (url.pathname === "/pc-pdf-send" && request.method === "POST") {
+      if (!isAdminSessionValid) {
+        return new Response(JSON.stringify({ error: "غير مصرح — سجل الدخول أولاً من بوابة الحاسوب" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      if (!env.R2) {
+        return new Response(JSON.stringify({ error: "R2 غير مربوط" }), {
+          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const body = await request.json().catch(() => ({}));
+      const target = String(body.target || "ALL").trim().toUpperCase() || "ALL";
+      const rawName = String(body.fileName || "document.pdf").trim();
+      const safeName = rawName.replace(/[\\/:*?"<>|]/g, "_").slice(0, 120) || "document.pdf";
+      const note = String(body.note || "").trim();
+      let b64 = String(body.pdfBase64 || "").trim();
+      const commaIdx = b64.indexOf(",");
+      if (commaIdx !== -1 && b64.slice(0, commaIdx).includes("base64")) b64 = b64.slice(commaIdx + 1);
+      if (!b64) {
+        return new Response(JSON.stringify({ error: "ملف PDF فارغ" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const binStr = atob(b64);
+      if (binStr.length > 14 * 1024 * 1024) {
+        return new Response(JSON.stringify({ error: "حجم الملف يتجاوز 14 ميجابايت" }), {
+          status: 413, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+      const id = `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      await env.R2.put(`pc_mail_pdfs/${id}.pdf`, bytes, {
+        httpMetadata: { contentType: "application/pdf", contentDisposition: `inline; filename="${safeName}"` }
+      });
+      const senderName = (pcSessionData && (pcSessionData.ownerName || pcSessionData.label || pcSessionData.ownerId)) || "طابعة الحاسوب";
+      const entry = await pushAppMail(env, {
+        id,
+        target,
+        type: "pdf",
+        title: `📄 ${safeName}`,
+        body: note || `ملف PDF مرسل من طابعة الحاسوب (${safeName})`,
+        sender: senderName,
+        fileId: id,
+        fileName: safeName,
+        fileSize: bytes.length
+      });
+      return new Response(JSON.stringify({ ok: true, id, fileName: safeName, item: entry }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (url.pathname === "/pc-pdf-download" && request.method === "GET") {
+      if (!env.R2) return new Response("R2 missing", { status: 500, headers: corsHeaders });
+      const id = (url.searchParams.get("id") || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
+      if (!id) return new Response("Missing id", { status: 400, headers: corsHeaders });
+      const obj = await env.R2.get(`pc_mail_pdfs/${id}.pdf`);
+      if (!obj) return new Response("Not found", { status: 404, headers: corsHeaders });
+      return new Response(obj.body, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "application/pdf",
+          "Cache-Control": "no-store"
+        }
       });
     }
 
