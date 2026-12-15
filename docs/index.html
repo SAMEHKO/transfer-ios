@@ -893,7 +893,8 @@ function startAutoRefresh24h() {
   };
   if (autoRefreshTimer) clearInterval(autoRefreshTimer);
   autoRefreshTimer = setInterval(checkAndRefresh, 5 * 60 * 1000);
-  document.addEventListener("visibilitychange", () => {
+  setInterval(() => { if (!document.hidden && state.inventory.length > 0) syncInventory(false); }, 60000);
+document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") checkAndRefresh();
   });
 }
@@ -982,10 +983,94 @@ async function syncInventory(force) {
     }
     document.getElementById("checkTab").classList.remove("hidden");
 
-    // إذا كان الكاش محملاً ولم تمر 24 ساعة ولم يضغط المستخدم تحديث، نكتفي بالتحقق من الصلاحية
+    const savedDeltaSeq = Number(localStorage.getItem("transfer_ios_delta_seq") || "0");
+    const applyDeletedToRawRows = (rowsArr, delList) => {
+      if (!Array.isArray(rowsArr) || !Array.isArray(delList) || !delList.length) return { rows: rowsArr, changed: false };
+      const delItemSet = new Set(delList.filter(d => (d.deleteMode || "item") === "item" && d.itemNumber).map(d => String(d.itemNumber).trim().toLowerCase()));
+      const delBcSet = new Set(delList.filter(d => d.targetBarcode).map(d => String(d.targetBarcode).trim().toLowerCase()));
+      let changed = false;
+      const out = [];
+      for (const r of rowsArr) {
+        const isArr = Array.isArray(r);
+        const itemNo = String((isArr ? r[1] : r.itemNumber) || "").trim().toLowerCase();
+        const bcStr = String((isArr ? r[0] : r.barcode) || "").trim();
+        const bcs = bcStr.split(/[,;\s]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+        if (itemNo && delItemSet.has(itemNo)) { changed = true; continue; }
+        if (bcs.some(b => delBcSet.has(b))) {
+          const delOnlyBc = delList.some(d => (d.deleteMode || "item") === "barcode" && d.targetBarcode && bcs.includes(String(d.targetBarcode).trim().toLowerCase()));
+          if (delOnlyBc) {
+            const rem = bcStr.split(/[,;\s]+/).map(x => x.trim()).filter(x => x && !delBcSet.has(x.toLowerCase())).join(", ");
+            if (isArr) { const nr = [...r]; nr[0] = rem; out.push(nr); }
+            else out.push({ ...r, barcode: rem });
+            changed = true;
+            continue;
+          }
+          changed = true;
+          continue;
+        }
+        out.push(r);
+      }
+      return { rows: out, changed };
+    };
+
+    if (cfg.mode === "worker" && state.inventory.length > 0 && savedDeltaSeq > 0) {
+      try {
+        const dRes = await fetch(`${cfg.workerUrl}/inventory-delta?since=${savedDeltaSeq}&t=${Date.now()}`, {
+          headers: { "X-Device-Id": cfg.deviceId, "X-Client-Key": getClientKey() }
+        });
+        if (dRes.ok) {
+          const dJson = await dRes.json();
+          const dels = Array.isArray(dJson.deletedItems) ? dJson.deletedItems : [];
+          if (dJson.upToDate) {
+            let cachedRaw = await idbGet("inv_raw");
+            if (Array.isArray(cachedRaw) && dels.length) {
+              const applied = applyDeletedToRawRows(cachedRaw, dels);
+              if (applied.changed) {
+                buildIndex(applied.rows);
+                await idbSet("inv_raw", applied.rows);
+              }
+            }
+            localStorage.setItem("transfer_ios_last_sync", String(Date.now()));
+            updateLastSyncBadge();
+            banner.classList.add("hidden");
+            return;
+          }
+          if (!dJson.fullSyncRequired && Array.isArray(dJson.items)) {
+            let cachedRaw = await idbGet("inv_raw");
+            if (Array.isArray(cachedRaw) && cachedRaw.length > 0) {
+              const map = new Map();
+              for (const r of cachedRaw) {
+                const k = String((Array.isArray(r) ? r[1] : r.itemNumber) || "").trim().toLowerCase() || String((Array.isArray(r) ? r[0] : r.barcode) || "").trim();
+                if (k) map.set(k, r);
+              }
+              for (const dr of dJson.items) {
+                if (Array.isArray(dr) && dr[0] === "__DELETE__") {
+                  const delItem = String(dr[1] || "").trim().toLowerCase();
+                  if (delItem && map.has(delItem)) map.delete(delItem);
+                  continue;
+                }
+                const k = String((Array.isArray(dr) ? dr[1] : dr.itemNumber) || "").trim().toLowerCase() || String((Array.isArray(dr) ? dr[0] : dr.barcode) || "").trim();
+                if (k) map.set(k, dr);
+              }
+              let mergedRaw = Array.from(map.values());
+              mergedRaw = applyDeletedToRawRows(mergedRaw, dels).rows;
+              buildIndex(mergedRaw);
+              await idbSet("inv_raw", mergedRaw);
+              if (dJson.latestSeq) localStorage.setItem("transfer_ios_delta_seq", String(dJson.latestSeq));
+              localStorage.setItem("transfer_ios_last_sync", String(Date.now()));
+              updateLastSyncBadge();
+              banner.classList.add("hidden");
+              return;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    // إذا كان الكاش محملاً ولم تمر 24 ساعة ولم يضغط المستخدم تحديث، نتحقق فقط من المحذوفات
     const lastSync = Number(localStorage.getItem("transfer_ios_last_sync") || "0");
     const isFresh = lastSync && (Date.now() - lastSync < 24 * 60 * 60 * 1000);
-    if (!force && state.inventory.length > 0 && isFresh) {
+    if (!force && state.inventory.length > 0 && isFresh && savedDeltaSeq > 0) {
       banner.classList.add("hidden");
       return;
     }
@@ -995,11 +1080,13 @@ async function syncInventory(force) {
     }
 
     let buf;
+    let fetchedDeltaSeq = 0;
     if (cfg.mode === "worker") {
       const res = await fetch(`${cfg.workerUrl}/inventory`, {
         headers: { "X-Device-Id": cfg.deviceId, "X-Client-Key": getClientKey() }
       });
       if (!res.ok) throw new Error("فشل تحميل المخزون");
+      fetchedDeltaSeq = Number(res.headers.get("X-Inventory-Seq") || "0");
       buf = await res.arrayBuffer();
     } else {
       const res = await fetch(`https://api.github.com/repos/${cfg.ghRepo}/contents/inventory_fast.json.gz?t=${Date.now()}`, {
@@ -1038,6 +1125,11 @@ async function syncInventory(force) {
     }
     buildIndex(raw);
     await idbSet("inv_raw", raw);
+    if (typeof fetchedDeltaSeq === "number" && fetchedDeltaSeq > 0) {
+      localStorage.setItem("transfer_ios_delta_seq", String(fetchedDeltaSeq));
+    } else {
+      localStorage.setItem("transfer_ios_delta_seq", String(Date.now()));
+    }
     localStorage.setItem("transfer_ios_last_sync", String(Date.now()));
     updateLastSyncBadge();
     banner.classList.add("hidden");
