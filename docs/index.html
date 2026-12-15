@@ -1013,7 +1013,29 @@ async function syncInventory(force) {
     }
 
     const jsonText = await gunzipToText(buf);
-    const raw = JSON.parse(jsonText);
+    let raw = JSON.parse(jsonText);
+    if (cfg.mode === "worker" && Array.isArray(raw)) {
+      try {
+        const dr = await fetch(`${cfg.workerUrl}/deleted-inventory-items?t=${Date.now()}`, {
+          headers: { "X-Device-Id": cfg.deviceId, "X-Client-Key": getClientKey() }
+        });
+        if (dr.ok) {
+          const dj = await dr.json();
+          const dels = Array.isArray(dj.items) ? dj.items : [];
+          if (dels.length) {
+            const delItemSet = new Set(dels.filter(d => (d.deleteMode || "item") === "item" && d.itemNumber).map(d => String(d.itemNumber).trim().toLowerCase()));
+            const delBcSet = new Set(dels.filter(d => d.targetBarcode).map(d => String(d.targetBarcode).trim().toLowerCase()));
+            raw = raw.filter(r => {
+              const itemNo = String((Array.isArray(r) ? r[1] : r.itemNumber) || "").trim().toLowerCase();
+              const bcStr = String((Array.isArray(r) ? r[0] : r.barcode) || "").trim().toLowerCase();
+              if (itemNo && delItemSet.has(itemNo)) return false;
+              if (bcStr && delBcSet.has(bcStr)) return false;
+              return true;
+            });
+          }
+        }
+      } catch (_) {}
+    }
     buildIndex(raw);
     await idbSet("inv_raw", raw);
     localStorage.setItem("transfer_ios_last_sync", String(Date.now()));

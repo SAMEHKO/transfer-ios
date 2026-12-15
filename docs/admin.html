@@ -1394,13 +1394,53 @@ async function loadInventoryFromR2(force) {
   }
   try {
     const hdrs = { "X-Admin-Session": adminSessionToken };
-    if (!force && inventory.length > 0 && cachedDeltaSeq > 0) {
+    let pendingDeletedItems = [];
+    let latestDeltaSeqFromCheck = cachedDeltaSeq;
+    const applyDeletedListToInv = (delList) => {
+      if (!Array.isArray(delList) || !delList.length || !inventory.length) return false;
+      let changed = false;
+      const map = new Map();
+      for (const it of inventory) {
+        const k = (it.itemNumber || "").trim().toLowerCase() || (it.barcode || "").trim();
+        if (k) map.set(k, it);
+      }
+      for (const d of delList) {
+        const delItem = String(d.itemNumber || "").trim().toLowerCase();
+        const delBc = String(d.targetBarcode || "").trim().toLowerCase();
+        const delMode = String(d.deleteMode || "item").trim();
+        if (delMode === "item") {
+          if (delItem && map.has(delItem)) { map.delete(delItem); changed = true; }
+          else if (delBc) {
+            for (const [mk, mv] of map.entries()) {
+              const bcs = String(mv.barcode || "").split(/[,;\s]+/).map(x => x.trim().toLowerCase());
+              if (bcs.includes(delBc)) { map.delete(mk); changed = true; break; }
+            }
+          }
+        } else if (delMode === "barcode" && delBc) {
+          const target = (delItem && map.get(delItem)) || Array.from(map.values()).find(mv => String(mv.barcode || "").split(/[,;\s]+/).map(x => x.trim().toLowerCase()).includes(delBc));
+          if (target) {
+            const remaining = String(target.barcode || "").split(/[,;\s]+/).map(x => x.trim()).filter(x => x && x.toLowerCase() !== delBc);
+            if (remaining.length === 0 && !target.itemNumber) map.delete((target.itemNumber || delBc).toLowerCase());
+            else target.barcode = remaining.join(", ");
+            changed = true;
+          }
+        }
+      }
+      if (changed) inventory = Array.from(map.values());
+      return changed;
+    };
+    if (!force && inventory.length > 0) {
       try {
         const dRes = await fetch(`${WORKER_URL}/inventory-delta?since=${cachedDeltaSeq}&t=${Date.now()}`, { headers: hdrs });
         if (dRes.status === 403) return lockNow("انتهت الجلسة");
         if (dRes.ok) {
           const dData = await dRes.json();
-          if (dData.upToDate) {
+          if (Array.isArray(dData.deletedItems)) pendingDeletedItems = dData.deletedItems;
+          if (dData.latestSeq) latestDeltaSeqFromCheck = Number(dData.latestSeq || cachedDeltaSeq);
+          if (dData.upToDate && cachedDeltaSeq > 0) {
+            if (applyDeletedListToInv(pendingDeletedItems)) {
+              idbPutInv({ etag: cachedEtag, deltaSeq: latestDeltaSeqFromCheck, items: inventory, branches: cachedBranches, savedAt: Date.now() });
+            }
             pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡`;
             return;
           }
@@ -1457,6 +1497,15 @@ async function loadInventoryFromR2(force) {
     if (!force && cachedEtag) hdrs["If-None-Match"] = cachedEtag;
     const res = await fetch(`${WORKER_URL}/inventory${force ? "?t=" + Date.now() : ""}`, { headers: hdrs });
     if (res.status === 304) {
+      if (!pendingDeletedItems.length) {
+        try {
+          const dr = await fetch(`${WORKER_URL}/deleted-inventory-items?t=${Date.now()}`, { headers: hdrs });
+          if (dr.ok) { const dj = await dr.json(); pendingDeletedItems = dj.items || []; if (dj.latestSeq) latestDeltaSeqFromCheck = Number(dj.latestSeq); }
+        } catch (_) {}
+      }
+      if (applyDeletedListToInv(pendingDeletedItems) || latestDeltaSeqFromCheck > cachedDeltaSeq) {
+        idbPutInv({ etag: cachedEtag, deltaSeq: latestDeltaSeqFromCheck, items: inventory, branches: cachedBranches, savedAt: Date.now() });
+      }
       pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡`;
       return;
     }
@@ -1468,8 +1517,12 @@ async function loadInventoryFromR2(force) {
     const decompressed = await new Response(res.body.pipeThrough(ds)).json();
     const bSet = new Set();
     inventory = (Array.isArray(decompressed) ? decompressed : []).map(r => mapCompactRowToInvObj(r, bSet));
+    try {
+      const dr = await fetch(`${WORKER_URL}/deleted-inventory-items?t=${Date.now()}`, { headers: hdrs });
+      if (dr.ok) { const dj = await dr.json(); applyDeletedListToInv(dj.items || []); }
+    } catch (_) {}
     applyBranchOptionsFromInv(bSet);
-    idbPutInv({ etag: newEtag, deltaSeq: newSeq, items: inventory, branches: Array.from(bSet), savedAt: Date.now() });
+    idbPutInv({ etag: newEtag, deltaSeq: Math.max(newSeq, latestDeltaSeqFromCheck || 0), items: inventory, branches: Array.from(bSet), savedAt: Date.now() });
     pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف`;
   } catch (_) {
     pill.textContent = "⚠️ لا يوجد مخزون مرفوع";

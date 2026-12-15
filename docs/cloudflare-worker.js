@@ -230,6 +230,58 @@ async function resetDeltaManifest(env, seq) {
   await writeDeltaManifest(env, { latestSeq: seq, minSeq: seq, baseSeq: seq, chunks: [] });
 }
 
+async function readDeletedItems(env) {
+  if (!hasR2(env)) return [];
+  try {
+    const obj = await env.R2.get("_system/deleted_items.json");
+    if (!obj) return [];
+    const arr = await obj.json();
+    return Array.isArray(arr) ? arr : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function writeDeletedItems(env, list) {
+  if (!hasR2(env)) return;
+  try {
+    await env.R2.put("_system/deleted_items.json", JSON.stringify(Array.isArray(list) ? list : []), {
+      httpMetadata: { contentType: "application/json; charset=utf-8" }
+    });
+  } catch (_) {}
+}
+
+async function clearDeletedItemsForRows(env, rows) {
+  if (!hasR2(env) || !Array.isArray(rows) || rows.length === 0) return;
+  const cur = await readDeletedItems(env);
+  if (!cur.length) return;
+  const uploadedItems = new Set();
+  const uploadedBarcodes = new Set();
+  for (const r of rows) {
+    const norm = normalizeDeltaRow(r);
+    if (!Array.isArray(norm) || norm[0] === "__DELETE__") continue;
+    const itemNo = String(norm[1] || "").trim().toLowerCase();
+    if (itemNo) uploadedItems.add(itemNo);
+    String(norm[0] || "").split(/[,;\s]+/).forEach(b => {
+      const bl = b.trim().toLowerCase();
+      if (bl) uploadedBarcodes.add(bl);
+    });
+  }
+  if (!uploadedItems.size && !uploadedBarcodes.size) return;
+  const kept = cur.filter(d => {
+    const di = String(d.itemNumber || "").trim().toLowerCase();
+    const db = String(d.targetBarcode || "").trim().toLowerCase();
+    const dm = String(d.deleteMode || "item").trim();
+    if (dm === "barcode") return !(db && uploadedBarcodes.has(db));
+    if (di && uploadedItems.has(di)) return false;
+    if (db && uploadedBarcodes.has(db)) return false;
+    return true;
+  });
+  if (kept.length !== cur.length) {
+    await writeDeletedItems(env, kept);
+  }
+}
+
 function normalizeDeltaRow(r) {
   if (Array.isArray(r)) return r;
   if (!r || typeof r !== "object") return null;
@@ -1904,15 +1956,16 @@ export default {
       const since = Number(url.searchParams.get("since") || 0);
       const manifest = await readDeltaManifest(env);
       const latestSeq = manifest.latestSeq || 0;
+      const deletedItems = await readDeletedItems(env);
       if (latestSeq === 0 || (since > 0 && since >= latestSeq)) {
-        return new Response(JSON.stringify({ ok: true, upToDate: true, fullSyncRequired: false, latestSeq, count: 0, items: [] }), {
+        return new Response(JSON.stringify({ ok: true, upToDate: true, fullSyncRequired: false, latestSeq, count: 0, items: [], deletedItems }), {
           status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
         });
       }
       const needed = (manifest.chunks || []).filter(c => Number(c.seq || 0) > since).sort((a, b) => a.seq - b.seq);
       if (since <= 0 || (manifest.minSeq > 0 && since < manifest.minSeq) || needed.length === 0) {
-        return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: true, latestSeq, count: 0, items: [] }), {
+        return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: true, latestSeq, count: 0, items: [], deletedItems }), {
           status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
         });
@@ -1929,7 +1982,7 @@ export default {
         }
       }));
       if (fetched.some(x => x === null)) {
-        return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: true, latestSeq, count: 0, items: [] }), {
+        return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: true, latestSeq, count: 0, items: [], deletedItems }), {
           status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
         });
@@ -1984,7 +2037,21 @@ export default {
         }
       }
       const items = Array.from(mergedMap.values());
-      return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: false, latestSeq, count: items.length, items }), {
+      return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: false, latestSeq, count: items.length, items, deletedItems }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/deleted-inventory-items" && request.method === "GET") {
+      if (auth.device.allowInventory === false) {
+        return new Response(JSON.stringify({ error: "صلاحية المخزون موقوفة من الإدارة" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const [items, manifest] = await Promise.all([readDeletedItems(env), readDeltaManifest(env)]);
+      return new Response(JSON.stringify({ ok: true, latestSeq: manifest.latestSeq || 0, items }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
       });
@@ -2377,6 +2444,15 @@ export default {
         });
       }
       const tombstone = ["__DELETE__", itemNumber, targetBarcode, deleteMode];
+      if (hasR2(env)) {
+        const curDel = await readDeletedItems(env);
+        const keyOf = (d) => `${String(d.itemNumber || "").trim().toLowerCase()}|${String(d.targetBarcode || "").trim().toLowerCase()}|${String(d.deleteMode || "item").trim()}`;
+        const newRec = { itemNumber, targetBarcode, deleteMode, ts: Date.now() };
+        const nk = keyOf(newRec);
+        const filteredDel = curDel.filter(d => keyOf(d) !== nk);
+        filteredDel.push(newRec);
+        await writeDeletedItems(env, filteredDel);
+      }
       const latestSeq = await appendDeltaChunk(env, [tombstone], `حذف ${deleteMode === "barcode" ? "باركود" : "صنف"}: ${targetBarcode || itemNumber}`);
       return new Response(JSON.stringify({ ok: true, latestSeq, deleteMode, itemNumber, targetBarcode }), {
         status: 200,
@@ -2468,12 +2544,13 @@ export default {
         try {
           if (mergeMode === "replace") {
             await resetDeltaManifest(env, now);
+            await writeDeletedItems(env, []);
             latestSeq = now;
           } else {
             const parsedForDelta = await gunzipToJson(base64ToBytes(gzipBase64)).catch(() => []);
             if (Array.isArray(parsedForDelta) && parsedForDelta.length > 0) {
+              await clearDeletedItemsForRows(env, parsedForDelta);
               if (parsedForDelta.length > 20000) {
-                // Avoid storing 186K-item delta chunks on full re-upload; reset manifest if huge so clients do clean ETag/full sync once, OR diff if needed
                 await resetDeltaManifest(env, now);
                 latestSeq = now;
               } else {
@@ -2546,7 +2623,12 @@ export default {
         const baseSeq = Number(manifest.baseSeq || 0);
         await writeDeltaManifest(env, { latestSeq: seq, minSeq, baseSeq, chunks: kept });
         latestSeq = seq;
+        try {
+          const parsedDelta = await gunzipToJson(base64ToBytes(gzipB64)).catch(() => []);
+          await clearDeletedItemsForRows(env, parsedDelta);
+        } catch (_) {}
       } else if (Array.isArray(body.items) && body.items.length > 0 && hasR2(env)) {
+        await clearDeletedItemsForRows(env, body.items);
         latestSeq = await appendDeltaChunk(env, body.items, rawLabel);
         updatedCount = body.items.length;
       } else {
