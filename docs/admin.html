@@ -256,7 +256,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v191)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v192)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -313,7 +313,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v191</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v192</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -938,7 +938,11 @@ function openView(id, btn) {
     document.querySelectorAll(".sb-item").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
   }
-  if ((id === "viewInvUpload" || id === "viewDevices") && !vaultUnlocked) {
+  if (id === "viewDevices" && !vaultUnlocked) {
+    showVaultGate(id);
+    return;
+  }
+  if (id === "viewInvUpload" && pcRole === "admin" && !vaultUnlocked) {
     showVaultGate(id);
     return;
   }
@@ -1034,10 +1038,20 @@ function applyRolePermissions(role, ownerId, perms) {
     ? "🟢 المشرف الرئيسي"
     : `🧮 المحاسب (${pcOwnerId})`;
 
-  // Hide Admin-only views & sidebar buttons for Accountant
-  const adminOnlyViews = ["viewInvUpload", "viewDevices", "viewBroadcast"];
-  adminOnlyViews.forEach(v => {
+  // Hide Admin-only views & sidebar buttons for Accountant (allow viewInvUpload if allowInventoryUpload is enabled)
+  const allowUpload = isAdm || perms.allowInventoryUpload !== false;
+  document.querySelectorAll('.sb-item[data-view="viewInvUpload"]').forEach(b => b.classList.toggle("hidden", !allowUpload));
+  ["viewDevices", "viewBroadcast"].forEach(v => {
     document.querySelectorAll(`.sb-item[data-view="${v}"]`).forEach(b => b.classList.toggle("hidden", !isAdm));
+  });
+  const canReplaceInv = isAdm || perms.allowInventoryDelete === true;
+  ["singleMergeMode", "mergePublishMode"].forEach(selId => {
+    const sel = document.getElementById(selId);
+    if (sel) {
+      const repOpt = sel.querySelector('option[value="replace"]');
+      if (repOpt) repOpt.disabled = !canReplaceInv;
+      if (!canReplaceInv) sel.value = "merge";
+    }
   });
   // Inside Security view, hide Admin password & Vault password cards for Accountant
   const secCards = document.querySelectorAll("#viewSecurity .card");
@@ -1952,7 +1966,40 @@ function parseExcelRows(ab) {
   const wb = window.XLSX.read(ab, { type: "array" });
   return window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
 }
-function extractCompactRows(rows, barcodeMap = null) {
+function mergeUniqueBarcodes(oldStr, newStr) {
+  const seen = new Set();
+  const out = [];
+  const addParts = (s) => {
+    String(s || "").split(/[,;\s]+/).forEach(raw => {
+      const clean = raw.trim();
+      if (!clean) return;
+      const low = clean.toLowerCase();
+      if (!seen.has(low)) { seen.add(low); out.push(clean); }
+    });
+  };
+  addParts(oldStr);
+  addParts(newStr);
+  return out.join(", ");
+}
+
+function mergeBranchMovements(oldArr, newArr) {
+  const map = new Map();
+  const order = [];
+  const putBr = (b) => {
+    if (!Array.isArray(b)) return;
+    const bName = String(b[0] || "").trim();
+    if (!bName) return;
+    const low = bName.toLowerCase();
+    if (!map.has(low)) order.push(low);
+    map.set(low, [bName, String(b[1] ?? "0").trim(), String(b[2] ?? "").trim()]);
+  };
+  (Array.isArray(oldArr) ? oldArr : []).forEach(putBr);
+  (Array.isArray(newArr) ? newArr : []).forEach(putBr);
+  return order.map(k => map.get(k));
+}
+
+function extractCompactRows(rows, barcodeMap = null, defaultBranchName = "") {
+  if (!rows || rows.length < 2) return [];
   const hdr = rows[0].map(h => String(h || "").trim());
   const findCol = (keys) => hdr.findIndex(h => keys.some(k => h.includes(k)));
   const cBar = findCol(["باركود", "بركود", "barcode", "Barcode"]);
@@ -1965,10 +2012,12 @@ function extractCompactRows(rows, barcodeMap = null) {
   const cCost = findCol(["التكلفة", "سعر الشراء", "cost"]);
   const cPrice = findCol(["سعر البيع", "السعر", "selling"]);
   const cBal = findCol(["إجمالي الرصيد", "الرصيد", "الكمية", "balance"]);
-  const cRec = findCol(["الوارد", "received"]);
+  const cRec = findCol(["الوارد", "المستلم", "received"]);
+  const cBranch = findCol(["اسم المخزن", "المخزن", "الفرع", "branch", "warehouse"]);
   const cLastBuy = findCol(["آخر شراء", "تاريخ الشراء"]);
   const cLastSale = findCol(["آخر بيع", "تاريخ البيع"]);
-  const out = [];
+
+  const grouped = new Map();
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
     const mod = cMod >= 0 ? String(r[cMod] || "").trim() : "";
@@ -1981,7 +2030,7 @@ function extractCompactRows(rows, barcodeMap = null) {
     if (barcodeMap && mod) {
       const mInfo = barcodeMap.get(mod.toLowerCase());
       if (mInfo) {
-        if (!bar && mInfo.barcodes.length) bar = mInfo.barcodes.join(",");
+        if (!bar && mInfo.barcodes.length) bar = mInfo.barcodes.join(", ");
         if (!supCode && mInfo.supplierCode) supCode = mInfo.supplierCode;
         if (!sup && mInfo.supplierName) sup = mInfo.supplierName;
         if (!lb && mInfo.lastBuy) lb = mInfo.lastBuy;
@@ -1989,25 +2038,84 @@ function extractCompactRows(rows, barcodeMap = null) {
       }
     }
     if (!bar && !mod && !nm) continue;
-    out.push([bar, mod, nm, sup, cUnit>=0?String(r[cUnit]||"").trim():"", cPack>=0?String(r[cPack]||"").trim():"", cCost>=0?String(r[cCost]||"").trim():"", cPrice>=0?String(r[cPrice]||"").trim():"", cBal>=0?String(r[cBal]||"0").trim():"0", cRec>=0?String(r[cRec]||"0").trim():"0", lb, ls, [], supCode]);
+    const unit = cUnit >= 0 ? String(r[cUnit] || "").trim() : "";
+    const pack = cPack >= 0 ? String(r[cPack] || "").trim() : "";
+    const cost = cCost >= 0 ? String(r[cCost] || "").trim() : "";
+    const price = cPrice >= 0 ? String(r[cPrice] || "").trim() : "";
+    const bal = cBal >= 0 ? String(r[cBal] || "").trim() : "";
+    const rec = cRec >= 0 ? String(r[cRec] || "").trim() : "";
+    const brName = cBranch >= 0 ? String(r[cBranch] || "").trim() : (defaultBranchName && (cBal >= 0 || cRec >= 0) ? defaultBranchName.trim() : "");
+    const branches = brName ? [[brName, bal || "0", rec]] : [];
+
+    const key = mod.toLowerCase() || bar.split(/[,;\s]+/)[0].trim().toLowerCase() || nm.toLowerCase();
+    const prev = grouped.get(key);
+    if (!prev) {
+      grouped.set(key, [mergeUniqueBarcodes("", bar), mod, nm, sup, unit, pack, cost, price, bal, rec, lb, ls, branches, supCode]);
+    } else {
+      prev[0] = mergeUniqueBarcodes(prev[0], bar);
+      if (nm) prev[2] = nm;
+      if (sup) prev[3] = sup;
+      if (unit) prev[4] = unit;
+      if (pack) prev[5] = pack;
+      if (cost) prev[6] = cost;
+      if (price) prev[7] = price;
+      if (bal !== "") prev[8] = bal;
+      if (rec !== "") prev[9] = rec;
+      if (lb) prev[10] = lb;
+      if (ls) prev[11] = ls;
+      if (branches.length) prev[12] = mergeBranchMovements(prev[12], branches);
+      if (supCode) prev[13] = supCode;
+    }
   }
-  return out;
+  return Array.from(grouped.values());
 }
 function filterCompactChangedAgainstRam(compact) {
   if (!Array.isArray(inventory) || inventory.length === 0) return compact;
   const ramMap = new Map();
+  const bcToKey = new Map();
   for (const it of inventory) {
     const k = (it.itemNumber || "").trim().toLowerCase() || (it.barcode || "").trim();
     if (!k) continue;
-    const sig = `${it.barcode || ""}|${it.name || ""}|${Number(it.cost || 0)}|${Number(it.price || 0)}|${Number(it.balance || 0)}|${JSON.stringify(it.branches || [])}`;
-    ramMap.set(k, sig);
+    ramMap.set(k, it);
+    String(it.barcode || "").split(/[,;\s]+/).forEach(b => {
+      const bc = b.trim().toLowerCase();
+      if (bc && !bcToKey.has(bc)) bcToKey.set(bc, k);
+    });
   }
   const changed = [];
   for (const r of compact) {
-    const k = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
+    let k = String(r[1] || "").trim().toLowerCase();
+    if (!k) {
+      const firstBc = String(r[0] || "").split(/[,;\s]+/)[0].trim().toLowerCase();
+      k = bcToKey.get(firstBc) || firstBc;
+    }
     if (!k) continue;
-    const sig = `${String(r[0] || "").trim()}|${String(r[2] || "").trim()}|${parseFloat(r[6]) || 0}|${parseFloat(r[7]) || 0}|${parseFloat(r[8]) || 0}|${JSON.stringify(Array.isArray(r[12]) ? r[12] : [])}`;
-    if (ramMap.get(k) !== sig) changed.push(r);
+    const prev = ramMap.get(k);
+    if (!prev) {
+      changed.push(r);
+      continue;
+    }
+    const mergedBc = mergeUniqueBarcodes(prev.barcode || "", r[0] || "");
+    const mergedBr = mergeBranchMovements(prev.branches || [], r[12] || []);
+    const mergedRow = [
+      mergedBc,
+      String(r[1] || prev.itemNumber || "").trim(),
+      String(r[2] || prev.name || "").trim(),
+      String(r[3] || prev.supplier || "").trim(),
+      String(r[4] || prev.unit || "").trim(),
+      String(r[5] || prev.pack || "").trim(),
+      String(r[6] !== "" ? r[6] : (prev.cost || "")).trim(),
+      String(r[7] !== "" ? r[7] : (prev.price || "")).trim(),
+      String(r[8] !== "" ? r[8] : (prev.balance ?? "")).trim(),
+      String(r[9] !== "" ? r[9] : (prev.received ?? "")).trim(),
+      String(r[10] || prev.lastBuy || "").trim(),
+      String(r[11] || prev.lastSale || "").trim(),
+      mergedBr,
+      String(r[13] || prev.supplierCode || "").trim()
+    ];
+    const prevSig = `${mergeUniqueBarcodes(prev.barcode || "", "")}|${prev.name || ""}|${Number(prev.cost || 0)}|${Number(prev.price || 0)}|${Number(prev.balance || 0)}|${JSON.stringify(mergeBranchMovements(prev.branches || [], []))}`;
+    const newSig = `${mergedBc}|${mergedRow[2]}|${parseFloat(mergedRow[6]) || 0}|${parseFloat(mergedRow[7]) || 0}|${parseFloat(mergedRow[8]) || 0}|${JSON.stringify(mergedBr)}`;
+    if (prevSig !== newSig) changed.push(mergedRow);
   }
   return changed;
 }
@@ -2036,7 +2144,8 @@ async function handleSingleExcel(file) {
     setMsg("singleStatus", "⏳ جاري قراءة وفحص الملف...", "info");
     await loadSheetJs();
     const rows = parseExcelRows(ab);
-    const compact = extractCompactRows(rows);
+    const branchHint = (document.getElementById("singleLabelInput").value || "").trim();
+    const compact = extractCompactRows(rows, null, branchHint);
     if (!compact.length) throw new Error("لا توجد أصناف صالحة");
 
     if (mergeMode === "merge" && inventory.length > 0) {
@@ -2072,8 +2181,8 @@ async function handleSingleExcel(file) {
         if (k) {
           const prev = ramMap.get(k);
           if (prev) {
-            if (!obj.barcode && prev.barcode) obj.barcode = prev.barcode;
-            if ((!obj.branches || !obj.branches.length) && prev.branches && prev.branches.length) obj.branches = prev.branches;
+            obj.barcode = mergeUniqueBarcodes(prev.barcode || "", obj.barcode || "");
+            obj.branches = mergeBranchMovements(prev.branches || [], obj.branches || []);
           }
           ramMap.set(k, obj);
         }
@@ -2169,8 +2278,8 @@ async function handleTwoFileMerge() {
         if (k) {
           const prev = ramMap.get(k);
           if (prev) {
-            if (!obj.barcode && prev.barcode) obj.barcode = prev.barcode;
-            if ((!obj.branches || !obj.branches.length) && prev.branches && prev.branches.length) obj.branches = prev.branches;
+            obj.barcode = mergeUniqueBarcodes(prev.barcode || "", obj.barcode || "");
+            obj.branches = mergeBranchMovements(prev.branches || [], obj.branches || []);
           }
           ramMap.set(k, obj);
         }

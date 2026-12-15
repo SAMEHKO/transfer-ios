@@ -1773,12 +1773,40 @@ export default {
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
         });
       }
+      const mergeBc = (a, b) => {
+        const seen = new Set(), out = [];
+        const add = (s) => String(s || "").split(/[,;\s]+/).forEach(x => {
+          const t = x.trim(); if (!t) return; const l = t.toLowerCase();
+          if (!seen.has(l)) { seen.add(l); out.push(t); }
+        });
+        add(a); add(b); return out.join(", ");
+      };
+      const mergeBr = (a, b) => {
+        const m = new Map(), ord = [];
+        const put = (x) => {
+          if (!Array.isArray(x)) return;
+          const n = String(x[0] || "").trim(); if (!n) return;
+          const l = n.toLowerCase(); if (!m.has(l)) ord.push(l);
+          m.set(l, [n, String(x[1] ?? "0").trim(), String(x[2] ?? "").trim()]);
+        };
+        (Array.isArray(a) ? a : []).forEach(put); (Array.isArray(b) ? b : []).forEach(put);
+        return ord.map(k => m.get(k));
+      };
       const mergedMap = new Map();
       for (const rows of fetched) {
         for (const r of rows) {
           if (!Array.isArray(r)) continue;
           const key = String(r[1] || "").trim().toLowerCase() || String(r[0] || "").trim();
-          if (key) mergedMap.set(key, r);
+          if (!key) continue;
+          const prev = mergedMap.get(key);
+          if (!prev) { mergedMap.set(key, r); continue; }
+          const out = [...prev];
+          out[0] = mergeBc(prev[0], r[0]);
+          for (let i = 1; i < 14; i++) {
+            if (i === 12) out[12] = mergeBr(prev[12], r[12]);
+            else if (String(r[i] ?? "").trim() !== "") out[i] = String(r[i]).trim();
+          }
+          mergedMap.set(key, out);
         }
       }
       const items = Array.from(mergedMap.values());
