@@ -809,7 +809,17 @@ export default {
       const ghToken = (request.headers.get("X-Admin-Token") || url.searchParams.get("ghToken") || "").trim();
       const isAdminApp = url.searchParams.get("isAdminApp") === "1";
       const isAdminCaller = Boolean(isAdminSessionValid) || (isAdminApp && Boolean(env.GITHUB_TOKEN && ghToken === String(env.GITHUB_TOKEN).trim())) || devId.startsWith("ADM-");
-      const list = await readAppMail(env);
+      const PC_PDF_TTL_MS = 2 * 24 * 60 * 60 * 1000;
+      const nowMs = Date.now();
+      let list = await readAppMail(env);
+      const expiredPdfs = list.filter(item => item.type === "pdf" && nowMs > Number(item.expiresAt || ((item.createdAt || 0) + PC_PDF_TTL_MS)));
+      if (expiredPdfs.length > 0 && env.R2) {
+        list = list.filter(item => !(item.type === "pdf" && nowMs > Number(item.expiresAt || ((item.createdAt || 0) + PC_PDF_TTL_MS))));
+        for (const ep of expiredPdfs) {
+          if (ep.fileId) { try { await env.R2.delete(`pc_mail_pdfs/${ep.fileId}.pdf`); } catch (_) {} }
+        }
+        try { await env.R2.put("_system/app_mail.json", JSON.stringify(list), { httpMetadata: { contentType: "application/json; charset=utf-8" } }); } catch (_) {}
+      }
       const filtered = list.filter(item => {
         const t = String(item.target || "").toUpperCase();
         if (t === "ALL") return true;
@@ -893,6 +903,7 @@ export default {
         httpMetadata: { contentType: "application/pdf", contentDisposition: `inline; filename="${safeName}"` }
       });
       const senderName = (pcSessionData && (pcSessionData.ownerName || pcSessionData.label || pcSessionData.ownerId)) || "طابعة الحاسوب";
+      const PC_PDF_TTL_MS = 2 * 24 * 60 * 60 * 1000;
       const entry = await pushAppMail(env, {
         id,
         target,
@@ -902,7 +913,8 @@ export default {
         sender: senderName,
         fileId: id,
         fileName: safeName,
-        fileSize: bytes.length
+        fileSize: bytes.length,
+        expiresAt: Date.now() + PC_PDF_TTL_MS
       });
       return new Response(JSON.stringify({ ok: true, id, fileName: safeName, item: entry }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
@@ -915,6 +927,11 @@ export default {
       if (!id) return new Response("Missing id", { status: 400, headers: corsHeaders });
       const obj = await env.R2.get(`pc_mail_pdfs/${id}.pdf`);
       if (!obj) return new Response("Not found", { status: 404, headers: corsHeaders });
+      const uploadedMs = obj.uploaded ? new Date(obj.uploaded).getTime() : 0;
+      if (uploadedMs > 0 && (Date.now() - uploadedMs) > (2 * 24 * 60 * 60 * 1000)) {
+        try { await env.R2.delete(`pc_mail_pdfs/${id}.pdf`); } catch (_) {}
+        return new Response("انتهت مهلة الملف (يومين) وتم حذفه لتوفير المساحة", { status: 410, headers: corsHeaders });
+      }
       return new Response(obj.body, {
         status: 200,
         headers: {
