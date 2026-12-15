@@ -548,7 +548,11 @@ async function pushAppMail(env, item) {
     body: String(item.body || "").slice(0, 1000),
     sender: String(item.sender || "المشرف الرئيسي").slice(0, 80),
     createdAt: now,
-    exp: Math.min(reqExp, maxExp)
+    exp: Math.min(reqExp, maxExp),
+    ...(item.fileId ? { fileId: String(item.fileId) } : {}),
+    ...(item.fileName ? { fileName: String(item.fileName) } : {}),
+    ...(item.fileSize ? { fileSize: Number(item.fileSize) } : {}),
+    ...(item.expiresAt ? { expiresAt: Number(item.expiresAt) } : {})
   };
   list.push(entry);
   const clean = list.slice(-100);
@@ -901,7 +905,10 @@ export default {
       for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
       const id = `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       await env.R2.put(`pc_mail_pdfs/${id}.pdf`, bytes, {
-        httpMetadata: { contentType: "application/pdf", contentDisposition: `inline; filename="${safeName}"` }
+        httpMetadata: {
+          contentType: "application/pdf",
+          contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(safeName)}`
+        }
       });
       const senderName = (pcSessionData && (pcSessionData.ownerName || pcSessionData.label || pcSessionData.ownerId)) || (auth && auth.device && (auth.device.label || auth.device.deviceId)) || "طابعة الحاسوب";
       const PC_PDF_TTL_MS = 2 * 24 * 60 * 60 * 1000;

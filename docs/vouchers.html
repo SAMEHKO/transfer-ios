@@ -529,7 +529,7 @@
           <input id="pcPdfNoteInput" type="text" class="v-input" placeholder="مثال: فاتورة أو كشف من الحاسوب" style="margin:0;" />
         </div>
         <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:800; color:#0f766e; cursor:pointer; padding-top:16px;">
-          <input type="checkbox" id="autoSendPdfChk" />
+          <input type="checkbox" id="autoSendPdfChk" onchange="localStorage.setItem('vouch_auto_send_pdf', this.checked ? '1' : '0')" />
           ⚡ إرسال تلقائي للجوال فور التقاط PDF جديد
         </label>
       </div>
@@ -715,11 +715,13 @@ function vouchLockNow(reason) {
     if (m) m.style.display = "flex";
     return;
   }
+  localStorage.setItem("vouch_temp_locked", "1");
+  sessionStorage.removeItem("vouch_tab_unlocked");
   const ov = document.getElementById("vTempLockOverlay");
   const rEl = document.getElementById("vTempLockReason");
   const inp = document.getElementById("vTempUnlockInput");
   const errEl = document.getElementById("vTempUnlockErr");
-  if (rEl) rEl.textContent = reason || "أدخل كلمة مرور القفل المؤقت للمتابعة";
+  if (rEl) rEl.textContent = reason || "أدخل كلمة مرور القفل المؤقت لفتح الطابعة";
   if (inp) inp.value = "";
   if (errEl) errEl.textContent = "";
   if (ov) ov.style.display = "flex";
@@ -733,6 +735,8 @@ async function unlockVouchTemp() {
   const savedHash = localStorage.getItem("vouch_session_lock_hash") || "";
   const valHash = await sha256Hex(val);
   if (valHash === savedHash || val === savedHash) {
+    localStorage.removeItem("vouch_temp_locked");
+    sessionStorage.setItem("vouch_tab_unlocked", "1");
     document.getElementById("vTempLockOverlay").style.display = "none";
     resetVouchIdle();
   } else {
@@ -757,6 +761,8 @@ async function saveVouchSessionLockPass() {
     const h = await sha256Hex(p1);
     localStorage.setItem("vouch_session_lock_hash", h);
     localStorage.setItem("vouch_has_lock_pass", "1");
+    localStorage.removeItem("vouch_temp_locked");
+    sessionStorage.setItem("vouch_tab_unlocked", "1");
     document.getElementById("vSetLockPassModal").style.display = "none";
     resetVouchIdle();
   } catch (_) {
@@ -977,6 +983,8 @@ function completeVouchPcLogin(token, role, ownerId, hasLockPass) {
   localStorage.setItem("vouch_session_token", token);
   deviceId = (ownerId || (role === "admin" ? "ADM-PC" : "ACC-PC")).trim().toUpperCase();
   localStorage.setItem("vouch_device_id", deviceId);
+  localStorage.removeItem("vouch_temp_locked");
+  sessionStorage.setItem("vouch_tab_unlocked", "1");
   stopVouchQrPolling();
   document.getElementById("authErr").textContent = "";
   document.getElementById("authSection").style.display = "none";
@@ -986,6 +994,8 @@ function completeVouchPcLogin(token, role, ownerId, hasLockPass) {
   refreshAll(true);
   if (!hasLockPass || !localStorage.getItem("vouch_session_lock_hash")) {
     localStorage.removeItem("vouch_has_lock_pass");
+  localStorage.removeItem("vouch_temp_locked");
+  sessionStorage.removeItem("vouch_tab_unlocked");
     const m = document.getElementById("vSetLockPassModal");
     const n1 = document.getElementById("vSessionLockNew");
     const n2 = document.getElementById("vSessionLockConfirm");
@@ -1027,6 +1037,13 @@ async function init() {
     startVouchIdleLoop();
     startVouchSessionHeartbeat();
     refreshAll();
+    const hasLockHash = localStorage.getItem("vouch_session_lock_hash") || "";
+    if (!hasLockHash) {
+      const m = document.getElementById("vSetLockPassModal");
+      if (m) m.style.display = "flex";
+    } else if (localStorage.getItem("vouch_temp_locked") === "1" || sessionStorage.getItem("vouch_tab_unlocked") !== "1") {
+      vouchLockNow("🔒 أدخل كلمة مرور القفل المؤقت لفتح الطابعة");
+    }
   }
 }
 
@@ -1207,6 +1224,79 @@ async function scanWatchedPdfFolder(isInitial) {
   } catch (_) {}
 }
 
+function openVouchDirDb() {
+  return new Promise((resolve) => {
+    if (!window.indexedDB) return resolve(null);
+    try {
+      const req = indexedDB.open("vouch_dir_watch_db", 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("handles")) db.createObjectStore("handles");
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (_) { resolve(null); }
+  });
+}
+
+async function savePersistedDirHandle(handle) {
+  const db = await openVouchDirDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("handles", "readwrite");
+      if (handle) tx.objectStore("handles").put(handle, "pdf_dir");
+      else tx.objectStore("handles").delete("pdf_dir");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch (_) { resolve(); }
+  });
+}
+
+async function loadPersistedDirHandle() {
+  const db = await openVouchDirDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("handles", "readonly");
+      const req = tx.objectStore("handles").get("pdf_dir");
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    } catch (_) { resolve(null); }
+  });
+}
+
+async function startWatchingHandle(handle, isInitial) {
+  pcDirHandle = handle;
+  const btn = document.getElementById("watchFolderBtn");
+  const st = document.getElementById("pcPdfWatchStatus");
+  if (btn) btn.textContent = "⏹️ إيقاف مراقبة المجلد (" + handle.name + ")";
+  if (st) st.textContent = "✅ متصل ويراقب المجلد: " + handle.name + " — مستمر حتى تلغي الاتصال بنفسك!";
+  if (pcDirWatchTimer) clearInterval(pcDirWatchTimer);
+  await scanWatchedPdfFolder(isInitial);
+  pcDirWatchTimer = setInterval(() => scanWatchedPdfFolder(false), 2000);
+}
+
+async function restorePersistedFolderWatch() {
+  if (!window.showDirectoryPicker) return;
+  if (localStorage.getItem("vouch_dir_watch_enabled") !== "1") return;
+  if (pcDirWatchTimer) return;
+  const saved = await loadPersistedDirHandle();
+  if (!saved) return;
+  try {
+    const perm = await saved.queryPermission({ mode: "read" });
+    if (perm === "granted") {
+      await startWatchingHandle(saved, true);
+    } else {
+      pcDirHandle = saved;
+      const btn = document.getElementById("watchFolderBtn");
+      const st = document.getElementById("pcPdfWatchStatus");
+      if (btn) btn.textContent = "🔄 إعادة تفعيل مراقبة (" + saved.name + ")";
+      if (st) st.textContent = "📂 المجلد (" + saved.name + ") محفوظ — اضغط على الزر لتأكيد استمرار المراقبة.";
+    }
+  } catch (_) {}
+}
+
 async function togglePcPdfFolderWatch() {
   const btn = document.getElementById("watchFolderBtn");
   const st = document.getElementById("pcPdfWatchStatus");
@@ -1214,8 +1304,10 @@ async function togglePcPdfFolderWatch() {
     clearInterval(pcDirWatchTimer);
     pcDirWatchTimer = null;
     pcDirHandle = null;
+    localStorage.removeItem("vouch_dir_watch_enabled");
+    await savePersistedDirHandle(null);
     if (btn) btn.textContent = "📂 ربط مجلد (التقاط تلقائي لآخر PDF)";
-    if (st) st.textContent = "⏹️ تم إيقاف مراقبة المجلد.";
+    if (st) st.textContent = "⏹️ تم إيقاف مراقبة المجلد يدوياً.";
     return;
   }
   if (!window.showDirectoryPicker) {
@@ -1223,11 +1315,17 @@ async function togglePcPdfFolderWatch() {
     return;
   }
   try {
-    pcDirHandle = await window.showDirectoryPicker({ mode: "read" });
-    if (btn) btn.textContent = "⏹️ إيقاف مراقبة المجلد (" + pcDirHandle.name + ")";
-    if (st) st.textContent = "✅ يراقب المجلد: " + pcDirHandle.name + " — أي PDF جديد ينزل هنا سيظهر فوراً!";
-    await scanWatchedPdfFolder(true);
-    pcDirWatchTimer = setInterval(() => scanWatchedPdfFolder(false), 2000);
+    if (pcDirHandle && localStorage.getItem("vouch_dir_watch_enabled") === "1") {
+      const reqPerm = await pcDirHandle.requestPermission({ mode: "read" });
+      if (reqPerm === "granted") {
+        await startWatchingHandle(pcDirHandle, true);
+        return;
+      }
+    }
+    const handle = await window.showDirectoryPicker({ mode: "read" });
+    localStorage.setItem("vouch_dir_watch_enabled", "1");
+    await savePersistedDirHandle(handle);
+    await startWatchingHandle(handle, true);
   } catch (_) {}
 }
 
@@ -1246,6 +1344,9 @@ async function ensureDeviceLabel() {
 }
 
 async function refreshAll(fromLogin = false) {
+  const autoChk = document.getElementById("autoSendPdfChk");
+  if (autoChk && localStorage.getItem("vouch_auto_send_pdf") === "1") autoChk.checked = true;
+  restorePersistedFolderWatch();
   await ensureDeviceLabel();
   await loadVouchers(fromLogin);
   await loadQuickPrints();
