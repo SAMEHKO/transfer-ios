@@ -234,9 +234,32 @@ async function readDeletedItems(env) {
   if (!hasR2(env)) return [];
   try {
     const obj = await env.R2.get("_system/deleted_items.json");
-    if (!obj) return [];
-    const arr = await obj.json();
-    return Array.isArray(arr) ? arr : [];
+    if (obj) {
+      const arr = await obj.json();
+      if (Array.isArray(arr) && arr.length > 0) return arr;
+    }
+    const manifest = await readDeltaManifest(env);
+    const chunks = manifest.chunks || [];
+    if (!chunks.length) return [];
+    const found = [];
+    const seen = new Set();
+    for (const c of chunks.slice(-30)) {
+      try {
+        const cObj = await env.R2.get(c.fileName);
+        if (!cObj) continue;
+        const rows = await gunzipToJson(new Uint8Array(await cObj.arrayBuffer()));
+        if (!Array.isArray(rows)) continue;
+        for (const r of rows) {
+          if (Array.isArray(r) && r[0] === "__DELETE__") {
+            const rec = { itemNumber: String(r[1] || "").trim(), targetBarcode: String(r[2] || "").trim(), deleteMode: String(r[3] || "item").trim(), ts: Number(c.ts || Date.now()) };
+            const k = `${rec.itemNumber.toLowerCase()}|${rec.targetBarcode.toLowerCase()}|${rec.deleteMode}`;
+            if (!seen.has(k)) { seen.add(k); found.push(rec); }
+          }
+        }
+      } catch (_) {}
+    }
+    if (found.length) await writeDeletedItems(env, found);
+    return found;
   } catch (_) {
     return [];
   }
