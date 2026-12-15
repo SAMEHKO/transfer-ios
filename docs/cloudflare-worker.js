@@ -867,7 +867,8 @@ export default {
     }
 
     if (url.pathname === "/pc-pdf-send" && request.method === "POST") {
-      if (!isAdminSessionValid) {
+      const hasValidDevice = Boolean(auth && auth.ok && auth.device);
+      if (!isAdminSessionValid && !hasValidDevice) {
         return new Response(JSON.stringify({ error: "غير مصرح — سجل الدخول أولاً من بوابة الحاسوب" }), {
           status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
@@ -902,7 +903,7 @@ export default {
       await env.R2.put(`pc_mail_pdfs/${id}.pdf`, bytes, {
         httpMetadata: { contentType: "application/pdf", contentDisposition: `inline; filename="${safeName}"` }
       });
-      const senderName = (pcSessionData && (pcSessionData.ownerName || pcSessionData.label || pcSessionData.ownerId)) || "طابعة الحاسوب";
+      const senderName = (pcSessionData && (pcSessionData.ownerName || pcSessionData.label || pcSessionData.ownerId)) || (auth && auth.device && (auth.device.label || auth.device.deviceId)) || "طابعة الحاسوب";
       const PC_PDF_TTL_MS = 2 * 24 * 60 * 60 * 1000;
       const entry = await pushAppMail(env, {
         id,
