@@ -196,19 +196,20 @@ const MAX_DELTA_CHUNKS = 40;
 const DELTA_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 
 async function readDeltaManifest(env) {
-  if (!hasR2(env)) return { latestSeq: 0, minSeq: 0, chunks: [] };
+  if (!hasR2(env)) return { latestSeq: 0, minSeq: 0, baseSeq: 0, chunks: [] };
   try {
     const obj = await env.R2.get(DELTA_MANIFEST_KEY);
-    if (!obj) return { latestSeq: 0, minSeq: 0, chunks: [] };
+    if (!obj) return { latestSeq: 0, minSeq: 0, baseSeq: 0, chunks: [] };
     const data = await obj.json();
     const chunks = Array.isArray(data?.chunks) ? data.chunks : [];
     return {
       latestSeq: Number(data?.latestSeq || 0),
       minSeq: Number(data?.minSeq || 0),
+      baseSeq: Number(data?.baseSeq || 0),
       chunks
     };
   } catch (_) {
-    return { latestSeq: 0, minSeq: 0, chunks: [] };
+    return { latestSeq: 0, minSeq: 0, baseSeq: 0, chunks: [] };
   }
 }
 
@@ -226,7 +227,7 @@ async function resetDeltaManifest(env, seq) {
   for (const c of (old.chunks || [])) {
     if (c && c.fileName) await env.R2.delete(c.fileName).catch(() => {});
   }
-  await writeDeltaManifest(env, { latestSeq: seq, minSeq: seq, chunks: [] });
+  await writeDeltaManifest(env, { latestSeq: seq, minSeq: seq, baseSeq: seq, chunks: [] });
 }
 
 function normalizeDeltaRow(r) {
@@ -281,7 +282,8 @@ async function appendDeltaChunk(env, rawRows, label = "تحديث تفاضلي")
     await env.R2.delete(fn).catch(() => {});
   }
   const minSeq = kept.length > 0 ? Math.max(manifest.minSeq || 0, kept[0].seq - 1) : seq;
-  await writeDeltaManifest(env, { latestSeq: seq, minSeq, chunks: kept });
+  const baseSeq = Number(manifest.baseSeq || 0);
+  await writeDeltaManifest(env, { latestSeq: seq, minSeq, baseSeq, chunks: kept });
   return seq;
 }
 
@@ -1809,7 +1811,7 @@ export default {
                 ...corsHeaders,
                 "Content-Type": "application/gzip",
                 ...(etag ? { "ETag": etag } : {}),
-                "X-Inventory-Seq": String(deltaManifest.latestSeq || 0),
+                "X-Inventory-Seq": String(deltaManifest.baseSeq || 0),
                 "Cache-Control": "no-store"
               }
             });
@@ -2148,6 +2150,188 @@ export default {
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
+    }
+
+    if (url.pathname === "/inventory-batches" && request.method === "GET") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      if (!auth.device.allowInventoryDelete && !auth.device.allowInventoryUpload && !devId.startsWith("ADM-")) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية إدارة المخزون" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const batches = await fetchInventoryHistory(env);
+      const sorted = [...batches].sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0));
+      return new Response(JSON.stringify({ batches: sorted }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/upload-inventory" && request.method === "POST") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      if (!auth.device.allowInventoryUpload && !devId.startsWith("ADM-")) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية رفع المخزون" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const reqInvPass = String(auth.device.invAdminPassword || "").trim();
+      if (reqInvPass && !devId.startsWith("ADM-")) {
+        const givenPass = String(request.headers.get("X-Inv-Admin-Pass") || "").trim();
+        if (givenPass !== reqInvPass) {
+          return new Response(JSON.stringify({ error: "🔐 كلمة مرور المشرف غير صحيحة — يلزم إذن المشرف للرفع" }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+      }
+      const body = await request.json().catch(() => ({}));
+      const gzipBase64 = String(body.gzipBase64 || "").trim();
+      const count = Number(body.count || 0);
+      const rawLabel = String(body.label || "").trim() || "مخزون آيفون";
+      const mergeMode = String(body.mergeMode || "merge").trim();
+      if (!gzipBase64) {
+        return new Response(JSON.stringify({ error: "بيانات المخزون فارغة" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const now = Date.now();
+      const batchId = `inv_${now}`;
+      const batchFile = `inventory_batches/${batchId}.json.gz`;
+      const existing = mergeMode === "replace" ? [] : await fetchInventoryHistory(env);
+      const oldToDelete = mergeMode === "replace" ? await fetchInventoryHistory(env) : [];
+      const newBatch = {
+        id: batchId,
+        uploadedAt: now,
+        itemCount: count,
+        fileName: batchFile,
+        label: rawLabel
+      };
+      const allBatches = [...existing, newBatch];
+
+      let mergedGzB64 = gzipBase64;
+      let totalCount = count;
+      if (existing.length > 0) {
+        try {
+          const parsedNew = await gunzipToJson(base64ToBytes(gzipBase64));
+          const mergedRes = await mergeBatchesToGzipBase64(env, allBatches, { [batchId]: Array.isArray(parsedNew) ? parsedNew : [] });
+          mergedGzB64 = mergedRes.gzB64;
+          totalCount = mergedRes.count;
+        } catch (_) {}
+      }
+
+      const histJsonStr = JSON.stringify(allBatches, null, 2);
+      const [upBatchRes, upHistRes, upFastRes] = await Promise.all([
+        putStorageBytes(env, batchFile, base64ToBytes(gzipBase64), gzipBase64, `Upload batch ${rawLabel} from iPhone Web`, "application/gzip"),
+        putStorageBytes(env, "inventory_history.json", histJsonStr, toBase64Utf8(histJsonStr), `Update inventory history (${rawLabel})`, "application/json"),
+        putStorageBytes(env, "inventory_fast.json.gz", base64ToBytes(mergedGzB64), mergedGzB64, `Publish inventory (${totalCount} items) from iPhone Web (${auth.device.label || devId})`, "application/gzip"),
+        ...oldToDelete.filter(b => b.fileName).map(b => deleteStorageKey(env, b.fileName, `Replace old batch ${b.id}`))
+      ]);
+
+      const ok = upBatchRes.ok && upHistRes.ok && upFastRes.ok;
+      let latestSeq = 0;
+      if (ok && hasR2(env)) {
+        try {
+          if (mergeMode === "replace") {
+            await resetDeltaManifest(env, now);
+            latestSeq = now;
+          } else {
+            const parsedForDelta = await gunzipToJson(base64ToBytes(gzipBase64)).catch(() => []);
+            if (Array.isArray(parsedForDelta) && parsedForDelta.length > 0) {
+              if (parsedForDelta.length > 20000) {
+                // Avoid storing 186K-item delta chunks on full re-upload; reset manifest if huge so clients do clean ETag/full sync once, OR diff if needed
+                await resetDeltaManifest(env, now);
+                latestSeq = now;
+              } else {
+                latestSeq = await appendDeltaChunk(env, parsedForDelta, rawLabel);
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      return new Response(JSON.stringify({
+        ok,
+        count: totalCount,
+        latestSeq,
+        batch: newBatch,
+        batches: [...allBatches].sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0))
+      }), {
+        status: ok ? 200 : 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    if (url.pathname === "/upload-inventory-delta" && request.method === "POST") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      if (!auth.device.allowInventoryUpload && !devId.startsWith("ADM-")) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية رفع المخزون" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const reqInvPass = String(auth.device.invAdminPassword || "").trim();
+      if (reqInvPass && !devId.startsWith("ADM-")) {
+        const givenPass = String(request.headers.get("X-Inv-Admin-Pass") || "").trim();
+        if (givenPass !== reqInvPass) {
+          return new Response(JSON.stringify({ error: "🔐 كلمة مرور المشرف غير صحيحة — يلزم إذن المشرف للرفع" }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+      }
+      const body = await request.json().catch(() => ({}));
+      const rawLabel = String(body.label || "").trim() || "تحديث تفاضلي";
+      const gzipB64 = String(body.gzipBase64 || "").trim();
+      let latestSeq = 0;
+      let updatedCount = Number(body.count || 0);
+
+      if (gzipB64 && hasR2(env)) {
+        const manifest = await readDeltaManifest(env);
+        const now = Date.now();
+        const seq = Math.max(now, (manifest.latestSeq || 0) + 1);
+        const fileName = `inventory_deltas/delta_${seq}.json.gz`;
+        await env.R2.put(fileName, base64ToBytes(gzipB64), {
+          httpMetadata: { contentType: "application/gzip" }
+        });
+        const cutoff = now - DELTA_RETENTION_MS;
+        const kept = [];
+        const toDelete = [];
+        for (const c of (manifest.chunks || [])) {
+          if (Number(c.ts || 0) >= cutoff) kept.push(c);
+          else if (c.fileName) toDelete.push(c.fileName);
+        }
+        kept.push({ seq, ts: now, count: updatedCount || 1, fileName, label: rawLabel });
+        while (kept.length > MAX_DELTA_CHUNKS) {
+          const removed = kept.shift();
+          if (removed?.fileName) toDelete.push(removed.fileName);
+        }
+        for (const fn of toDelete) {
+          await env.R2.delete(fn).catch(() => {});
+        }
+        const minSeq = kept.length > 0 ? Math.max(manifest.minSeq || 0, kept[0].seq - 1) : seq;
+        const baseSeq = Number(manifest.baseSeq || 0);
+        await writeDeltaManifest(env, { latestSeq: seq, minSeq, baseSeq, chunks: kept });
+        latestSeq = seq;
+      } else if (Array.isArray(body.items) && body.items.length > 0 && hasR2(env)) {
+        latestSeq = await appendDeltaChunk(env, body.items, rawLabel);
+        updatedCount = body.items.length;
+      } else {
+        return new Response(JSON.stringify({ error: "لا توجد بيانات صالحة في التحديث التفاضلي" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+
+      return new Response(JSON.stringify({
+        ok: true,
+        updatedCount,
+        latestSeq
+      }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
     }
 
     if (url.pathname === "/inventory-batches" && request.method === "GET") {

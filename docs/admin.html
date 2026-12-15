@@ -256,7 +256,7 @@
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v190)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v191)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -313,7 +313,7 @@
 
     <main class="main">
       <div class="android-status-bar">
-        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v190</span></span>
+        <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v191</span></span>
         <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
       </div>
 
@@ -2046,23 +2046,52 @@ async function handleSingleExcel(file) {
         setMsg("singleStatus", `⚡ لا توجد أي تغييرات جديدة عن المخزون الحالي (${compact.length} صنف) — لم يتم التكرار`, "ok");
         return;
       }
-      const chunkSize = 20000;
-      let totalAfter = inventory.length;
+      const chunkSize = 10000;
+      let latestSeq = 0;
       for (let i = 0; i < changed.length; i += chunkSize) {
         const chunk = changed.slice(i, i + chunkSize);
         const gzipBase64 = await gzipTextToBase64(JSON.stringify(chunk));
         const res = await fetch(`${WORKER_URL}/upload-inventory-delta`, {
           method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
-          body: JSON.stringify({ gzipBase64, label })
+          body: JSON.stringify({ gzipBase64, count: chunk.length, label })
         });
         if (res.status === 403) return lockNow("انتهت الجلسة");
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || "فشل الرفع التفاضلي");
-        if (data.totalCount) totalAfter = data.totalCount;
+        if (!res.ok) throw new Error(data.error || `فشل الرفع التفاضلي (HTTP ${res.status})`);
+        if (data.latestSeq) latestSeq = data.latestSeq;
       }
+      const bSet = new Set(branchNames);
+      const ramMap = new Map();
+      for (const it of inventory) {
+        const k = (it.itemNumber || "").trim().toLowerCase() || (it.barcode || "").trim();
+        if (k) ramMap.set(k, it);
+      }
+      for (const r of changed) {
+        const obj = mapCompactRowToInvObj(r, bSet);
+        const k = (obj.itemNumber || "").trim().toLowerCase() || (obj.barcode || "").trim();
+        if (k) {
+          const prev = ramMap.get(k);
+          if (prev) {
+            if (!obj.barcode && prev.barcode) obj.barcode = prev.barcode;
+            if ((!obj.branches || !obj.branches.length) && prev.branches && prev.branches.length) obj.branches = prev.branches;
+          }
+          ramMap.set(k, obj);
+        }
+      }
+      inventory = Array.from(ramMap.values());
+      applyBranchOptionsFromInv(bSet);
+      const curIdb = await idbGetInv();
+      idbPutInv({
+        etag: curIdb?.etag || "",
+        deltaSeq: latestSeq || curIdb?.deltaSeq || 0,
+        items: inventory,
+        branches: Array.from(bSet),
+        savedAt: Date.now()
+      });
+      document.getElementById("invStatusPill").textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡ (+${changed.length})`;
+      const totalAfter = inventory.length;
       if (fileSha) localStorage.setItem("cpc_last_xlsx_sha", fileSha);
       setMsg("singleStatus", `⚡ تم تحديث ${changed.length} صنف متغير فقط عبر التحديث التفاضلي (الإجمالي: ${totalAfter})`, "ok");
-      loadInventoryFromR2(false);
       return;
     }
 
@@ -2114,22 +2143,51 @@ async function handleTwoFileMerge() {
         setMsg("mergeStatus", `⚡ لا توجد أي تغييرات جديدة عن المخزون الحالي (${compact.length} صنف) — لم يتم التكرار`, "ok");
         return;
       }
-      const chunkSize = 20000;
-      let totalAfter = inventory.length;
+      const chunkSize = 10000;
+      let latestSeq = 0;
       for (let i = 0; i < changed.length; i += chunkSize) {
         const chunk = changed.slice(i, i + chunkSize);
         const gzipBase64 = await gzipTextToBase64(JSON.stringify(chunk));
         const res = await fetch(`${WORKER_URL}/upload-inventory-delta`, {
           method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
-          body: JSON.stringify({ gzipBase64, label })
+          body: JSON.stringify({ gzipBase64, count: chunk.length, label })
         });
         if (res.status === 403) return lockNow("انتهت الجلسة");
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || "فشل الدمج التفاضلي");
-        if (data.totalCount) totalAfter = data.totalCount;
+        if (!res.ok) throw new Error(data.error || `فشل الرفع التفاضلي (HTTP ${res.status})`);
+        if (data.latestSeq) latestSeq = data.latestSeq;
       }
+      const bSet = new Set(branchNames);
+      const ramMap = new Map();
+      for (const it of inventory) {
+        const k = (it.itemNumber || "").trim().toLowerCase() || (it.barcode || "").trim();
+        if (k) ramMap.set(k, it);
+      }
+      for (const r of changed) {
+        const obj = mapCompactRowToInvObj(r, bSet);
+        const k = (obj.itemNumber || "").trim().toLowerCase() || (obj.barcode || "").trim();
+        if (k) {
+          const prev = ramMap.get(k);
+          if (prev) {
+            if (!obj.barcode && prev.barcode) obj.barcode = prev.barcode;
+            if ((!obj.branches || !obj.branches.length) && prev.branches && prev.branches.length) obj.branches = prev.branches;
+          }
+          ramMap.set(k, obj);
+        }
+      }
+      inventory = Array.from(ramMap.values());
+      applyBranchOptionsFromInv(bSet);
+      const curIdb = await idbGetInv();
+      idbPutInv({
+        etag: curIdb?.etag || "",
+        deltaSeq: latestSeq || curIdb?.deltaSeq || 0,
+        items: inventory,
+        branches: Array.from(bSet),
+        savedAt: Date.now()
+      });
+      document.getElementById("invStatusPill").textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡ (+${changed.length})`;
+      const totalAfter = inventory.length;
       setMsg("mergeStatus", `⚡ تم دمج وتحديث ${changed.length} صنف متغير فقط عبر التحديث التفاضلي (الإجمالي: ${totalAfter})`, "ok");
-      loadInventoryFromR2(false);
       return;
     }
     const gzipBase64 = await gzipTextToBase64(JSON.stringify(compact));
