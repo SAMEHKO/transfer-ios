@@ -1977,6 +1977,7 @@ export default {
         });
       }
       const since = Number(url.searchParams.get("since") || 0);
+      const hasLocal = url.searchParams.get("hasLocal") === "1";
       const manifest = await readDeltaManifest(env);
       const latestSeq = manifest.latestSeq || 0;
       const deletedItems = await readDeletedItems(env);
@@ -1986,12 +1987,19 @@ export default {
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
         });
       }
-      const needed = (manifest.chunks || []).filter(c => Number(c.seq || 0) > since).sort((a, b) => a.seq - b.seq);
-      if (since <= 0 || (manifest.minSeq > 0 && since < manifest.minSeq) || needed.length === 0) {
-        return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: true, latestSeq, count: 0, items: [], deletedItems }), {
-          status: 200,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
-        });
+      const allChunks = (manifest.chunks || []).slice().sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0));
+      const needed = (since <= 0 && hasLocal)
+        ? allChunks
+        : allChunks.filter(c => Number(c.seq || 0) > since);
+      if ((!hasLocal && since <= 0) || (!hasLocal && manifest.minSeq > 0 && since < manifest.minSeq) || needed.length === 0) {
+        if (hasLocal && allChunks.length > 0 && (since <= 0 || (manifest.minSeq > 0 && since < manifest.minSeq))) {
+          // fall through using allChunks
+        } else {
+          return new Response(JSON.stringify({ ok: true, upToDate: false, fullSyncRequired: true, latestSeq, count: 0, items: [], deletedItems }), {
+            status: 200,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
       }
       const fetched = await Promise.all(needed.map(async (c) => {
         try {
