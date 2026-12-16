@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="تشييك الفروع" />
-  <meta name="theme-color" content="#0e6b3a" />
+  <meta name="theme-color" content="#262b33" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <title>تشييك الفروع والترحيل — iPhone</title>
@@ -559,6 +559,64 @@
       width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px;
       font-size: 18px; text-align: center; margin: 12px 0; letter-spacing: 3px;
     }
+  
+  /* === InfoSoft ERP Classic Theme === */
+  body {
+    background: linear-gradient(180deg, #4b7d9e 0%, #7ea9c7 20%, #cfdce6 52%, #e8eef3 100%) fixed !important;
+    color: #111827 !important;
+    font-family: Tahoma, "Segoe UI", Arial, sans-serif !important;
+  }
+  input, select, textarea {
+    background: #ffffff;
+    border: 1px solid #7f9db9 !important;
+    border-radius: 3px !important;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.08);
+    color: #111827;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none !important;
+    background: #eef4dc !important;
+    border-color: #2c5d82 !important;
+  }
+  @media print {
+    body { background: #ffffff !important; }
+  }
+
+    header {
+      background: linear-gradient(180deg, #3b424c 0%, #242931 100%) !important;
+      border-bottom: 3px solid #d6c89e !important;
+    }
+    .pill-btn {
+      background: #e8e1cc !important;
+      color: #111827 !important;
+      border: 1px solid #a89f84 !important;
+      border-radius: 4px !important;
+    }
+    .card {
+      background: rgba(248, 250, 252, 0.94) !important;
+      border: 1px solid #7f9db9 !important;
+      border-radius: 5px !important;
+    }
+    .tab-bar, .bottom-nav {
+      background: #e8e1cc !important;
+      border-top: 2px solid #a89f84 !important;
+    }
+    .tab-btn, .nav-btn {
+      border-radius: 4px !important;
+    }
+    .tab-btn.active, .nav-btn.active {
+      background: #2c5d82 !important;
+      color: #ffffff !important;
+    }
+    .btn.green, .btn-green { background: linear-gradient(180deg, #3a834b 0%, #286135 100%) !important; border-radius: 4px !important; }
+    .btn.blue, .btn-blue { background: linear-gradient(180deg, #386b91 0%, #264f6e 100%) !important; border-radius: 4px !important; }
+    .btn.red, .btn-red { background: linear-gradient(180deg, #b83232 0%, #8e2121 100%) !important; border-radius: 4px !important; }
+    .btn { border-radius: 4px !important; }
+    #searchInput, #barcodeInput {
+      background: #d9e4be !important;
+      font-weight: 700;
+    }
+
   </style>
 </head>
 <body>

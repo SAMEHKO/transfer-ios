@@ -6,7 +6,7 @@
   <title>مراكز السعر المنافس (مشرف) — نظام الإدارة المتكامل للكمبيوتر</title>
   <link rel="manifest" href="manifest-admin.json" />
   <link rel="icon" type="image/png" href="admin-icon.png" />
-  <meta name="theme-color" content="#0f2942" />
+  <meta name="theme-color" content="#262b33" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     :root {
@@ -171,6 +171,68 @@
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
       padding: 9px 12px; border: 1px solid #e2e8f0; border-radius: 10px; margin-top: 7px;
     }
+  
+  /* === InfoSoft ERP Classic Theme === */
+  body {
+    background: linear-gradient(180deg, #4b7d9e 0%, #7ea9c7 20%, #cfdce6 52%, #e8eef3 100%) fixed !important;
+    color: #111827 !important;
+    font-family: Tahoma, "Segoe UI", Arial, sans-serif !important;
+  }
+  input, select, textarea {
+    background: #ffffff;
+    border: 1px solid #7f9db9 !important;
+    border-radius: 3px !important;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.08);
+    color: #111827;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none !important;
+    background: #eef4dc !important;
+    border-color: #2c5d82 !important;
+  }
+  @media print {
+    body { background: #ffffff !important; }
+  }
+
+    .topbar {
+      background: linear-gradient(180deg, #3b424c 0%, #242931 100%) !important;
+      color: #ffffff !important;
+      border-bottom: 3px solid #d6c89e !important;
+    }
+    .topbar .brand { color: #ffffff !important; }
+    .pill, .android-status-bar {
+      background: #e8e1cc !important;
+      color: #111827 !important;
+      border: 1px solid #a89f84 !important;
+      border-radius: 4px !important;
+    }
+    .sidebar {
+      background: #e8e1cc !important;
+      border-left: 1px solid #a89f84 !important;
+    }
+    .nav-btn {
+      border-radius: 4px !important;
+      border: 1px solid transparent !important;
+      color: #1f2937 !important;
+    }
+    .nav-btn.active {
+      background: linear-gradient(180deg, #386b91 0%, #244a67 100%) !important;
+      color: #ffffff !important;
+      border-color: #1b384f !important;
+    }
+    .card, .login-card {
+      background: rgba(248, 250, 252, 0.96) !important;
+      border: 1px solid #7f9db9 !important;
+      border-radius: 4px !important;
+    }
+    .btn {
+      border-radius: 4px !important;
+      border: 1px solid rgba(0,0,0,0.22) !important;
+    }
+    .btn-green { background: linear-gradient(180deg, #3a834b 0%, #286135 100%) !important; }
+    .btn-blue, .btn-navy { background: linear-gradient(180deg, #386b91 0%, #264f6e 100%) !important; }
+    .btn-red { background: linear-gradient(180deg, #b83232 0%, #8e2121 100%) !important; }
+
   </style>
 </head>
 <body>

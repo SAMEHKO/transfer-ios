@@ -296,6 +296,89 @@
   input[type=number]::-webkit-inner-spin-button,
   input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   input[type=number] { -moz-appearance: textfield; }
+
+  /* === InfoSoft ERP Classic Theme === */
+  body {
+    background: linear-gradient(180deg, #4b7d9e 0%, #7ea9c7 20%, #cfdce6 52%, #e8eef3 100%) fixed !important;
+    color: #111827 !important;
+    font-family: Tahoma, "Segoe UI", Arial, sans-serif !important;
+  }
+  input, select, textarea {
+    background: #ffffff;
+    border: 1px solid #7f9db9 !important;
+    border-radius: 3px !important;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.08);
+    color: #111827;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none !important;
+    background: #eef4dc !important;
+    border-color: #2c5d82 !important;
+  }
+  @media print {
+    body { background: #ffffff !important; }
+  }
+
+  .topbar {
+    background: linear-gradient(180deg, #3b424c 0%, #242931 100%) !important;
+    border: 1px solid #1a1e24 !important;
+    border-bottom: 3px solid #d6c89e !important;
+    border-radius: 4px !important;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.22) !important;
+  }
+  .action-bar {
+    background: #e8e1cc;
+    border: 1px solid #a89f84;
+    border-radius: 4px;
+    padding: 8px;
+  }
+  button {
+    border-radius: 4px !important;
+    border: 1px solid rgba(0,0,0,0.22) !important;
+  }
+  .btn-green { background: linear-gradient(180deg, #3a834b 0%, #286135 100%) !important; color: #fff !important; }
+  .btn-red { background: linear-gradient(180deg, #b83232 0%, #8e2121 100%) !important; color: #fff !important; }
+  .btn-navy { background: linear-gradient(180deg, #386b91 0%, #264f6e 100%) !important; color: #fff !important; }
+  .btn-dark { background: linear-gradient(180deg, #434b56 0%, #2b313a 100%) !important; color: #fff !important; }
+  .btn-light { background: linear-gradient(180deg, #f3efe2 0%, #dfd7be 100%) !important; color: #111827 !important; border-color: #9e957a !important; }
+  .tab-btn {
+    background: linear-gradient(180deg, #f3efe2 0%, #dfd7be 100%) !important;
+    color: #1f2937 !important;
+    border: 1px solid #a89f84 !important;
+    border-radius: 4px !important;
+  }
+  .tab-btn.active {
+    background: linear-gradient(180deg, #386b91 0%, #244a67 100%) !important;
+    color: #ffffff !important;
+    border-color: #1b384f !important;
+  }
+  .filter-bar, .status-bar, .v-card, .auth-box, .lock-card, .vcard {
+    background: rgba(248, 250, 252, 0.96) !important;
+    border: 1px solid #7f9db9 !important;
+    border-radius: 4px !important;
+    box-shadow: 0 2px 6px rgba(15, 41, 66, 0.10) !important;
+  }
+  .v-card.is-printed {
+    background: #eef5e3 !important;
+    border-color: #7da05c !important;
+  }
+  .filter-bar input[type="text"], #searchQuery {
+    background: #d9e4be !important;
+    border-color: #7f9db9 !important;
+    font-weight: 700;
+  }
+  .chip-btn {
+    border-radius: 4px !important;
+    border: 1px solid #a89f84 !important;
+    background: #efe9d8 !important;
+    color: #1f2937 !important;
+  }
+  .chip-btn.active-navy, .chip-btn.active-blue, .chip-btn.active-green {
+    background: #2c5d82 !important;
+    color: #ffffff !important;
+    border-color: #1b384f !important;
+  }
+
 </style>
 </head>
 <body>
@@ -474,7 +557,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v228)</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v229)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
