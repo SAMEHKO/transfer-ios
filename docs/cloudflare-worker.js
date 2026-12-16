@@ -961,6 +961,11 @@ export default {
             status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }
+        if (upperCode.startsWith("DEV-") && (!chk || !chk.ok)) {
+          return new Response(JSON.stringify({ error: `❌ الرمز (${upperCode}) غير مسجل — تأكد من الأحرف والأرقام (أو اترك الخانة فارغة للمشرف الرئيسي)` }), {
+            status: 404, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
         targetKey = upperCode;
         label = (chk && chk.ok && chk.device && chk.device.label) ? chk.device.label : ("المشرف " + upperCode);
       } else if (env.GITHUB_TOKEN && rawCode === String(env.GITHUB_TOKEN).trim()) {
@@ -976,7 +981,7 @@ export default {
         ok: true,
         target: targetKey,
         expiresIn: 180,
-        message: "📩 تم إرسال الرمز المؤقت داخل التطبيق (خانة البريد) — صالح لمدة 3 دقائق"
+        message: `📩 تم إرسال الرمز المؤقت إلى بريد (${label}) — صالح لمدة 3 دقائق`
       }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
     }
 
