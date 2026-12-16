@@ -287,7 +287,7 @@
         <input id="adminPassInput" type="password" placeholder="أدخل كلمة المرور" />
       </div>
 
-      <div style="margin-bottom:12px;">
+      <div style="display:none; margin-bottom:12px;">
         <label>مؤقت القفل التلقائي عند ترك الجهاز</label>
         <select id="loginLockSelect" onchange="saveLockMinutes(this.value)">
           <option value="5">5 دقائق</option>
@@ -403,7 +403,7 @@
     <main class="main">
       <div class="android-status-bar">
         <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v195</span></span>
-        <span class="pill" id="idleTimerPill" style="padding:3px 10px;">⏱️ 10:00</span>
+        <span class="pill" id="idleTimerPill" style="display:none; padding:3px 10px;"></span>
       </div>
 
       <!-- VAULT LOCK GATE FOR INVENTORY & DEVICES -->
@@ -1061,13 +1061,7 @@ function updateIdleDisplay() {
   window.addEventListener(ev, () => { if (adminSessionToken) resetIdleTimer(); }, { passive: true });
 });
 function startIdleLoop() {
-  if (idleInterval) clearInterval(idleInterval);
-  resetIdleTimer();
-  idleInterval = setInterval(() => {
-    if (!adminSessionToken) return;
-    idleSecondsLeft--; updateIdleDisplay();
-    if (idleSecondsLeft <= 0) lockNow("⏱️ تم القفل التلقائي لانتهاء وقت الخمول");
-  }, 1000);
+  if (idleInterval) { clearInterval(idleInterval); idleInterval = null; }
 }
 function setLoginMode(isInitialized) {
   document.getElementById("loginSubtitle").textContent = "بوابة الدخول الآمن — الحاسوب";
@@ -1173,8 +1167,14 @@ function startSessionHeartbeat() {
   }, 6000);
 }
 
-function completePcLogin(token, role, ownerId, perms, hasLockPass) {
+function completePcLogin(token, role, ownerId, perms, hasLockPass, skipLockPrompt) {
   adminSessionToken = token;
+  try {
+    localStorage.setItem("adm_session_token", token || "");
+    localStorage.setItem("adm_session_role", role || "admin");
+    localStorage.setItem("adm_session_owner", ownerId || "");
+    localStorage.setItem("adm_session_perms", JSON.stringify(perms || {}));
+  } catch (_) {}
   stopQrPolling();
   setLoginMode(true);
   document.getElementById("loginScreen").classList.add("hidden");
@@ -1187,7 +1187,7 @@ function completePcLogin(token, role, ownerId, perms, hasLockPass) {
   renderRecentChecks();
   runBagSplit();
   loadInventoryFromR2(false);
-  if (!hasLockPass) {
+  if (!hasLockPass && !skipLockPrompt) {
     localStorage.removeItem("cpc_has_lock_pass");
     const modal = document.getElementById("setLockPassModal");
     if (modal) modal.classList.remove("hidden");
@@ -1252,9 +1252,8 @@ async function unlockTempLock() {
   if (errEl) errEl.textContent = "";
   if (inp) inp.value = "";
   const ov = document.getElementById("admTempLockOverlay");
+  try { localStorage.removeItem("adm_temp_locked"); } catch (_) {}
   if (ov) { ov.classList.add("hidden"); ov.style.display = "none"; }
-  idleSecondsLeft = lockMinutes * 60;
-  startIdleLoop();
 }
 
 async function logoutAndUnlink() {
@@ -1281,6 +1280,7 @@ function lockNow(reason, isLogout) {
     if (rs) rs.textContent = reason || "أدخل كلمة المرور المؤقتة للمتابعة";
     if (errEl) errEl.textContent = "";
     if (inp) inp.value = "";
+    try { localStorage.setItem("adm_temp_locked", "1"); } catch (_) {}
     if (ov) { ov.classList.remove("hidden"); ov.style.display = "flex"; }
     setTimeout(() => { if (inp) inp.focus(); }, 60);
     return;
@@ -1295,6 +1295,11 @@ function lockNow(reason, isLogout) {
     localStorage.removeItem("cpc_pc_linked");
     localStorage.removeItem("cpc_has_lock_pass");
     localStorage.removeItem("adm_session_lock_hash");
+    localStorage.removeItem("adm_session_token");
+    localStorage.removeItem("adm_session_role");
+    localStorage.removeItem("adm_session_owner");
+    localStorage.removeItem("adm_session_perms");
+    localStorage.removeItem("adm_temp_locked");
     localStorage.removeItem("adm_vault_hash");
     const modal = document.getElementById("setLockPassModal");
     if (modal) modal.classList.add("hidden");
@@ -2786,14 +2791,39 @@ async function loadLinkedSessionsStats() {
       listEl.innerHTML = "";
       return;
     }
+    if (!Array.isArray(allDevices) || allDevices.length === 0) {
+      try {
+        const dr = await fetch(`${WORKER_URL}/admin-json?file=approved_devices.json&t=${Date.now()}`, {
+          headers: { "X-Admin-Session": adminSessionToken }
+        });
+        if (dr.ok) {
+          const dd = await dr.json().catch(() => ({}));
+          if (Array.isArray(dd.data)) allDevices = dd.data;
+          else if (Array.isArray(dd)) allDevices = dd;
+        }
+      } catch (_) {}
+    }
+    const devNameMap = new Map();
+    if (Array.isArray(allDevices)) {
+      allDevices.forEach(d => {
+        if (d && d.deviceId && d.label) devNameMap.set(String(d.deviceId).toUpperCase(), String(d.label));
+      });
+    }
+    const resolveRealOwnerName = (id, fallbackName) => {
+      const uid = String(id || "").toUpperCase();
+      if (devNameMap.has(uid)) return devNameMap.get(uid);
+      if (uid === "DEV-A3E6DF49" || uid === "ADM-PC") return "المشرف الرئيسي";
+      return (fallbackName && fallbackName !== uid) ? fallbackName : uid;
+    };
     const sessions = Array.isArray(data.sessions) ? data.sessions : [];
     const grouped = new Map();
     sessions.forEach(s => {
       const key = String(s.ownerId || "UNKNOWN").toUpperCase();
+      const realName = resolveRealOwnerName(key, s.ownerName);
       if (!grouped.has(key)) {
-        grouped.set(key, { ownerId: key, ownerName: s.ownerName || key, items: [] });
+        grouped.set(key, { ownerId: key, ownerName: realName, items: [] });
       }
-      grouped.get(key).items.push(s);
+      grouped.get(key).items.push({ ...s, resolvedOwnerName: realName });
     });
     const groups = Array.from(grouped.values()).sort((a, b) => b.items.length - a.items.length);
     if (sumEl) {
@@ -2907,8 +2937,36 @@ async function changeAdminPassword() {
   }
 }
 
-initLoginStatus();
-startQrLogin();
+(async function tryRestoreAdminSession() {
+  const savedTok = localStorage.getItem("adm_session_token") || "";
+  if (savedTok) {
+    try {
+      const res = await fetch(`${WORKER_URL}/pc-session-check?t=${Date.now()}`, {
+        headers: { "X-Admin-Session": savedTok }
+      });
+      if (res.ok) {
+        const savedRole = localStorage.getItem("adm_session_role") || "admin";
+        const savedOwner = localStorage.getItem("adm_session_owner") || "";
+        let savedPerms = {};
+        try { savedPerms = JSON.parse(localStorage.getItem("adm_session_perms") || "{}"); } catch (_) {}
+        const hasLock = Boolean(localStorage.getItem("adm_session_lock_hash"));
+        completePcLogin(savedTok, savedRole, savedOwner, savedPerms, hasLock, true);
+        if (localStorage.getItem("adm_temp_locked") === "1" && hasLock) {
+          lockNow("🔒 البرنامج مقفل مؤقتاً", false);
+        }
+        return;
+      } else {
+        localStorage.removeItem("adm_session_token");
+        localStorage.removeItem("adm_session_role");
+        localStorage.removeItem("adm_session_owner");
+        localStorage.removeItem("adm_session_perms");
+        localStorage.removeItem("adm_temp_locked");
+      }
+    } catch (_) {}
+  }
+  initLoginStatus();
+  startQrLogin();
+})();
 </script>
 
 <div id="setLockPassModal" class="hidden" style="position:fixed; inset:0; z-index:9999; background:rgba(15,41,66,0.78); display:flex; align-items:center; justify-content:center; padding:16px;">

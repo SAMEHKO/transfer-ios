@@ -535,8 +535,8 @@
         <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">معرّف الدخول (رمز الجهاز)</label>
         <input id="vUnifiedCodeInput" type="text" placeholder="أدخل رمز الحساب (DEV-... أو ACC-...)" autocomplete="off" style="margin-bottom:8px;" />
         <div style="display:none;"><input id="vAdminPassInput" type="password" /></div>
-        <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">مؤقت القفل التلقائي عند ترك الجهاز</label>
-        <select id="vLoginLockSelect" onchange="saveVouchLockMinutes(this.value)" style="margin-bottom:10px; width:100%; padding:8px 10px; border-radius:8px; border:1px solid #cbd5e1;">
+        <label style="display:none;">مؤقت القفل التلقائي</label>
+        <select id="vLoginLockSelect" style="display:none;">
           <option value="5">5 دقائق</option>
           <option value="10" selected>10 دقائق</option>
           <option value="15">15 دقيقة</option>
