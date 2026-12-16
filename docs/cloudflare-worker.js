@@ -2455,7 +2455,7 @@ export default {
             notes: String(v.notes !== undefined ? v.notes : (x.notes || "")).trim()
           } : x);
         } else if (action === "delete" && body.id) {
-          list = list.map(x => x.id === body.id ? { ...x, deleted: true } : x);
+          list = list.filter(x => x.id !== body.id);
         } else if (action === "restore" && body.id) {
           list = list.map(x => x.id === body.id ? { ...x, deleted: false, archived: false } : x);
         } else if (action === "archive_all") {
@@ -2473,7 +2473,7 @@ export default {
             const belongs = isAdm || (x.deviceId || "").trim().toUpperCase() === devId;
             if (!belongs) return true;
             if (targetIds.size > 0) return !targetIds.has(String(x.id));
-            return !(x.archived && !x.deleted);
+            return !(x.archived || x.deleted);
           });
         } else {
           return new Response(JSON.stringify({ error: "إجراء غير صالح" }), {

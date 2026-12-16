@@ -474,7 +474,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v224)</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v225)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
@@ -2452,12 +2452,12 @@ function applyVouchersPayload(rawList) {
   renderCards();
 }
 
-async function voucherAction(action, id = "") {
+async function voucherAction(action, id = "", extra = {}) {
   try {
     const res = await fetch(`${WORKER_URL}/vouchers`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Device-Id": deviceId, "X-Client-Key": clientKey },
-      body: JSON.stringify({ action, id })
+      body: JSON.stringify({ action, id, ...(extra || {}) })
     });
     const raw = await res.text();
     let data = {};
@@ -2494,7 +2494,7 @@ function closeConfirmModal() {
 }
 
 function deleteVoucherWithConfirm(id, vNo) {
-  openConfirmModal("🗑️ تأكيد الحذف", `هل أنت متأكد من نقل السند #${vNo} إلى سلة المحذوفات؟`, () => {
+  openConfirmModal("🗑️ تأكيد الحذف", `هل أنت متأكد من حذف السند #${vNo} نهائياً؟ لن يُحفظ في سلة المحذوفات.`, () => {
     voucherAction("delete", id);
   });
 }
