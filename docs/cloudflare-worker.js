@@ -940,14 +940,12 @@ export default {
       const body = await request.json().catch(() => ({}));
       const rawCode = String(body.code || "").trim();
       const upperCode = rawCode.toUpperCase();
-      if (!rawCode) {
-        return new Response(JSON.stringify({ error: "❌ أدخل رمز الجهاز (ADM-... أو ACC-...) أولاً لإرسال الرمز لبريده" }), {
-          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
-        });
-      }
       let targetKey = "";
       let label = "";
-      if (upperCode.startsWith("ACC-")) {
+      if (!rawCode) {
+        targetKey = "ALL_ADMIN";
+        label = "المشرف الرئيسي";
+      } else if (upperCode.startsWith("ACC-")) {
         const chk = await verifyDevice(env, upperCode, "android_app");
         if (!chk.ok) {
           return new Response(JSON.stringify({ error: chk.reason || "حساب المحاسب غير مفعّل أو موقوف" }), {
@@ -1001,6 +999,12 @@ export default {
       }
       const filtered = list.filter(item => {
         const t = String(item.target || "").toUpperCase();
+        if (item.type === "pdf") {
+          // Strict isolation: printer/PC files only go to their exact linked account
+          if (devId && t === devId) return true;
+          if (isAdminCaller && (t === "ALL_ADMIN" || t.startsWith("ADM-"))) return true;
+          return false;
+        }
         if (t === "ALL") return true;
         if (devId && t === devId) return true;
         if (isAdminCaller && (t === "ALL_ADMIN" || t.startsWith("ADM-") || t.startsWith("DEV-"))) return true;
@@ -1056,6 +1060,11 @@ export default {
         const list = await readAppMail(env);
         const isMine = (item) => {
           const t = String(item.target || "").toUpperCase();
+          if (item.type === "pdf") {
+            if (devId && t === devId) return true;
+            if (isAdminCaller && (t === "ALL_ADMIN" || t.startsWith("ADM-"))) return true;
+            return false;
+          }
           if (t === "ALL") return true;
           if (devId && t === devId) return true;
           if (isAdminCaller && (t === "ALL_ADMIN" || t.startsWith("ADM-") || t.startsWith("DEV-"))) return true;
@@ -1098,7 +1107,24 @@ export default {
           });
         }
         const body = await request.json().catch(() => ({}));
-        const target = String(body.target || "ALL").trim().toUpperCase() || "ALL";
+        const reqTarget = String(body.target || "").trim().toUpperCase();
+        let target = "";
+        if (pcSession) {
+          const sessionOwner = String(pcSession.ownerId || "").trim().toUpperCase();
+          if (pcSession.role === "admin") {
+            target = (reqTarget && reqTarget !== "ALL") ? reqTarget : (sessionOwner || "ALL_ADMIN");
+          } else {
+            // Non-admin (accountant / branch): STRICTLY only its own linked account!
+            target = sessionOwner || hdrDev.toUpperCase();
+          }
+        } else {
+          target = (reqTarget && reqTarget !== "ALL") ? reqTarget : hdrDev.toUpperCase();
+        }
+        if (!target) {
+          return new Response(JSON.stringify({ error: "تعذر تحديد الحساب المرتبط بالطابعة" }), {
+            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
         const rawName = String(body.fileName || "document.pdf").trim();
         const safeName = rawName.replace(/[\\/:*?"<>|]/g, "_").slice(0, 120) || "document.pdf";
         const lowerName = safeName.toLowerCase();
@@ -1191,37 +1217,16 @@ export default {
       });
     }
 
-    // === PUBLIC ACTIVE PC SESSION SUMMARY & FORCE LOGOUT FOR NEW PC LINK ===
+    // === DISABLED PUBLIC SESSION DISCLOSURE & FORCE LOGOUT (PRIVACY HARDENING) ===
     if (url.pathname === "/pc-active-summary" && request.method === "GET") {
-      const list = await readActivePcSessions(env);
-      const active = list.map(item => ({
-        sid: item.sid,
-        ownerName: item.ownerName || item.label || (item.role === "admin" ? "المشرف الرئيسي" : item.ownerId) || "صاحب الحساب",
-        label: item.label || "كمبيوتر",
-        createdAt: item.createdAt || 0,
-        exp: item.exp || 0
-      }));
-      return new Response(JSON.stringify({ active }), {
+      return new Response(JSON.stringify({ active: [] }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
       });
     }
 
     if (url.pathname === "/pc-force-logout" && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
-      const targetSid = String(body.sid || "").trim();
-      if (targetSid) {
-        await revokeAccountPcSessions(env, "admin", "", targetSid);
-      } else {
-        const list = await readActivePcSessions(env);
-        if (env.LOCKS) {
-          for (const item of list) {
-            try { await env.LOCKS.delete(`pc_sess_${item.sid}`); } catch (_) {}
-          }
-        }
-        await writeActivePcSessions(env, []);
-      }
-      return new Response(JSON.stringify({ ok: true }), {
-        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      return new Response(JSON.stringify({ error: "غير مصرح — إلغاء الجلسات متاح من التطبيق الرئيسي فقط" }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
       });
     }
 

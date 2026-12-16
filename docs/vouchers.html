@@ -560,10 +560,6 @@
           </div>
         </div>
         <p id="authErr" style="color:#b91c1c; font-size:12px; font-weight:700; margin-top:8px; min-height:16px;"></p>
-        <div id="vActivePcSessionBox" style="display:none; margin-top:8px; padding:10px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a;">
-          <div id="vActivePcOwnerText" style="font-size:12px; font-weight:800; color:#92400e; margin-bottom:6px;"></div>
-          <button type="button" class="btn-red" style="width:100%; font-size:12px; padding:7px;" onclick="forceLogoutVouchSession()">🚪 تسجيل خروج من آخر جلسة وربط هذا الجهاز</button>
-        </div>
       </div>
       <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:14px; padding:16px; text-align:center;">
         <h3 style="margin:0 0 4px; color:#0f2942; font-size:15px;">📷 الدخول السريع (QR)</h3>
@@ -924,7 +920,6 @@ let vQrExpireTimer = null;
 let vQrSecondsLeft = 0;
 let vOtpCountdownTimer = null;
 let vOtpSecondsLeft = 0;
-let vLastActiveSid = "";
 let vSessionCheckTimer = null;
 
 function stopVouchQrPolling() {
@@ -954,45 +949,6 @@ function startVouchOtpCountdown(sec) {
   };
   tick();
   vOtpCountdownTimer = setInterval(tick, 1000);
-}
-
-async function loadVouchActiveSummary() {
-  const box = document.getElementById("vActivePcSessionBox");
-  const txt = document.getElementById("vActivePcOwnerText");
-  if (!box || !txt) return;
-  try {
-    const res = await fetch(`${WORKER_URL}/pc-active-summary?t=${Date.now()}`);
-    const data = await res.json().catch(() => ({}));
-    const arr = Array.isArray(data.active) ? data.active : [];
-    if (arr.length > 0) {
-      const last = arr[arr.length - 1];
-      vLastActiveSid = last.sid || "";
-      const when = last.createdAt ? new Date(last.createdAt).toLocaleString("ar-SA") : "";
-      txt.textContent = `👤 آخر جلسة مرتبطة: ${last.ownerName || "صاحب الحساب"}` + (when ? ` (${when})` : "");
-      box.style.display = "block";
-    } else {
-      vLastActiveSid = "";
-      box.style.display = "none";
-    }
-  } catch (_) {}
-}
-
-async function forceLogoutVouchSession() {
-  if (!confirm("هل تريد تسجيل الخروج من آخر جلسة مرتبطة وفتح الربط لهذه الطابعة؟")) return;
-  try {
-    const res = await fetch(`${WORKER_URL}/pc-force-logout`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sid: vLastActiveSid || "" })
-    });
-    if (res.ok) {
-      document.getElementById("vActivePcSessionBox").style.display = "none";
-      vLastActiveSid = "";
-      document.getElementById("authErr").style.color = "#107c41";
-      document.getElementById("authErr").textContent = "✅ تم فك الجلسة السابقة — يمكنك الدخول الآن أو مسح الباركود";
-      startVouchQrLogin();
-    }
-  } catch (_) {}
 }
 
 async function startVouchQrLogin() {
@@ -1040,7 +996,6 @@ async function startVouchQrLogin() {
 async function sendVouchOtpNow() {
   const code = (document.getElementById("vUnifiedCodeInput").value || "").trim();
   const errEl = document.getElementById("authErr");
-  if (!code) { errEl.style.color = "#b91c1c"; errEl.textContent = "❌ أدخل رمز الجهاز (DEV-... أو ACC-...) أولاً ليرسل الرمز لنفس المستخدم"; return; }
   const btn = document.getElementById("vSendOtpBtn");
   if (btn) btn.disabled = true;
   try {
@@ -1089,7 +1044,6 @@ async function doVouchPcLogin(withOtp) {
       return;
     }
     if (!res.ok || !data.token) {
-      if (res.status === 409) loadVouchActiveSummary();
       errEl.style.color = "#b91c1c";
       errEl.textContent = data.error || "❌ فشل الدخول";
       return;
@@ -1156,7 +1110,6 @@ async function init() {
     localStorage.removeItem("vouch_session_token");
     document.getElementById("authSection").style.display = "block";
     document.getElementById("mainSection").style.display = "none";
-    loadVouchActiveSummary();
     startVouchQrLogin();
   } else {
     try {
@@ -1168,7 +1121,6 @@ async function init() {
         localStorage.removeItem("vouch_session_token");
         document.getElementById("authSection").style.display = "block";
         document.getElementById("mainSection").style.display = "none";
-        loadVouchActiveSummary();
         startVouchQrLogin();
         return;
       }
@@ -1332,7 +1284,8 @@ async function compressPcImageFileIfNeeded(file) {
 async function sendPcPdfToMobile(idx) {
   const item = pcCapturedPdfs[idx];
   if (!item || !item.file || (!vouchSessionToken && !deviceId)) return;
-  const target = (document.getElementById("pcPdfTargetInput")?.value || "ALL").trim().toUpperCase() || "ALL";
+  const rawPdfTarget = (document.getElementById("pcPdfTargetInput")?.value || "").trim().toUpperCase();
+  const target = (rawPdfTarget === "ALL") ? "" : rawPdfTarget;
   const note = (document.getElementById("pcPdfNoteInput")?.value || "").trim();
   item.sending = true;
   renderPcPdfList();
