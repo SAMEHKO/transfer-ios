@@ -323,7 +323,8 @@
 </div>
 
 <div id="addVoucherModal" class="lock-overlay" style="display:none;overflow-y:auto;" onclick="if(event.target===this) closeAddVoucherModal()">
-  <div class="lock-card" style="text-align:right;max-width:460px;max-height:92vh;overflow-y:auto;">
+  <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:stretch; justify-content:center; width:100%; max-width:920px; margin:auto;">
+  <div class="lock-card" style="text-align:right;flex:1 1 400px;max-width:480px;max-height:92vh;overflow-y:auto;margin:0;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
       <h3 id="vAddModalTitle" style="margin:0;color:#0f2942;">➕ إضافة سند جديد (تجريبي)</h3>
       <button type="button" onclick="closeAddVoucherModal()" style="background:#e2e8f0;color:#0f172a;border:0;border-radius:8px;padding:4px 10px;font-weight:800;cursor:pointer;">✕</button>
@@ -382,6 +383,14 @@
       <button type="button" id="vAddSubmitBtn" class="btn-green" style="flex:1;" onclick="submitNewVoucher()">➕ إضافة السند للكشف</button>
       <button type="button" style="background:#64748b;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer;" onclick="closeAddVoucherModal()">إغلاق</button>
     </div>
+  </div>
+  <div class="lock-card" style="text-align:right;flex:1 1 320px;max-width:400px;max-height:92vh;display:flex;flex-direction:column;margin:0;background:#f8fafc;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:2px solid #e2e8f0;padding-bottom:8px;">
+      <h3 style="margin:0;color:#0f2942;font-size:15px;">🖨️ بانتظار الطباعة (<span id="vModalPendingCount">0</span>)</h3>
+      <button type="button" class="btn-red" style="padding:5px 10px;font-size:11px;" onclick="printAllFromModal()">🖨️ طباعة الكل</button>
+    </div>
+    <div id="vModalPendingList" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:180px;"></div>
+  </div>
   </div>
 </div>
 
@@ -465,7 +474,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v222)</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v223)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
@@ -1698,10 +1707,23 @@ function formatRoute(v) {
   const fromTxt = `تحويل من ${formatBranch(v.fromBranch)}`;
   const toTxt = String(v.toDestination || "").trim();
   if (!toTxt) return fromTxt;
-  if (toTxt.includes("تخزين") || toTxt.includes("مرتجع")) {
-    return `${fromTxt} ⬅️ للمستودع ${toTxt}`;
+  if (toTxt.includes("تخزين")) {
+    return `${fromTxt} ⬅️ للمستودع تخزين`;
+  }
+  if (toTxt.includes("مرتجع")) {
+    return `${fromTxt} ⬅️ للمستودع مرتجع`;
   }
   return `${fromTxt} ⬅️ إلى ${toTxt}`;
+}
+
+function formatShortReason(v) {
+  const toTxt = String(v.toDestination || "").trim();
+  if (!toTxt) return "—";
+  if (toTxt.includes("تخزين")) return "تخزين";
+  if (toTxt.includes("مرتجع")) return "مرتجع";
+  if (toTxt.includes("توالف")) return "توالف";
+  if (toTxt.includes("مستودع")) return toTxt;
+  return `تحويل ${formatBranch(toTxt)}`;
 }
 
 function formatQty(v) {
@@ -1820,7 +1842,7 @@ function renderCards() {
     grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px; color:#64748b; font-weight:700;">${emptyMsg}</div>`;
     return;
   }
-  grid.innerHTML = list.map((v, idx) => {
+  const buildCardHtml = (v) => {
     const dt = new Date(v.createdAt || Date.now()).toLocaleString("ar-SA");
     let badgeHtml = "";
     if (activeTab === "search") {
@@ -1845,24 +1867,47 @@ function renderCards() {
         ${(v.notes && String(v.notes).trim()) ? `<div class="v-meta" style="font-size:15px;font-weight:800;color:#0f172a;">ملاحظة: ${esc(String(v.notes).trim())}</div>` : ""}
         <div class="v-meta">${esc(dt)}</div>
         <div style="display:flex;gap:6px;">
-          <button class="btn-green" style="flex:1;" onclick="printOne(${idx})">🖨️ طباعة فورية A4</button>
+          <button class="btn-green" style="flex:1;" onclick="printOneById('${esc(v.id)}')">🖨️ طباعة فورية A4</button>
           ${!v.deleted ? `<button class="btn-navy" onclick="openEditVoucherModal('${esc(v.id)}')">✏️ تعديل</button>` : ""}
           ${(v.deleted || v.archived) ? `<button class="btn-navy" style="background:#0369a1;" onclick="voucherAction('restore', '${esc(v.id)}')">↩️ إرجاع</button>` : ""}
           ${!v.deleted ? `<button class="btn-red" onclick="deleteVoucherWithConfirm('${esc(v.id)}', '${esc(v.voucherNo)}')">🗑️</button>` : ""}
         </div>
       </div>
     `;
-  }).join("");
+  };
+
+  if (activeTab === "active") {
+    const unprinted = list.filter(v => getPrintCount(v) === 0);
+    const printed = list.filter(v => getPrintCount(v) > 0);
+    let html = unprinted.map(buildCardHtml).join("");
+    if (printed.length > 0) {
+      html += `<div style="grid-column:1/-1; display:flex; align-items:center; gap:10px; margin:14px 0 6px; color:#166534; font-weight:800; font-size:13px;"><div style="flex:1; height:2px; background:#22c55e;"></div><span>✅ سندات تمت طباعتها (${printed.length})</span><div style="flex:1; height:2px; background:#22c55e;"></div></div>`;
+      html += printed.map(buildCardHtml).join("");
+    }
+    grid.innerHTML = html;
+  } else {
+    grid.innerHTML = list.map(buildCardHtml).join("");
+  }
+  if (document.getElementById("addVoucherModal")?.style.display === "flex") {
+    renderModalPendingVouchers();
+  }
 }
 
 function buildPrintHtml(list) {
-  return list.map(v => {
+  const pages = [];
+  for (const v of list) {
     const dt = new Date(v.createdAt || Date.now()).toLocaleDateString("ar-SA");
     let unitLbl = "كرتون";
     let unitVal = Number(v.cartons || 0);
     if (unitVal <= 0 && Number(v.bags || 0) > 0) { unitLbl = "كيس"; unitVal = Number(v.bags); }
     else if (unitVal <= 0 && Number(v.parcels || 0) > 0) { unitLbl = "طرد"; unitVal = Number(v.parcels); }
-    return `
+    const repeatCount = Math.max(1, unitVal);
+    const routeText = formatRoute(v);
+    for (let copyIdx = 1; copyIdx <= repeatCount; copyIdx++) {
+      const seqBadge = repeatCount > 1
+        ? `<div style="background:#0f2942;color:#fff;padding:4px 12px;border-radius:8px;font-size:18px;font-weight:900;">${copyIdx} / ${repeatCount}</div>`
+        : "";
+      pages.push(`
       <div class="print-page">
         <img src="logo_watermark.png" class="p-watermark" alt="" onerror="this.style.display='none'">
         <div class="p-header">
@@ -1871,13 +1916,12 @@ function buildPrintHtml(list) {
             <div><p>مجموعة مراكز</p><h2>السعر المنافس</h2></div>
           </div>
           <div class="p-meta">
+            ${seqBadge}
             <div class="vno-big">رقم السند: ${esc(v.voucherNo)}</div>
             <div>التاريخ: <span>${esc(dt)}</span></div>
           </div>
         </div>
-        <div class="p-route">
-          <span class="from">تحويل من ${esc(formatBranch(v.fromBranch))}</span> &nbsp;⬅️&nbsp; <span>إلى ${esc(v.toDestination)}</span>
-        </div>
+        <div class="p-route">${esc(routeText)}</div>
         <div class="p-main">
           <div class="p-merchant">
             <div class="lbl">اسم التاجر / المورد</div>
@@ -1890,17 +1934,27 @@ function buildPrintHtml(list) {
         </div>
         ${(v.notes && String(v.notes).trim()) ? `<div class="p-notes">ملاحظة: ${esc(String(v.notes).trim())}</div>` : ""}
       </div>
-    `;
-  }).join("");
+    `);
+    }
+  }
+  return pages.join("");
+}
+
+function printOneById(id) {
+  const list = getDisplayedList();
+  const v = list.find(x => x.id === id) || allMyVouchers.find(x => x.id === id);
+  if (!v) return;
+  document.getElementById("printArea").innerHTML = buildPrintHtml([v]);
+  window.print();
+  markVouchersPrinted([v]);
+  renderModalPendingVouchers();
 }
 
 function printOne(idx) {
   const list = getDisplayedList();
   const v = list[idx];
   if (!v) return;
-  document.getElementById("printArea").innerHTML = buildPrintHtml([v]);
-  window.print();
-  markVouchersPrinted([v]);
+  printOneById(v.id);
 }
 
 function printAll() {
@@ -1917,10 +1971,58 @@ function printAll() {
     return;
   }
   const list = getDisplayedList();
-  if (!list.length) return;
-  document.getElementById("printArea").innerHTML = buildPrintHtml(list);
+  const unprinted = list.filter(v => getPrintCount(v) === 0);
+  if (!unprinted.length) {
+    alert("جميع السندات الحالية تمت طباعتها بالفعل ✅");
+    return;
+  }
+  document.getElementById("printArea").innerHTML = buildPrintHtml(unprinted);
   window.print();
-  markVouchersPrinted(list);
+  markVouchersPrinted(unprinted);
+  renderModalPendingVouchers();
+}
+
+function renderModalPendingVouchers() {
+  const box = document.getElementById("vModalPendingList");
+  const cntEl = document.getElementById("vModalPendingCount");
+  if (!box) return;
+  const pending = allMyVouchers
+    .filter(v => !v.deleted && !v.archived && getPrintCount(v) === 0)
+    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+  if (cntEl) cntEl.textContent = String(pending.length);
+  if (!pending.length) {
+    box.innerHTML = `<div style="text-align:center;color:#64748b;font-size:12px;font-weight:700;padding:28px 10px;">لا توجد سندات بانتظار الطباعة.<br>أي سند تضيفه سيظهر هنا فوراً للطباعة.</div>`;
+    return;
+  }
+  box.innerHTML = pending.map(v => `
+    <div style="background:#fff;border:1px solid #cbd5e1;border-right:4px solid #f59e0b;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <span style="font-weight:900;color:#b91c1c;font-size:14px;">سند #${esc(v.voucherNo)}</span>
+        <span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;">${esc(formatQty(v))}</span>
+      </div>
+      <div style="font-size:12px;font-weight:800;color:#0f2942;">${esc(formatRoute(v))}</div>
+      <div style="font-size:12px;color:#334155;font-weight:700;">التاجر: ${esc(v.merchantName || "—")}</div>
+      ${(v.notes && String(v.notes).trim()) ? `<div style="font-size:11px;color:#475569;">ملاحظة: ${esc(String(v.notes).trim())}</div>` : ""}
+      <div style="display:flex;gap:6px;margin-top:4px;">
+        <button type="button" class="btn-green" style="flex:1;padding:6px;font-size:12px;" onclick="printOneById('${esc(v.id)}')">🖨️ طباعة</button>
+        <button type="button" class="btn-red" style="padding:6px 10px;font-size:12px;" onclick="deleteVoucherWithConfirm('${esc(v.id)}', '${esc(v.voucherNo)}')">🗑️</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function printAllFromModal() {
+  const pending = allMyVouchers
+    .filter(v => !v.deleted && !v.archived && getPrintCount(v) === 0)
+    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+  if (!pending.length) {
+    alert("لا توجد سندات بانتظار الطباعة");
+    return;
+  }
+  document.getElementById("printArea").innerHTML = buildPrintHtml(pending);
+  window.print();
+  markVouchersPrinted(pending);
+  renderModalPendingVouchers();
 }
 
 function printFinalReport() {
@@ -1947,7 +2049,8 @@ function printFinalReport() {
       <td style="font-weight:900; color:#b91c1c;">${esc(v.voucherNo)}</td>
       <td style="font-weight:900;">${esc(v.merchantName || "—")}</td>
       <td style="font-weight:800;">${esc(formatQty(v))}</td>
-      <td>${esc(formatRoute(v))}</td>
+      <td style="font-weight:800;">${esc(formatShortReason(v))}</td>
+      <td>${esc((v.notes && String(v.notes).trim()) ? String(v.notes).trim() : "—")}</td>
     </tr>
   `).join("");
 
@@ -1973,6 +2076,7 @@ function printFinalReport() {
             <th>اسم التاجر</th>
             <th>الكمية</th>
             <th>سبب الإخراج</th>
+            <th>ملاحظة</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -1980,6 +2084,10 @@ function printFinalReport() {
       <div class="rep-footer">
         <span>إجمالي السندات: ${list.length}</span>
         <span>كرتون: ${sumCartons}  •  كيس: ${sumBags}  •  طرد: ${sumParcels}</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:26px; padding-top:14px; border-top:1px dashed #94a3b8; font-size:15px; font-weight:800; color:#0f2942;">
+        <span>اسم المستلم: ____________________________</span>
+        <span>التوقيع: ____________________________</span>
       </div>
     </div>
   `;
@@ -2217,6 +2325,7 @@ function openAddVoucherModal() {
   document.getElementById("vAddStatusMsg").textContent = "";
   renderAddVoucherChips();
   renderMerchantSuggestions();
+  renderModalPendingVouchers();
   document.getElementById("addVoucherModal").style.display = "flex";
   setTimeout(() => document.getElementById("vAddNo").focus(), 50);
 }
@@ -2296,6 +2405,7 @@ async function submitNewVoucher() {
       closeAddVoucherModal();
     } else {
       document.getElementById("vAddNo").value = "";
+      if (document.getElementById("vAddSupCode")) document.getElementById("vAddSupCode").value = "";
       document.getElementById("vAddMerchant").value = "";
       document.getElementById("vAddCartons").value = "";
       document.getElementById("vAddBags").value = "";
@@ -2303,6 +2413,7 @@ async function submitNewVoucher() {
       document.getElementById("vAddNotes").value = "";
       msgEl.style.color = "#107c41";
       msgEl.textContent = `✅ تم حفظ السند #${vNo} ومزامنته`;
+      renderModalPendingVouchers();
       document.getElementById("vAddNo").focus();
     }
   } catch (e) {
