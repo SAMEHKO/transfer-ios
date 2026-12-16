@@ -1868,14 +1868,36 @@ export default {
       if (!allowed.has(file)) {
         return new Response(JSON.stringify({ error: "ملف غير مسموح" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       }
+      const r2Key = `_system/admin_json/${file}`;
       if (request.method === "GET") {
+        if (hasR2(env)) {
+          try {
+            const obj = await env.R2.get(r2Key);
+            if (obj) {
+              const data = await obj.json().catch(() => null);
+              return new Response(JSON.stringify({ data }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+            }
+          } catch (_) {}
+        }
         const res = await ghFetch(env, file);
         if (!res.ok) return new Response(JSON.stringify({ data: null }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
         const data = await res.json().catch(() => null);
+        if (hasR2(env) && data !== null) {
+          try {
+            await env.R2.put(r2Key, JSON.stringify(data), { httpMetadata: { contentType: "application/json; charset=utf-8" } });
+          } catch (_) {}
+        }
         return new Response(JSON.stringify({ data }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
       }
       if (request.method === "POST") {
         const body = await request.json().catch(() => ({}));
+        const serialized = JSON.stringify(body.data);
+        if (hasR2(env)) {
+          try {
+            await env.R2.put(r2Key, serialized, { httpMetadata: { contentType: "application/json; charset=utf-8" } });
+            return new Response(JSON.stringify({ ok: true, storage: "r2" }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+          } catch (_) {}
+        }
         const putRes = await ghPutFile(env, file, toBase64Utf8(JSON.stringify(body.data, null, 2)), `Update ${file} from Windows Admin`);
         return new Response(JSON.stringify({ ok: putRes.ok }), { status: putRes.ok ? 200 : 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       }

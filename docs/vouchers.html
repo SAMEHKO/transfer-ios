@@ -379,6 +379,39 @@
     border-color: #1b384f !important;
   }
 
+
+  /* === Classic Light InfoSoft Buttons === */
+  .action-bar button, .tab-btn, .dots-item {
+    box-shadow: none !important;
+    font-size: 12px !important;
+    padding: 7px 10px !important;
+    border-radius: 3px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0 !important;
+  }
+  .action-bar button {
+    background: linear-gradient(180deg, #f5f1e6 0%, #e1d9c1 100%) !important;
+    color: #1f2937 !important;
+    border: 1px solid #9f967c !important;
+  }
+  .action-bar button:hover {
+    background: #ffffff !important;
+    border-color: #2c5d82 !important;
+  }
+  .action-bar button.btn-primary-classic {
+    background: linear-gradient(180deg, #3c6e93 0%, #2a5371 100%) !important;
+    color: #ffffff !important;
+    border-color: #1d3a50 !important;
+  }
+  .summary-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 12px; }
+  .summary-table th, .summary-table td { border: 1px solid #b5c3cf; padding: 6px 8px; text-align: center; }
+  .summary-table th { background: #dce5ec; color: #0f2942; font-weight: 800; }
+  .summary-table tr:nth-child(even) td { background: #f8fafc; }
+  .summary-kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .summary-kpi { background: #eef3f7; border: 1px solid #9fb3c4; border-radius: 3px; padding: 8px; text-align: center; }
+  .summary-kpi .num { font-size: 18px; font-weight: 900; color: #0f2942; }
+  .summary-kpi .lbl { font-size: 11px; color: #475569; font-weight: 700; }
+
 </style>
 </head>
 <body>
@@ -414,7 +447,7 @@
     </div>
 
     <label class="v-field-lbl">رقم السند (من إنفوسوفت) *</label>
-    <input type="text" id="vAddNo" class="v-input" placeholder="مثال: 10452" style="margin:0;" onkeydown="if(event.key==='Enter') submitNewVoucher()">
+    <input type="text" id="vAddNo" class="v-input" placeholder="مثال: 10452" style="margin:0;" onkeydown="handleVoucherFormEnter(event, 'vAddSupCode')">
 
     <label class="v-field-lbl">من فرع:</label>
     <div id="vAddFromChips" class="chip-row"></div>
@@ -434,7 +467,7 @@
     <div style="display:grid; grid-template-columns:140px 1fr; gap:8px; align-items:end;">
       <div>
         <label class="v-field-lbl">رقم المورد (سريع):</label>
-        <input type="text" id="vAddSupCode" class="v-input" placeholder="مثال: 201543" style="margin:0; text-align:center; font-weight:700;" oninput="onSupCodeSearchInput()">
+        <input type="text" id="vAddSupCode" class="v-input" placeholder="مثال: 201543" style="margin:0; text-align:center; font-weight:700;" oninput="onSupCodeSearchInput()" onkeydown="handleVoucherFormEnter(event, 'vAddCartons')">
       </div>
       <div>
         <label class="v-field-lbl">بحث / كتابة اسم التاجر أو المورد:</label>
@@ -446,20 +479,20 @@
     <div class="v-qty-grid">
       <div>
         <label class="v-field-lbl" style="margin-top:4px;">كرتون</label>
-        <input type="text" inputmode="numeric" id="vAddCartons" class="v-input" placeholder="0" style="margin:0;text-align:center;" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
+        <input type="text" inputmode="numeric" id="vAddCartons" class="v-input" placeholder="0" style="margin:0;text-align:center;" oninput="this.value=this.value.replace(/[^0-9]/g,'')" onkeydown="handleVoucherFormEnter(event, 'vAddBags')">
       </div>
       <div>
         <label class="v-field-lbl" style="margin-top:4px;">كيس</label>
-        <input type="text" inputmode="numeric" id="vAddBags" class="v-input" placeholder="0" style="margin:0;text-align:center;" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
+        <input type="text" inputmode="numeric" id="vAddBags" class="v-input" placeholder="0" style="margin:0;text-align:center;" oninput="this.value=this.value.replace(/[^0-9]/g,'')" onkeydown="handleVoucherFormEnter(event, 'vAddParcels')">
       </div>
       <div>
         <label class="v-field-lbl" style="margin-top:4px;">طرد</label>
-        <input type="text" inputmode="numeric" id="vAddParcels" class="v-input" placeholder="0" style="margin:0;text-align:center;" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
+        <input type="text" inputmode="numeric" id="vAddParcels" class="v-input" placeholder="0" style="margin:0;text-align:center;" oninput="this.value=this.value.replace(/[^0-9]/g,'')" onkeydown="handleVoucherFormEnter(event, 'vAddNotes')">
       </div>
     </div>
 
     <label class="v-field-lbl">ملاحظات (اختياري)</label>
-    <input type="text" id="vAddNotes" class="v-input" placeholder="ملاحظات إضافية" style="margin:0 0 12px;">
+    <input type="text" id="vAddNotes" class="v-input" placeholder="ملاحظات إضافية" style="margin:0 0 12px;" onkeydown="handleVoucherFormEnter(event, 'SAVE')">
 
     <div id="vAddStatusMsg" style="font-size:12px;font-weight:700;margin-bottom:8px;text-align:center;"></div>
     <div style="display:flex;gap:8px;">
@@ -555,23 +588,24 @@
       </div>
     </div>
 
-    <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
-      <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v229)</button>
-      <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
-      <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
-      <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
-      <button class="btn-red" onclick="printAll()">🖨️ طباعة الكل A4</button>
+    <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));">
+      <button class="btn-primary-classic" onclick="openAddVoucherModal()">إضافة سند (F2)</button>
+      <button onclick="openDailySummaryModal()">الملخص اليومي</button>
+      <button onclick="printFinalReport()">التقرير النهائي</button>
+      <button onclick="exportVouchersExcel()">تصدير Excel</button>
+      <button onclick="printAll()">طباعة الكل A4</button>
+      <button onclick="refreshAll()">تحديث</button>
+      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v230)</button>
     </div>
 
     <div class="tabs">
-      <button id="tabActive" class="tab-btn active" onclick="setTab('active')">📋 الحالي (<span id="cntActive">0</span>)</button>
-      <button id="tabArchive" class="tab-btn" onclick="setTab('archive')">📜 الأرشيف (<span id="cntArchive">0</span>)</button>
-      <button id="tabSearch" class="tab-btn" onclick="setTab('search')">🔍 بحث</button>
-      <button id="tabQuick" class="tab-btn" onclick="setTab('quick')">📄 أوراق وفواتير (<span id="cntQuick">0</span>)</button>
-      <button id="tabSheets" class="tab-btn" onclick="setTab('sheets')">📋 أوراق التحويل (<span id="cntSheets">0</span>)</button>
-      <button id="tabPriceReview" class="tab-btn" onclick="setTab('priceReview')">📊 مراجعة الأسعار</button>
-      <button id="tabSendMobile" class="tab-btn" onclick="setTab('sendMobile')">📤 إرسال ملفات للجوال (<span id="cntPcPdfs">0</span>)</button>
+      <button id="tabActive" class="tab-btn active" onclick="setTab('active')">الحالي (<span id="cntActive">0</span>)</button>
+      <button id="tabArchive" class="tab-btn" onclick="setTab('archive')">الأرشيف (<span id="cntArchive">0</span>)</button>
+      <button id="tabSearch" class="tab-btn" onclick="setTab('search')">بحث</button>
+      <button id="tabQuick" class="tab-btn" onclick="setTab('quick')">أوراق وفواتير (<span id="cntQuick">0</span>)</button>
+      <button id="tabSheets" class="tab-btn" onclick="setTab('sheets')">أوراق التحويل (<span id="cntSheets">0</span>)</button>
+      <button id="tabPriceReview" class="tab-btn" onclick="setTab('priceReview')">مراجعة الأسعار</button>
+      <button id="tabSendMobile" class="tab-btn" onclick="setTab('sendMobile')">إرسال للجوال (<span id="cntPcPdfs">0</span>)</button>
     </div>
 
     <div id="activeFilterBar" class="filter-bar" style="display:flex; justify-content:space-between;">
@@ -1782,6 +1816,132 @@ function esc(s) {
 }
 
 
+
+const selectedPrintedIds = new Set();
+
+function handleVoucherFormEnter(ev, nextTarget) {
+  if (ev.key !== "Enter") return;
+  ev.preventDefault();
+  if (nextTarget === "SAVE") {
+    submitNewVoucher();
+    return;
+  }
+  const el = document.getElementById(nextTarget);
+  if (el) { el.focus(); if (typeof el.select === "function") el.select(); }
+}
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "F2") {
+    const authHidden = document.getElementById("authSection")?.style.display === "none";
+    const locked = typeof isVouchLockedScreen === "function" && isVouchLockedScreen();
+    if (authHidden && !locked) {
+      ev.preventDefault();
+      openAddVoucherModal();
+    }
+  }
+});
+
+function togglePrintedSelect(id, checked) {
+  if (checked) selectedPrintedIds.add(id);
+  else selectedPrintedIds.delete(id);
+  renderCards();
+}
+
+function toggleSelectAllPrinted() {
+  const printed = getDisplayedList().filter(v => getPrintCount(v) > 0 && !v.deleted);
+  const allSel = printed.length > 0 && printed.every(v => selectedPrintedIds.has(v.id));
+  if (allSel) printed.forEach(v => selectedPrintedIds.delete(v.id));
+  else printed.forEach(v => selectedPrintedIds.add(v.id));
+  renderCards();
+}
+
+function printSelectedPrintedVouchers() {
+  const list = getDisplayedList().filter(v => selectedPrintedIds.has(v.id) && !v.deleted);
+  if (!list.length) return showVouchAlert("حدد سنداً واحداً على الأقل للطباعة");
+  document.getElementById("printArea").innerHTML = buildPrintHtml(list);
+  window.print();
+  markVouchersPrinted(list);
+}
+
+function deleteSelectedPrintedVouchers() {
+  const ids = Array.from(selectedPrintedIds);
+  if (!ids.length) return showVouchAlert("حدد سنداً واحداً على الأقل للحذف");
+  openConfirmModal("حذف المحدد نهائياً", `هل أنت متأكد من حذف ${ids.length} سند محدد نهائياً؟ لا يمكن التراجع.`, () => {
+    voucherAction("bulk_delete_archive", "", { ids });
+    selectedPrintedIds.clear();
+  });
+}
+
+function computeDailySummaryData() {
+  const todayKey = new Date().toLocaleDateString("en-CA");
+  const todayList = allMyVouchers.filter(v => {
+    if (v.deleted) return false;
+    const d = new Date(Number(v.createdAt || 0)).toLocaleDateString("en-CA");
+    return d === todayKey;
+  });
+  const byBranch = {};
+  const byUser = {};
+  let totalCartons = 0, totalBags = 0, totalParcels = 0;
+  for (const v of todayList) {
+    const c = Number(v.cartons || 0), b = Number(v.bags || 0), p = Number(v.parcels || 0);
+    totalCartons += c; totalBags += b; totalParcels += p;
+    const br = formatBranch(v.fromBranch || "غير محدد");
+    if (!byBranch[br]) byBranch[br] = { count: 0, cartons: 0, bags: 0, parcels: 0 };
+    byBranch[br].count++; byBranch[br].cartons += c; byBranch[br].bags += b; byBranch[br].parcels += p;
+    const usr = String(v.createdBy || "مستخدم").trim();
+    if (!byUser[usr]) byUser[usr] = { count: 0, cartons: 0, bags: 0, parcels: 0 };
+    byUser[usr].count++; byUser[usr].cartons += c; byUser[usr].bags += b; byUser[usr].parcels += p;
+  }
+  return { todayKey, total: todayList.length, totalCartons, totalBags, totalParcels, byBranch, byUser };
+}
+
+function buildDailySummaryHtml(s) {
+  const brRows = Object.entries(s.byBranch).map(([k, r]) =>
+    `<tr><td style="font-weight:700;">${esc(k)}</td><td>${r.count}</td><td>${r.cartons}</td><td>${r.bags}</td><td>${r.parcels}</td></tr>`
+  ).join("") || `<tr><td colspan="5">لا توجد سندات مسجلة اليوم</td></tr>`;
+  const usRows = Object.entries(s.byUser).map(([k, r]) =>
+    `<tr><td style="font-weight:700;">${esc(k)}</td><td>${r.count}</td><td>${r.cartons}</td><td>${r.bags}</td><td>${r.parcels}</td></tr>`
+  ).join("") || `<tr><td colspan="5">لا توجد سندات مسجلة اليوم</td></tr>`;
+  return `
+    <div class="summary-kpi-row">
+      <div class="summary-kpi"><div class="num">${s.total}</div><div class="lbl">سندات اليوم</div></div>
+      <div class="summary-kpi"><div class="num">${s.totalCartons}</div><div class="lbl">كرتون</div></div>
+      <div class="summary-kpi"><div class="num">${s.totalBags}</div><div class="lbl">كيس</div></div>
+      <div class="summary-kpi"><div class="num">${s.totalParcels}</div><div class="lbl">طرد</div></div>
+    </div>
+    <h4 style="margin:8px 0 4px;color:#0f2942;">حسب الفرع</h4>
+    <table class="summary-table"><thead><tr><th>الفرع</th><th>عدد السندات</th><th>كرتون</th><th>كيس</th><th>طرد</th></tr></thead><tbody>${brRows}</tbody></table>
+    <h4 style="margin:8px 0 4px;color:#0f2942;">حسب المستخدم</h4>
+    <table class="summary-table"><thead><tr><th>المستخدم</th><th>عدد السندات</th><th>كرتون</th><th>كيس</th><th>طرد</th></tr></thead><tbody>${usRows}</tbody></table>
+  `;
+}
+
+function openDailySummaryModal() {
+  const s = computeDailySummaryData();
+  document.getElementById("dailySummaryTitle").textContent = `الملخص اليومي للمشرف — ${s.todayKey}`;
+  document.getElementById("dailySummaryContent").innerHTML = buildDailySummaryHtml(s);
+  document.getElementById("dailySummaryModal").style.display = "flex";
+}
+function closeDailySummaryModal() {
+  document.getElementById("dailySummaryModal").style.display = "none";
+}
+function printDailySummary() {
+  const s = computeDailySummaryData();
+  document.getElementById("printArea").innerHTML = `<div class="report-page"><h2 style="text-align:center;color:#0f2942;">الملخص اليومي للسندات — ${esc(s.todayKey)}</h2>${buildDailySummaryHtml(s)}</div>`;
+  window.print();
+}
+function exportDailySummaryCsv() {
+  const s = computeDailySummaryData();
+  const lines = [["القسم", "الاسم", "عدد السندات", "كرتون", "كيس", "طرد"]];
+  for (const [k, r] of Object.entries(s.byBranch)) lines.push(["فرع", k, r.count, r.cartons, r.bags, r.parcels]);
+  for (const [k, r] of Object.entries(s.byUser)) lines.push(["مستخدم", k, r.count, r.cartons, r.bags, r.parcels]);
+  const csv = "\uFEFF" + lines.map(row => row.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+  a.download = `daily_summary_${s.todayKey}.csv`;
+  a.click();
+}
+
 function showVouchAlert(msg) {
   const m = document.getElementById("vouchAlertModal");
   const t = document.getElementById("vouchAlertMsg");
@@ -1949,11 +2109,15 @@ function renderCards() {
       else badgeHtml = `<span class="v-badge badge-active">حالي</span>`;
     }
     const pCnt = getPrintCount(v);
+    const isPrintedChecked = selectedPrintedIds.has(v.id);
     const printStatusHtml = pCnt > 0
-      ? `<div class="v-print-status v-print-done">✅ تم الطباعة (${pCnt === 1 ? "مرة واحدة" : pCnt + " مرات"})</div>`
-      : `<div class="v-print-status v-print-wait">⏳ لم يُطبع بعد</div>`;
+      ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <div class="v-print-status v-print-done">تم الطباعة (${pCnt === 1 ? "مرة واحدة" : pCnt + " مرات"})</div>
+          ${activeTab === "active" && !v.deleted ? `<label style="display:flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:#0f2942;cursor:pointer;"><input type="checkbox" ${isPrintedChecked ? "checked" : ""} onchange="togglePrintedSelect('${esc(v.id)}', this.checked)" style="width:15px;height:15px;cursor:pointer;" /> تحديد</label>` : ""}
+        </div>`
+      : `<div class="v-print-status v-print-wait">لم يُطبع بعد</div>`;
     return `
-      <div class="v-card ${v.deleted ? "is-deleted" : (pCnt > 0 ? "is-printed" : "")}">
+      <div class="v-card ${v.deleted ? "is-deleted" : (pCnt > 0 ? "is-printed" : "")}" style="${isPrintedChecked ? "border:2px solid #2c5d82 !important; background:#e8f0f6 !important;" : ""}">
         ${printStatusHtml}
         <div class="v-top">
           <span class="v-no">سند #${esc(v.voucherNo)}</span>
@@ -1979,7 +2143,17 @@ function renderCards() {
     const printed = list.filter(v => getPrintCount(v) > 0);
     let html = unprinted.map(buildCardHtml).join("");
     if (printed.length > 0) {
-      html += `<div style="grid-column:1/-1; display:flex; align-items:center; gap:10px; margin:14px 0 6px; color:#166534; font-weight:800; font-size:13px;"><div style="flex:1; height:2px; background:#22c55e;"></div><span>✅ سندات تمت طباعتها (${printed.length})</span><div style="flex:1; height:2px; background:#22c55e;"></div></div>`;
+      const selCount = printed.filter(x => selectedPrintedIds.has(x.id)).length;
+      const allPrintedSel = selCount === printed.length && printed.length > 0;
+      html += `<div style="grid-column:1/-1; display:flex; align-items:center; gap:10px; margin:14px 0 6px; color:#166534; font-weight:800; font-size:13px;"><div style="flex:1; height:2px; background:#22c55e;"></div><span>سندات تمت طباعتها (${printed.length})</span><div style="flex:1; height:2px; background:#22c55e;"></div></div>`;
+      html += `<div style="grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#eef2e6; border:1px solid #9ab08a; border-radius:4px; padding:7px 10px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <button type="button" class="btn-light" style="padding:5px 10px; font-size:11.5px;" onclick="toggleSelectAllPrinted()">${allPrintedSel ? "إلغاء تحديد الكل" : "تحديد الكل"}</button>
+          ${selCount > 0 ? `<button type="button" class="btn-navy" style="padding:5px 10px; font-size:11.5px;" onclick="printSelectedPrintedVouchers()">طباعة المحدد (${selCount})</button>` : ""}
+          ${selCount > 0 ? `<button type="button" class="btn-red" style="padding:5px 10px; font-size:11.5px;" onclick="deleteSelectedPrintedVouchers()">حذف المحدد نهائياً (${selCount})</button>` : ""}
+        </div>
+        <span style="font-size:11px; font-weight:700; color:#334155;">المحدد: ${selCount} / ${printed.length}</span>
+      </div>`;
       html += printed.map(buildCardHtml).join("");
     }
     grid.innerHTML = html;
@@ -2772,6 +2946,21 @@ function hardRefreshVouchPage() {
   <div class="lock-card" style="max-width:380px;text-align:center;padding:20px 18px;">
     <div id="vouchAlertMsg" style="font-size:15px;font-weight:800;color:#0f2942;line-height:1.6;margin-bottom:16px;white-space:pre-line;"></div>
     <button type="button" id="vouchAlertOkBtn" class="btn-navy" style="min-width:110px;padding:8px 20px;font-size:14px;" onclick="closeVouchAlert()">موافق</button>
+  </div>
+</div>
+
+
+<div id="dailySummaryModal" class="lock-overlay" style="display:none;overflow-y:auto;z-index:9990;" onclick="if(event.target===this) closeDailySummaryModal()">
+  <div class="lock-card" style="max-width:720px;text-align:right;max-height:90vh;overflow-y:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #cbd5e1;padding-bottom:8px;margin-bottom:10px;">
+      <h3 id="dailySummaryTitle" style="margin:0;color:#0f2942;font-size:16px;">الملخص اليومي للمشرف</h3>
+      <button type="button" class="btn-light" style="padding:4px 10px;font-size:12px;" onclick="closeDailySummaryModal()">إغلاق</button>
+    </div>
+    <div id="dailySummaryContent"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end;">
+      <button type="button" class="btn-green" style="padding:7px 14px;font-size:12px;" onclick="exportDailySummaryCsv()">تصدير Excel</button>
+      <button type="button" class="btn-navy" style="padding:7px 14px;font-size:12px;" onclick="printDailySummary()">طباعة الملخص</button>
+    </div>
   </div>
 </div>
 

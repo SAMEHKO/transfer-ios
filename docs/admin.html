@@ -233,6 +233,34 @@
     .btn-blue, .btn-navy { background: linear-gradient(180deg, #386b91 0%, #264f6e 100%) !important; }
     .btn-red { background: linear-gradient(180deg, #b83232 0%, #8e2121 100%) !important; }
 
+  
+    /* === Classic Light InfoSoft Sidebar Buttons === */
+    .sidebar {
+      background: #e4dec9 !important;
+      border-left: 1px solid #a89f84 !important;
+      padding: 8px !important;
+    }
+    .nav-btn {
+      background: linear-gradient(180deg, #f5f1e6 0%, #e5dec7 100%) !important;
+      border: 1px solid #b5ac93 !important;
+      border-radius: 3px !important;
+      color: #1f2937 !important;
+      font-size: 12.5px !important;
+      font-weight: 700 !important;
+      padding: 7px 10px !important;
+      margin-bottom: 4px !important;
+      box-shadow: none !important;
+    }
+    .nav-btn:hover {
+      background: #ffffff !important;
+      border-color: #2c5d82 !important;
+    }
+    .nav-btn.active {
+      background: linear-gradient(180deg, #3c6e93 0%, #27506f 100%) !important;
+      color: #ffffff !important;
+      border-color: #1b384f !important;
+    }
+
   </style>
 </head>
 <body>
@@ -2534,15 +2562,43 @@ async function deleteAllBatches() {
 }
 
 const PERM_FLAGS = [
-  ["isFrozen", "🔒 تجميد الجهاز", true], ["allowInventory", "📦 عرض المخزون", false],
-  ["allowInventoryUpload", "📤 رفع المخزون", false], ["allowInventoryDelete", "🗑️ حذف الموديلات والأصناف", false],
-  ["allowBranchVouchers", "📑 سندات الفروع", false], ["allowTransferTab", "📋 ورقة التحويل", false],
-  ["allowWhatsAppShare", "📲 فواتير الواتساب", false], ["allowCost", "💰 التكلفة", false],
-  ["allowSupplier", "🏢 المورد", false], ["allowShowItemImages", "🖼️ الصور", false],
-  ["allowPhotoUpload", "📷 إضافة صور", false]
+  ["isFrozen", "تجميد الجهاز", true],
+  ["allowInventory", "عرض المخزون", false],
+  ["allowInventoryUpload", "رفع المخزون", false],
+  ["allowInventoryDelete", "حذف الموديلات والأصناف", false],
+  ["allowBranchVouchers", "سندات الفروع", false],
+  ["allowTransferTab", "ورقة التحويل", false],
+  ["allowWhatsAppShare", "فواتير الواتساب والطباعة", false],
+  ["allowCost", "إظهار التكلفة", false],
+  ["allowSupplier", "إظهار المورد", false],
+  ["allowShowItemImages", "عرض الصور", false],
+  ["allowPhotoUpload", "إضافة صور", false]
 ];
-async function deleteEmployeeAccount(deviceId, label) {
-  if (!confirm(`⚠️ تحذير: هل أنت متأكد من حذف حساب "${label}" (${deviceId}) نهائياً؟\n\nسيتم إزالة جميع بياناته وحذف المخزون من جواله مع إظهار رسالة حذف الحساب نهائياً.`)) return;
+
+let pendingDeleteDevId = "";
+let pendingDeleteDevLabel = "";
+let editingPermDevIdx = -1;
+
+function closeAdminConfirmDel() {
+  document.getElementById("adminConfirmDelModal").style.display = "none";
+  pendingDeleteDevId = "";
+  pendingDeleteDevLabel = "";
+}
+
+function deleteEmployeeAccount(deviceId, label) {
+  pendingDeleteDevId = deviceId;
+  pendingDeleteDevLabel = label;
+  document.getElementById("adminConfirmDelMsg").textContent =
+    `هل أنت متأكد من حذف الحساب "${label}" (${deviceId}) نهائياً؟ سيتم مسح بياناته وإيقاف وصوله فوراً ولا يمكن التراجع.`;
+  document.getElementById("adminConfirmDelYesBtn").onclick = confirmDeleteEmployeeAccountNow;
+  document.getElementById("adminConfirmDelModal").style.display = "flex";
+}
+
+async function confirmDeleteEmployeeAccountNow() {
+  const deviceId = pendingDeleteDevId;
+  const label = pendingDeleteDevLabel;
+  if (!deviceId) return;
+  closeAdminConfirmDel();
   const res = await fetch(`${WORKER_URL}/admin-delete-account`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
@@ -2550,11 +2606,45 @@ async function deleteEmployeeAccount(deviceId, label) {
   });
   const d = await res.json().catch(() => ({}));
   if (res.ok) {
-    alert(`✅ تم حذف حساب "${label}" نهائياً وإرسال أمر مسح البيانات لجواله.`);
+    setMsg("devsStatus", `تم حذف الحساب "${label}" نهائياً`, "ok");
     loadDevices();
   } else {
-    alert(d.error || "❌ تعذر حذف الحساب");
+    setMsg("devsStatus", d.error || "تعذر حذف الحساب", "err");
   }
+}
+
+function openPermModal(idx) {
+  const d = allDevices[idx];
+  if (!d) return;
+  editingPermDevIdx = idx;
+  document.getElementById("adminPermModalTitle").textContent = `تعديل الصلاحيات للحساب: ${d.label || d.deviceId}`;
+  const body = document.getElementById("adminPermModalBody");
+  body.innerHTML = PERM_FLAGS.map(([key, label, isDanger]) => {
+    const val = key === "allowWhatsAppShare" ? (d[key] !== undefined ? !!d[key] : !(d.deviceId || "").startsWith("STF-")) : !!d[key];
+    return `<label style="display:flex;align-items:center;justify-content:space-between;background:#fff;border:1px solid #cbd5e1;border-radius:3px;padding:7px 10px;cursor:pointer;font-size:13px;font-weight:700;color:${isDanger ? "#8e2121" : "#111827"};">
+      <span>${esc(label)}</span>
+      <input type="checkbox" ${val ? "checked" : ""} onchange="setDevFlag(${idx}, '${key}', this.checked)" style="width:17px;height:17px;cursor:pointer;" />
+    </label>`;
+  }).join("");
+  document.getElementById("adminPermModal").style.display = "flex";
+}
+
+function closePermModal() {
+  document.getElementById("adminPermModal").style.display = "none";
+  editingPermDevIdx = -1;
+}
+
+function setDevFlag(idx, key, checked) {
+  const d = allDevices[idx];
+  if (!d) return;
+  d[key] = !!checked;
+  if (key === "allowCost" || key === "allowSupplier") d.allowCostAndSupplier = !!(d.allowCost || d.allowSupplier);
+}
+
+async function savePermModalAndClose() {
+  closePermModal();
+  await saveDevicesToCloud();
+  renderDevices();
 }
 
 async function loadDevices() {
@@ -2566,13 +2656,24 @@ async function loadDevices() {
 function renderDevices() {
   const q = (document.getElementById("devSearchInput").value || "").trim().toLowerCase();
   const filtered = allDevices.filter(d => !q || (d.deviceId || "").toLowerCase().includes(q) || (d.label || "").toLowerCase().includes(q));
+  if (!filtered.length) {
+    document.getElementById("devicesContainer").innerHTML = `<div class="card" style="padding:14px;text-align:center;color:#475569;">لا توجد حسابات مطابقة.</div>`;
+    return;
+  }
+  const roleLabel = (r) => r === "accountant" ? "محاسب" : (r === "web" ? "ويب" : (r === "admin" ? "مشرف" : "موظف"));
   document.getElementById("devicesContainer").innerHTML = filtered.map(d => {
     const idx = allDevices.indexOf(d);
-    const chips = PERM_FLAGS.map(([key, label, isDanger]) => {
-      const val = key === "allowWhatsAppShare" ? (d[key] !== undefined ? !!d[key] : !(d.deviceId || "").startsWith("STF-")) : !!d[key];
-      return `<div class="perm-chip ${val ? "on" : "off"}" style="${isDanger && val ? "background:#fee2e2;border-color:#f87171;color:#991b1b;" : ""}" onclick="toggleDevFlag(${idx}, '${key}')"><span>${label}</span><span>${val ? "✅" : "✖"}</span></div>`;
-    }).join("");
-    return `<div class="card" style="padding:12px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;"><div><strong>${esc(d.label || d.deviceId)} (${esc(d.deviceId)})</strong> <span class="chip">${esc(d.deviceRole || "employee")}</span></div><button class="btn btn-red" style="padding:4px 10px;font-size:11px;" onclick="deleteEmployeeAccount('${esc(d.deviceId)}', '${esc(d.label || d.deviceId)}')">🗑️ حذف الحساب نهائياً</button></div><div class="perm-grid">${chips}</div></div>`;
+    const frozenNote = d.isFrozen ? ` — <span style="color:#8e2121;font-weight:800;">مجمد</span>` : "";
+    return `<div class="card" style="padding:8px 12px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#f8fafc;border:1px solid #a89f84;border-radius:3px;">
+      <div style="font-size:13px;color:#111827;">
+        <strong>${esc(d.label || d.deviceId)}</strong>
+        <span style="color:#475569;font-size:12px;"> (${esc(roleLabel(d.deviceRole || "employee"))})</span>${frozenNote}
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn btn-light" style="padding:5px 12px;font-size:12px;" onclick="openPermModal(${idx})">تعديل الصلاحيات</button>
+        <button type="button" class="btn btn-red" style="padding:5px 10px;font-size:12px;" onclick="deleteEmployeeAccount('${esc(d.deviceId)}', '${esc(d.label || d.deviceId)}')">حذف</button>
+      </div>
+    </div>`;
   }).join("");
 }
 function toggleDevFlag(idx, key) {
@@ -2691,5 +2792,31 @@ startQrLogin();
     <div id="sessionLockModalMsg" class="msg hidden"></div>
   </div>
 </div>
+
+<div id="adminPermModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9990; align-items:center; justify-content:center; padding:16px;" onclick="if(event.target===this) closePermModal()">
+  <div style="background:#f8fafc; border:2px solid #2c5d82; border-radius:4px; width:100%; max-width:440px; max-height:88vh; display:flex; flex-direction:column; box-shadow:0 8px 24px rgba(0,0,0,0.28);">
+    <div style="background:#2c5d82; color:#fff; padding:10px 14px; font-weight:800; font-size:14px; display:flex; justify-content:space-between; align-items:center;">
+      <span id="adminPermModalTitle">تعديل الصلاحيات للحساب</span>
+      <button type="button" onclick="closePermModal()" style="background:transparent;border:0;color:#fff;font-size:16px;font-weight:800;cursor:pointer;">×</button>
+    </div>
+    <div id="adminPermModalBody" style="padding:12px 14px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;"></div>
+    <div style="padding:10px 14px; background:#e8e1cc; border-top:1px solid #a89f84; display:flex; gap:8px; justify-content:flex-end;">
+      <button type="button" class="btn btn-light" style="padding:6px 14px; font-size:12px;" onclick="closePermModal()">إغلاق</button>
+      <button type="button" class="btn btn-blue" style="padding:6px 16px; font-size:12px;" onclick="savePermModalAndClose()">حفظ الصلاحيات</button>
+    </div>
+  </div>
+</div>
+
+<div id="adminConfirmDelModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.58); z-index:9995; align-items:center; justify-content:center; padding:16px;" onclick="if(event.target===this) closeAdminConfirmDel()">
+  <div style="background:#f8fafc; border:2px solid #8e2121; border-radius:4px; width:100%; max-width:380px; box-shadow:0 8px 24px rgba(0,0,0,0.3);">
+    <div style="background:#8e2121; color:#fff; padding:10px 14px; font-weight:800; font-size:14px;">تأكيد حذف الحساب</div>
+    <div id="adminConfirmDelMsg" style="padding:14px; font-size:13px; color:#111827; line-height:1.6;"></div>
+    <div style="padding:10px 14px; background:#e8e1cc; border-top:1px solid #a89f84; display:flex; gap:8px; justify-content:flex-end;">
+      <button type="button" class="btn btn-light" style="padding:6px 14px; font-size:12px;" onclick="closeAdminConfirmDel()">إلغاء</button>
+      <button type="button" id="adminConfirmDelYesBtn" class="btn btn-red" style="padding:6px 16px; font-size:12px;">نعم، حذف نهائي</button>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>
