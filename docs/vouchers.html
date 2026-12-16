@@ -293,6 +293,9 @@
   .v-field-lbl { font-size: 12px; font-weight: 800; color: #0f2942; margin: 8px 0 4px; display: block; text-align: right; }
   .v-input { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; text-align: right; }
   .v-qty-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
 </style>
 </head>
 <body>
@@ -359,15 +362,15 @@
     <div class="v-qty-grid">
       <div>
         <label class="v-field-lbl" style="margin-top:4px;">كرتون</label>
-        <input type="number" min="0" id="vAddCartons" class="v-input" placeholder="0" style="margin:0;text-align:center;">
+        <input type="text" inputmode="numeric" id="vAddCartons" class="v-input" placeholder="0" style="margin:0;text-align:center;" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
       </div>
       <div>
         <label class="v-field-lbl" style="margin-top:4px;">كيس</label>
-        <input type="number" min="0" id="vAddBags" class="v-input" placeholder="0" style="margin:0;text-align:center;">
+        <input type="text" inputmode="numeric" id="vAddBags" class="v-input" placeholder="0" style="margin:0;text-align:center;" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
       </div>
       <div>
         <label class="v-field-lbl" style="margin-top:4px;">طرد</label>
-        <input type="number" min="0" id="vAddParcels" class="v-input" placeholder="0" style="margin:0;text-align:center;">
+        <input type="text" inputmode="numeric" id="vAddParcels" class="v-input" placeholder="0" style="margin:0;text-align:center;" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
       </div>
     </div>
 
@@ -462,7 +465,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v221)</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v222)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
