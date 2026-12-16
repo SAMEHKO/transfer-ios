@@ -393,7 +393,7 @@
           <button class="sb-item" data-view="viewInvUpload" onclick="openView('viewInvUpload', this); if(vaultUnlocked) loadBatches()">☁️ رفع / دمج ونشر المخزون</button>
           <button class="sb-item" data-view="viewDevices" onclick="openView('viewDevices', this); if(vaultUnlocked) loadDevices()">👥 الأجهزة والصلاحيات</button>
           <button class="sb-item" data-view="viewInbox" onclick="openView('viewInbox', this); loadInboxSheets()">📥 أوراق العمل المجمعة</button>
-          <button class="sb-item" data-view="viewReports" onclick="openView('viewReports', this); loadReportsAndHelp()">📊 التقارير ورسائل الدعم</button>
+          <button class="sb-item" data-view="viewReports" onclick="openView('viewReports', this); loadReportsAndHelp()">التقارير والإحصاء (الأجهزة المرتبطة)</button>
           <button class="sb-item" data-view="viewBroadcast" onclick="openView('viewBroadcast', this); loadBroadcast()">📢 إرسال تعميم للأجهزة</button>
           <button class="sb-item" data-view="viewSecurity" onclick="openView('viewSecurity', this)">🛡️ الأمان والقفل التلقائي</button>
         </div>
@@ -809,6 +809,16 @@
 
       <!-- 18. VIEW: REPORTS & HELP -->
       <section id="viewReports" class="view-pane hidden">
+        <div class="card" style="margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0; color:#1e293b; font-size:15px;">إحصاء الأجهزة المرتبطة لكل حساب</h3>
+              <div id="linkedSessionsSummary" style="font-size:12px; color:#475569; margin-top:2px;">جاري التحميل...</div>
+            </div>
+            <button type="button" class="btn btn-ghost" style="padding:6px 12px; font-size:12px;" onclick="loadLinkedSessionsStats()">تحديث</button>
+          </div>
+          <div id="linkedSessionsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
         <div class="grid-2">
           <div class="card">
             <h3 style="color:var(--navy); margin-bottom:8px;">📊 التقارير المحفوظة</h3>
@@ -1157,7 +1167,7 @@ function startSessionHeartbeat() {
         headers: { "X-Admin-Session": adminSessionToken }
       });
       if (res.status === 403) {
-        lockNow("🔌 تم تسجيل الخروج وإلغاء الربط من تطبيق الجوال");
+        lockNow("🔌 تم تسجيل الخروج وإلغاء الربط من تطبيق الجوال", true);
       }
     } catch (_) {}
   }, 6000);
@@ -1202,8 +1212,49 @@ async function saveNewSessionLockPass() {
   });
   const d = await res.json().catch(() => ({}));
   if (!res.ok) return setMsg("sessionLockModalMsg", d.error || "❌ فشل الحفظ", "err");
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(p1));
+    const h = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("adm_session_lock_hash", h);
+  } catch (_) {
+    localStorage.setItem("adm_session_lock_hash", "raw:" + btoa(unescape(encodeURIComponent(p1))));
+  }
   localStorage.setItem("cpc_has_lock_pass", "1");
   document.getElementById("setLockPassModal").classList.add("hidden");
+}
+
+async function unlockTempLock() {
+  const inp = document.getElementById("admUnlockInput");
+  const errEl = document.getElementById("admUnlockErr");
+  const val = (inp ? inp.value : "").trim();
+  if (!val) { if (errEl) errEl.textContent = "❌ أدخل كلمة المرور المؤقتة"; return; }
+  const saved = localStorage.getItem("adm_session_lock_hash") || "";
+  if (!saved) {
+    // Fallback: verify against server via lock unlock endpoint if no local hash
+    if (errEl) errEl.textContent = "❌ لا توجد كلمة مرور محفوظة — سجّل خروجاً ثم ادخل من جديد";
+    return;
+  }
+  let ok = false;
+  if (saved.startsWith("raw:")) {
+    ok = (saved === "raw:" + btoa(unescape(encodeURIComponent(val))));
+  } else {
+    try {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(val));
+      const h = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+      ok = (h === saved);
+    } catch (_) {}
+  }
+  if (!ok) {
+    if (errEl) errEl.textContent = "❌ كلمة المرور المؤقتة غير صحيحة";
+    if (inp) { inp.value = ""; inp.focus(); }
+    return;
+  }
+  if (errEl) errEl.textContent = "";
+  if (inp) inp.value = "";
+  const ov = document.getElementById("admTempLockOverlay");
+  if (ov) { ov.classList.add("hidden"); ov.style.display = "none"; }
+  idleSecondsLeft = lockMinutes * 60;
+  startIdleLoop();
 }
 
 async function logoutAndUnlink() {
@@ -1220,13 +1271,30 @@ async function logoutAndUnlink() {
   lockNow("🚪 تم تسجيل الخروج وإلغاء الارتباط — للعودة أدخل رمز الجهاز أو امسح باركود QR", true);
 }
 function lockNow(reason, isLogout) {
+  // Temporary lock: keep session alive and show temp lock password overlay!
+  if (!isLogout && adminSessionToken && localStorage.getItem("adm_session_lock_hash")) {
+    if (idleInterval) clearInterval(idleInterval);
+    const ov = document.getElementById("admTempLockOverlay");
+    const rs = document.getElementById("admTempLockReason");
+    const errEl = document.getElementById("admUnlockErr");
+    const inp = document.getElementById("admUnlockInput");
+    if (rs) rs.textContent = reason || "أدخل كلمة المرور المؤقتة للمتابعة";
+    if (errEl) errEl.textContent = "";
+    if (inp) inp.value = "";
+    if (ov) { ov.classList.remove("hidden"); ov.style.display = "flex"; }
+    setTimeout(() => { if (inp) inp.focus(); }, 60);
+    return;
+  }
   adminSessionToken = "";
   vaultUnlocked = false;
   if (idleInterval) clearInterval(idleInterval);
   if (sessionCheckTimer) clearInterval(sessionCheckTimer);
+  const ov = document.getElementById("admTempLockOverlay");
+  if (ov) { ov.classList.add("hidden"); ov.style.display = "none"; }
   if (isLogout) {
     localStorage.removeItem("cpc_pc_linked");
     localStorage.removeItem("cpc_has_lock_pass");
+    localStorage.removeItem("adm_session_lock_hash");
     localStorage.removeItem("adm_vault_hash");
     const modal = document.getElementById("setLockPassModal");
     if (modal) modal.classList.add("hidden");
@@ -1235,7 +1303,7 @@ function lockNow(reason, isLogout) {
   }
   document.getElementById("appScreen").classList.add("hidden");
   document.getElementById("loginScreen").classList.remove("hidden");
-  document.getElementById("adminPassInput").value = "";
+  const passEl = document.getElementById("adminPassInput"); if (passEl) passEl.value = "";
   const _otpBox = document.getElementById("otpVerifyBox"); if (_otpBox) _otpBox.classList.add("hidden");
   const _otpIn = document.getElementById("appOtpInput"); if (_otpIn) _otpIn.value = "";
   setLoginMode(true);
@@ -2660,7 +2728,120 @@ async function loadInboxSheets() {
   `).join("") : "<div style='color:var(--muted)'>لا توجد أوراق مجمعة</div>";
 }
 
+let pendingRevokeSid = "";
+let pendingRevokeLabel = "";
+
+function closeRevokeSessionModal() {
+  pendingRevokeSid = "";
+  pendingRevokeLabel = "";
+  const m = document.getElementById("revokeSessionConfirmModal");
+  if (m) { m.classList.add("hidden"); m.style.display = "none"; }
+}
+
+function askRevokeLinkedSession(sid, desc) {
+  pendingRevokeSid = String(sid || "");
+  pendingRevokeLabel = String(desc || "هذا الجهاز");
+  const txt = document.getElementById("revokeSessionConfirmText");
+  if (txt) txt.textContent = `هل أنت متأكد من إلغاء ربط (${pendingRevokeLabel})؟ سيتم تسجيل خروجه فوراً من الحاسوب.`;
+  const m = document.getElementById("revokeSessionConfirmModal");
+  if (m) { m.classList.remove("hidden"); m.style.display = "flex"; }
+}
+
+async function confirmRevokeLinkedSession() {
+  if (!pendingRevokeSid) return closeRevokeSessionModal();
+  const btn = document.getElementById("revokeSessionConfirmBtn");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-revoke`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+      body: JSON.stringify({ sid: pendingRevokeSid, isAdminApp: true })
+    });
+    if (res.ok) {
+      closeRevokeSessionModal();
+      await loadLinkedSessionsStats();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      alert(d.error || "تعذر إلغاء الربط");
+    }
+  } catch (_) {
+    alert("تعذر الاتصال بالسيرفر");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function loadLinkedSessionsStats() {
+  const sumEl = document.getElementById("linkedSessionsSummary");
+  const listEl = document.getElementById("linkedSessionsList");
+  if (!listEl) return;
+  if (sumEl) sumEl.textContent = "جاري تحديث الأجهزة المرتبطة...";
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-sessions?isAdminApp=1&t=${Date.now()}`, {
+      headers: { "X-Admin-Session": adminSessionToken }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (sumEl) sumEl.textContent = data.error || "تعذر تحميل الجلسات النشطة";
+      listEl.innerHTML = "";
+      return;
+    }
+    const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+    const grouped = new Map();
+    sessions.forEach(s => {
+      const key = String(s.ownerId || "UNKNOWN").toUpperCase();
+      if (!grouped.has(key)) {
+        grouped.set(key, { ownerId: key, ownerName: s.ownerName || key, items: [] });
+      }
+      grouped.get(key).items.push(s);
+    });
+    const groups = Array.from(grouped.values()).sort((a, b) => b.items.length - a.items.length);
+    if (sumEl) {
+      const multiCount = groups.filter(g => g.items.length > 1).length;
+      sumEl.textContent = `الحسابات المرتبطة الآن: ${groups.length} | إجمالي الجلسات النشطة: ${sessions.length}` + (multiCount > 0 ? ` | تنبيه: ${multiCount} حساب مرتبط بأكثر من جهاز` : "");
+    }
+    if (groups.length === 0) {
+      listEl.innerHTML = `<div style="padding:10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:12px; color:#64748b;">لا توجد أجهزة حاسوب أو ويب مرتبطة حالياً.</div>`;
+      return;
+    }
+    listEl.innerHTML = groups.map(g => {
+      const isMulti = g.items.length > 1;
+      const badgeBg = isMulti ? "#fef2f2" : "#f0ede5";
+      const badgeBorder = isMulti ? "#fecaca" : "#94a3b8";
+      const badgeColor = isMulti ? "#991b1b" : "#1e293b";
+      const rows = g.items.map(s => {
+        const when = s.createdAt ? new Date(s.createdAt).toLocaleString("ar-SA") : "";
+        const devLabel = s.label || "كمبيوتر / ويب";
+        const pcShort = s.pcId ? ` — ${s.pcId}` : "";
+        const safeSid = esc(s.sid || "");
+        const safeDesc = esc(`${g.ownerName} - ${devLabel}`);
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:7px 10px; background:#ffffff; border:1px solid #e2e8f0; border-radius:4px;">
+            <div style="font-size:12px; color:#1e293b;">
+              <div style="font-weight:700;">${esc(devLabel)}<span style="font-weight:400; color:#64748b;">${esc(pcShort)}</span></div>
+              ${when ? `<div style="font-size:11px; color:#64748b;">وقت الربط: ${esc(when)}</div>` : ""}
+            </div>
+            <button type="button" style="padding:4px 10px; font-size:11px; font-weight:700; color:#991b1b; background:#fef2f2; border:1px solid #fecaca; border-radius:4px; cursor:pointer;" onclick="askRevokeLinkedSession('${safeSid}', '${safeDesc}')">إلغاء الربط</button>
+          </div>
+        `;
+      }).join("");
+      return `
+        <div style="border:1px solid ${isMulti ? '#fca5a5' : '#cbd5e1'}; background:#f8fafc; border-radius:6px; padding:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+            <div style="font-size:13px; font-weight:700; color:#1e293b;">${esc(g.ownerName)} <span style="font-size:11px; font-weight:400; color:#64748b;">(${esc(g.ownerId)})</span></div>
+            <span style="font-size:11px; font-weight:700; padding:2px 8px; border-radius:4px; background:${badgeBg}; border:1px solid ${badgeBorder}; color:${badgeColor};">عدد الأجهزة المرتبطة: ${g.items.length}</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:5px;">${rows}</div>
+        </div>
+      `;
+    }).join("");
+  } catch (_) {
+    if (sumEl) sumEl.textContent = "تعذر الاتصال بالسيرفر";
+  }
+}
+
 async function loadReportsAndHelp() {
+  loadLinkedSessionsStats();
   const [r1, r2] = await Promise.all([
     fetch(`${WORKER_URL}/admin-json?file=reports.json`, { headers: { "X-Admin-Session": adminSessionToken } }).then(r => r.json()).catch(() => ({})),
     fetch(`${WORKER_URL}/admin-json?file=help_messages.json`, { headers: { "X-Admin-Session": adminSessionToken } }).then(r => r.json()).catch(() => ({}))
@@ -2768,5 +2949,27 @@ startQrLogin();
   </div>
 </div>
 
+
+<div id="admTempLockOverlay" class="hidden" style="position:fixed; inset:0; z-index:9999; background:rgba(15,41,66,0.92); display:none; align-items:center; justify-content:center; padding:16px;">
+  <div style="width:100%; max-width:360px; background:#f8fafc; border:2px solid #2c5d82; border-radius:10px; padding:20px; text-align:center; box-shadow:0 12px 32px rgba(0,0,0,0.4);">
+    <h3 style="margin:0 0 6px; color:#1e293b; font-size:17px;">🔒 البرنامج مقفل مؤقتاً</h3>
+    <p id="admTempLockReason" style="margin:0 0 12px; color:#475569; font-size:12px; font-weight:700;">أدخل كلمة المرور المؤقتة للمتابعة</p>
+    <input id="admUnlockInput" type="password" placeholder="كلمة المرور المؤقتة" onkeydown="if(event.key==='Enter') unlockTempLock()" style="width:100%; padding:10px; border:1px solid #94a3b8; border-radius:6px; text-align:center; font-size:15px; margin-bottom:8px;" />
+    <div id="admUnlockErr" style="color:#b91c1c; font-size:12px; font-weight:700; min-height:18px; margin-bottom:8px;"></div>
+    <button type="button" class="btn btn-primary" style="width:100%; padding:10px; margin-bottom:8px;" onclick="unlockTempLock()">فتح القفل</button>
+    <button type="button" class="btn btn-ghost" style="width:100%; padding:8px; font-size:12px; color:#991b1b; border-color:#fecaca; background:#fef2f2;" onclick="logoutAndUnlink()">تسجيل خروج نهائي</button>
+  </div>
+</div>
+
+<div id="revokeSessionConfirmModal" class="hidden" style="position:fixed; inset:0; z-index:9998; background:rgba(15,41,66,0.55); display:none; align-items:center; justify-content:center; padding:16px;">
+  <div style="width:100%; max-width:360px; background:#f8fafc; border:1px solid #94a3b8; border-radius:8px; padding:18px; text-align:right; box-shadow:0 10px 28px rgba(0,0,0,0.3);">
+    <h3 style="margin:0 0 8px; font-size:15px; color:#1e293b;">تأكيد إلغاء ربط الجهاز</h3>
+    <p id="revokeSessionConfirmText" style="margin:0 0 14px; font-size:13px; color:#334155; line-height:1.6;"></p>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button type="button" class="btn btn-ghost" style="padding:7px 14px; font-size:12px;" onclick="closeRevokeSessionModal()">إلغاء</button>
+      <button type="button" id="revokeSessionConfirmBtn" class="btn btn-red" style="padding:7px 14px; font-size:12px;" onclick="confirmRevokeLinkedSession()">نعم، إلغاء الربط</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
