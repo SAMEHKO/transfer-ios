@@ -2442,16 +2442,27 @@ export default {
         });
       }
       if (request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        if (body.action === "mark_opened") {
+          const targetId = String(body.id || "").trim();
+          const current = await readQuickPrintList(env, devId);
+          const now = Date.now();
+          const updated = current.map(x => x && x.id === targetId ? { ...x, opened: true, openedAt: x.openedAt || now } : x);
+          const ok = await writeQuickPrintList(env, devId, updated, `Quick print mark opened ${targetId}`);
+          return new Response(JSON.stringify({ ok }), {
+            status: ok ? 200 : 500,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
         if (!allowWa) {
-          return new Response(JSON.stringify({ error: "صلاحية إرسال فواتير الواتساب للطباعة ملغية لهذا الجهاز من قبل المشرف" }), {
+          return new Response(JSON.stringify({ error: "صلاحية الإرسال للحاسوب ملغية لهذا الجهاز من قبل المشرف" }), {
             status: 403,
             headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }
-        const body = await request.json();
         const dataBase64 = String(body.dataBase64 || "");
-        const mimeType = String(body.mimeType || "image/jpeg");
-        const fileName = String(body.fileName || "فاتورة");
+        const mimeType = String(body.mimeType || "application/octet-stream");
+        const fileName = String(body.fileName || "ملف");
         const note = String(body.note || "").trim();
         const source = String(body.source || "").trim();
         const id = String(body.id || (Date.now() + "_" + Math.random().toString(36).slice(2, 8)));
@@ -2470,9 +2481,11 @@ export default {
           dataBase64,
           note,
           source,
+          opened: false,
+          openedAt: 0,
           createdAt: Number(body.createdAt || Date.now())
         };
-        const updated = [newItem, ...current].slice(0, 25);
+        const updated = [newItem, ...current].slice(0, 35);
         const ok = await writeQuickPrintList(env, devId, updated, `Quick print add ${fileName}`);
         return new Response(JSON.stringify({ ok, id }), {
           status: ok ? 200 : 500,
@@ -2481,9 +2494,18 @@ export default {
       }
       if (request.method === "DELETE") {
         const id = (url.searchParams.get("id") || "").trim();
+        const body = await request.json().catch(() => ({}));
+        const ids = Array.isArray(body.ids) ? body.ids.map(x => String(x || "").trim()).filter(Boolean) : [];
         const current = await readQuickPrintList(env, devId);
-        const updated = id === "all" ? [] : current.filter(x => x.id !== id);
-        const ok = await writeQuickPrintList(env, devId, updated, `Quick print delete ${id}`);
+        let updated = current;
+        if (id === "all") updated = [];
+        else if (ids.length > 0) {
+          const idSet = new Set(ids);
+          updated = current.filter(x => !idSet.has(x.id));
+        } else if (id) {
+          updated = current.filter(x => x.id !== id);
+        }
+        const ok = await writeQuickPrintList(env, devId, updated, `Quick print delete ${id || ids.length}`);
         return new Response(JSON.stringify({ ok }), {
           status: ok ? 200 : 500,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }

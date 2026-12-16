@@ -522,7 +522,7 @@
           <button type="button" id="watchFolderBtn" class="btn-green" onclick="togglePcPdfFolderWatch()">📂 ربط مجلد (التقاط تلقائي لآخر PDF)</button>
           <label class="btn-navy" style="cursor:pointer; display:inline-flex; align-items:center; gap:5px; padding:9px 14px; border-radius:10px; font-size:13px; font-weight:700;">
             📁 اختيار ملفات يدوياً
-            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xls,.csv,.apk,.zip,.doc,.docx,application/pdf,image/*" multiple style="display:none;" onchange="handleManualPcPdfFiles(this.files); this.value='';" />
+            <input type="file" multiple style="display:none;" onchange="handleManualPcPdfFiles(this.files); this.value='';" />
           </label>
         </div>
       </div>
@@ -1140,7 +1140,7 @@ function renderPcPdfList() {
     return `
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px;">
         <div>
-          <div style="font-weight:800; color:#0f2942; font-size:13px;">📄 ${item.name.replace(/[<>&"]/g, "")} ${statusBadge}</div>
+          <div style="font-weight:800; color:#0f2942; font-size:13px;">${getFileEmoji(item.name)} ${item.name.replace(/[<>&"]/g, "")} ${statusBadge}</div>
           <div style="font-size:11px; color:#64748b; margin-top:2px;">الحجم: ${kb} KB • ${dt}</div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -1230,7 +1230,6 @@ async function sendPcPdfToMobile(idx) {
 function handleManualPcPdfFiles(fileList) {
   if (!fileList || !fileList.length) return;
   for (const f of fileList) {
-    if (!String(f.name || "").toLowerCase().match(/\.(pdf|jpg|jpeg|png|webp|xlsx|xls|csv|apk|zip|doc|docx)$/)) continue;
     const key = `${f.name}_${f.size}_${f.lastModified}`;
     if (pcKnownPdfKeys.has(key)) continue;
     pcKnownPdfKeys.add(key);
@@ -1520,15 +1519,82 @@ function printTransferSheet(idx) {
   renderCards();
 }
 
+const selectedQuickIds = new Set();
+
+function getFileEmoji(name, mime) {
+  const n = String(name || "").toLowerCase();
+  const m = String(mime || "").toLowerCase();
+  if (m.includes("pdf") || n.endsWith(".pdf")) return "📄";
+  if (m.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif)$/.test(n)) return "🖼️";
+  if (/\.(xlsx|xls|csv)$/.test(n) || m.includes("spreadsheet") || m.includes("excel")) return "📊";
+  if (n.endsWith(".apk") || m.includes("android.package-archive")) return "📲";
+  if (/\.(zip|rar|7z)$/.test(n)) return "🗜️";
+  return "📁";
+}
+
+function toggleQuickSelect(id, checked) {
+  if (checked) selectedQuickIds.add(id);
+  else selectedQuickIds.delete(id);
+  if (activeTab === "quick") renderCards();
+}
+
+function toggleSelectAllQuick() {
+  if (selectedQuickIds.size === quickPrintItems.length) {
+    selectedQuickIds.clear();
+  } else {
+    quickPrintItems.forEach(x => selectedQuickIds.add(x.id));
+  }
+  renderCards();
+}
+
+async function deleteSelectedQuickPrints() {
+  const ids = Array.from(selectedQuickIds);
+  if (!ids.length) return;
+  if (!confirm(`هل تريد حذف (${ids.length}) عناصر محددة؟`)) return;
+  try {
+    await fetch(`${WORKER_URL}/quick-print`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json", "X-Device-Id": deviceId, "X-Client-Key": clientKey },
+      body: JSON.stringify({ ids })
+    });
+    const idSet = new Set(ids);
+    quickPrintItems = quickPrintItems.filter(x => !idSet.has(x.id));
+    selectedQuickIds.clear();
+    document.getElementById("cntQuick").textContent = quickPrintItems.length;
+    if (activeTab === "quick") renderCards();
+  } catch (_) {}
+}
+
+async function markQuickOpened(id) {
+  const target = quickPrintItems.find(x => x.id === id);
+  if (target && !target.opened) {
+    target.opened = true;
+    target.openedAt = Date.now();
+  }
+  if (activeTab === "quick") renderCards();
+  try {
+    await fetch(`${WORKER_URL}/quick-print`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": deviceId, "X-Client-Key": clientKey },
+      body: JSON.stringify({ action: "mark_opened", id })
+    });
+  } catch (_) {}
+}
+
 async function deleteQuickPrint(id, silent = false) {
-  if (!silent && id === "all" && !confirm("هل تريد مسح جميع الأوراق المرسلة؟")) return;
+  if (!silent && id === "all" && !confirm("هل تريد مسح جميع الملفات والفواتير المرسلة؟")) return;
   try {
     await fetch(`${WORKER_URL}/quick-print?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
       headers: { "X-Device-Id": deviceId, "X-Client-Key": clientKey }
     });
-    if (id === "all") quickPrintItems = [];
-    else quickPrintItems = quickPrintItems.filter(x => x.id !== id);
+    if (id === "all") {
+      quickPrintItems = [];
+      selectedQuickIds.clear();
+    } else {
+      quickPrintItems = quickPrintItems.filter(x => x.id !== id);
+      selectedQuickIds.delete(id);
+    }
     document.getElementById("cntQuick").textContent = quickPrintItems.length;
     if (activeTab === "quick") renderCards();
   } catch (_) {}
@@ -1537,7 +1603,10 @@ async function deleteQuickPrint(id, silent = false) {
 function printQuickItem(idx) {
   const item = quickPrintItems[idx];
   if (!item) return;
-  const isPdf = (item.mimeType || "").toLowerCase().includes("pdf");
+  const mime = (item.mimeType || "application/octet-stream").toLowerCase();
+  const fname = String(item.fileName || "ملف");
+  const isPdf = mime.includes("pdf") || fname.toLowerCase().endsWith(".pdf");
+  const isImg = mime.startsWith("image/") || /\.(jpg|jpeg|png|webp)$/.test(fname.toLowerCase());
   if (isPdf) {
     const raw = atob(item.dataBase64);
     const arr = new Uint8Array(raw.length);
@@ -1545,16 +1614,32 @@ function printQuickItem(idx) {
     const blob = new Blob([arr], { type: "application/pdf" });
     const blobUrl = URL.createObjectURL(blob);
     window.open(blobUrl, "_blank");
-    deleteQuickPrint(item.id, true);
+    markQuickOpened(item.id);
     return;
   }
-  document.getElementById("printArea").innerHTML = `
-    <div class="qp-print-page">
-      <img src="data:${esc(item.mimeType)};base64,${item.dataBase64}" alt="">
-    </div>
-  `;
-  window.print();
-  deleteQuickPrint(item.id, true);
+  if (isImg) {
+    document.getElementById("printArea").innerHTML = `
+      <div class="qp-print-page">
+        <img src="data:${esc(item.mimeType)};base64,${item.dataBase64}" alt="">
+      </div>
+    `;
+    window.print();
+    markQuickOpened(item.id);
+    return;
+  }
+  const raw = atob(item.dataBase64);
+  const arr = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+  const blob = new Blob([arr], { type: item.mimeType || "application/octet-stream" });
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = blobUrl;
+  a.download = fname;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+  markQuickOpened(item.id);
 }
 
 function parseDateBoundary(dateStr, endOfDay) {
@@ -1656,31 +1741,64 @@ function renderCards() {
 
   if (activeTab === "quick") {
     if (!quickPrintItems.length) {
-      grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px; color:#64748b; font-weight:700;">لا توجد أوراق أو فواتير مرسلة حالياً — أرسل من جوالك وستظهر هنا فوراً</div>`;
+      grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px; color:#64748b; font-weight:700;">لا توجد ملفات أو فواتير مرسلة حالياً — أرسل من جوالك وستظهر هنا فوراً</div>`;
       return;
     }
-    grid.innerHTML = quickPrintItems.map((item, idx) => {
+    const newItems = [];
+    const openedItems = [];
+    quickPrintItems.forEach((item, idx) => {
+      if (item.opened) openedItems.push({ item, idx });
+      else newItems.push({ item, idx });
+    });
+    const renderQuickCard = ({ item, idx }) => {
       const dt = new Date(item.createdAt || Date.now()).toLocaleString("ar-SA");
-      const isPdf = (item.mimeType || "").toLowerCase().includes("pdf");
-      const preview = isPdf
-        ? `<div class="qp-pdf-box">📄 ملف PDF جاهز للطباعة</div>`
-        : `<img class="qp-thumb" src="data:${esc(item.mimeType)};base64,${item.dataBase64}" alt="">`;
+      const mime = (item.mimeType || "").toLowerCase();
+      const fname = String(item.fileName || "ملف");
+      const isPdf = mime.includes("pdf") || fname.toLowerCase().endsWith(".pdf");
+      const isImg = mime.startsWith("image/") || /\.(jpg|jpeg|png|webp)$/.test(fname.toLowerCase());
+      const emoji = getFileEmoji(fname, mime);
+      const badgeTxt = isPdf ? "PDF" : (isImg ? "صورة" : (fname.includes(".") ? fname.split(".").pop().toUpperCase() : "ملف"));
+      const preview = isImg
+        ? `<img class="qp-thumb" src="data:${esc(item.mimeType)};base64,${item.dataBase64}" alt="">`
+        : `<div class="qp-pdf-box">${emoji} ${isPdf ? "ملف PDF جاهز للفتح والطباعة" : esc(fname)}</div>`;
+      const isChecked = selectedQuickIds.has(item.id);
       return `
-        <div class="v-card">
+        <div class="v-card ${item.opened ? "is-printed" : ""}" style="${isChecked ? "border:2px solid #0284c7; background:#f0f9ff;" : ""}">
           <div class="v-top">
-            <span class="v-no">${esc(item.fileName || "ورقة")}</span>
-            <span class="v-badge badge-active">${isPdf ? "PDF" : "صورة"}</span>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:800;font-size:12px;color:#0f2942;">
+              <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleQuickSelect('${esc(item.id)}', this.checked)" style="width:16px;height:16px;cursor:pointer;" />
+              <span>تحديد</span>
+            </label>
+            <span class="v-badge ${item.opened ? "badge-arch" : "badge-active"}">${item.opened ? "✅ تم الفتح" : esc(badgeTxt)}</span>
           </div>
+          <div class="v-no" style="margin-bottom:6px;word-break:break-all;">${emoji} ${esc(fname)}</div>
           ${preview}
           ${item.note ? `<div class="v-meta" style="color:#0f2942; font-weight:700;">📝 ${esc(item.note)}</div>` : ""}
           <div class="v-meta">${esc(dt)}</div>
           <div class="qp-actions">
-            <button class="btn-green" onclick="printQuickItem(${idx})">🖨️ ${isPdf ? "فتح للطباعة وحذف" : "طباعة فورية وحذف"}</button>
+            <button class="btn-green" onclick="printQuickItem(${idx})">${(isPdf || isImg) ? "🖨️ فتح / طباعة" : "⬇️ تنزيل الملف"}</button>
             <button class="btn-red" onclick="deleteQuickPrint('${esc(item.id)}', true)">🗑️</button>
           </div>
         </div>
       `;
-    }).join("");
+    };
+    const allSel = selectedQuickIds.size === quickPrintItems.length && quickPrintItems.length > 0;
+    let html = `
+      <div style="grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:10px 14px; margin-bottom:4px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button type="button" class="btn-navy" style="padding:7px 12px; font-size:12px;" onclick="toggleSelectAllQuick()">${allSel ? "⬜ إلغاء تحديد الكل" : "☑️ تحديد الكل"}</button>
+          ${selectedQuickIds.size > 0 ? `<button type="button" class="btn-red" style="padding:7px 12px; font-size:12px;" onclick="deleteSelectedQuickPrints()">🗑️ حذف المحدد (${selectedQuickIds.size})</button>` : ""}
+        </div>
+        <button type="button" class="btn-red" style="padding:7px 12px; font-size:12px;" onclick="deleteQuickPrint('all')">🗑️ حذف الكل (${quickPrintItems.length})</button>
+      </div>
+    `;
+    html += `<div style="grid-column:1/-1; font-weight:800; font-size:14px; color:#0f2942; padding:6px 4px 2px; border-bottom:2px solid #0ea5e9;">📥 الوارد الجديد — لم يُفتح بعد (${newItems.length})</div>`;
+    if (newItems.length) html += newItems.map(renderQuickCard).join("");
+    else html += `<div style="grid-column:1/-1; text-align:center; padding:18px; color:#64748b; font-size:13px;">لا توجد ملفات جديدة غير مفتوحة.</div>`;
+    html += `<div style="grid-column:1/-1; font-weight:800; font-size:14px; color:#166534; padding:14px 4px 2px; border-bottom:2px solid #22c55e;">✅ تم فتحها / طباعتها (${openedItems.length})</div>`;
+    if (openedItems.length) html += openedItems.map(renderQuickCard).join("");
+    else html += `<div style="grid-column:1/-1; text-align:center; padding:18px; color:#64748b; font-size:13px;">أي ملف أو فاتورة تفتحها ستنتقل هنا تلقائياً.</div>`;
+    grid.innerHTML = html;
     return;
   }
 
