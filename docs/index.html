@@ -1013,7 +1013,7 @@ async function syncInventory(force) {
       return { rows: out, changed };
     };
 
-    if (cfg.mode === "worker" && state.inventory.length > 0 && savedDeltaSeq > 0) {
+    if (false && cfg.mode === "worker" && state.inventory.length > 0 && savedDeltaSeq > 0) {
       try {
         const dRes = await fetch(`${cfg.workerUrl}/inventory-delta?since=${savedDeltaSeq}&t=${Date.now()}`, {
           headers: { "X-Device-Id": cfg.deviceId, "X-Client-Key": getClientKey() }

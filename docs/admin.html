@@ -1429,7 +1429,7 @@ async function loadInventoryFromR2(force) {
       if (changed) inventory = Array.from(map.values());
       return changed;
     };
-    if (!force && inventory.length > 0) {
+    if (false && !force && inventory.length > 0) {
       try {
         const dRes = await fetch(`${WORKER_URL}/inventory-delta?since=${cachedDeltaSeq}&hasLocal=1&t=${Date.now()}`, { headers: hdrs });
         if (dRes.status === 403) return lockNow("انتهت الجلسة");
@@ -2274,7 +2274,7 @@ async function handleSingleExcel(file) {
     const compact = extractCompactRows(rows, null, branchHint);
     if (!compact.length) throw new Error("لا توجد أصناف صالحة");
 
-    if (mergeMode === "merge" && inventory.length > 0) {
+    if (false && mergeMode === "merge" && inventory.length > 0) {
       const changed = filterCompactChangedAgainstRam(compact);
       if (changed.length === 0) {
         if (fileSha) localStorage.setItem("cpc_last_xlsx_sha", fileSha);
@@ -2372,7 +2372,7 @@ async function handleTwoFileMerge() {
       bMap.set(mod, cur);
     }
     const compact = extractCompactRows(rows1, bMap);
-    if (mergeMode === "merge" && inventory.length > 0) {
+    if (false && mergeMode === "merge" && inventory.length > 0) {
       const changed = filterCompactChangedAgainstRam(compact);
       if (changed.length === 0) {
         setMsg("mergeStatus", `⚡ لا توجد أي تغييرات جديدة عن المخزون الحالي (${compact.length} صنف) — لم يتم التكرار`, "ok");
