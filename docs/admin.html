@@ -1296,6 +1296,7 @@ function startOtpCountdown(seconds) {
 
 async function sendAppOtpNow() {
   const code = (document.getElementById("unifiedCodeInput").value || "").trim();
+  if (!code) return setMsg("loginMsg", "❌ أدخل رمز الحساب (ADM-... أو ACC-...) أولاً", "err");
   const sendBtn = document.getElementById("sendOtpBtn");
   if (sendBtn) sendBtn.disabled = true;
   try {

@@ -996,6 +996,7 @@ async function startVouchQrLogin() {
 async function sendVouchOtpNow() {
   const code = (document.getElementById("vUnifiedCodeInput").value || "").trim();
   const errEl = document.getElementById("authErr");
+  if (!code) { errEl.style.color = "#b91c1c"; errEl.textContent = "❌ أدخل رمز الحساب (ADM-... أو ACC-...) أولاً"; return; }
   const btn = document.getElementById("vSendOtpBtn");
   if (btn) btn.disabled = true;
   try {

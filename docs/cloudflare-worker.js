@@ -940,12 +940,14 @@ export default {
       const body = await request.json().catch(() => ({}));
       const rawCode = String(body.code || "").trim();
       const upperCode = rawCode.toUpperCase();
+      if (!rawCode) {
+        return new Response(JSON.stringify({ error: "❌ أدخل رمز الحساب (ADM-... أو ACC-... أو DEV-...) أولاً — لا يتم إرسال رموز تلقائية للمشرف" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
       let targetKey = "";
       let label = "";
-      if (!rawCode) {
-        targetKey = "ALL_ADMIN";
-        label = "المشرف الرئيسي";
-      } else if (upperCode.startsWith("ACC-")) {
+      if (upperCode.startsWith("ACC-")) {
         const chk = await verifyDevice(env, upperCode, "android_app");
         if (!chk.ok) {
           return new Response(JSON.stringify({ error: chk.reason || "حساب المحاسب غير مفعّل أو موقوف" }), {
@@ -975,6 +977,27 @@ export default {
         return new Response(JSON.stringify({ error: "❌ أدخل رمز جهاز صحيح (يبدأ بـ ADM- أو ACC-)" }), {
           status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
+      }
+      let existingRaw = null;
+      if (env.R2) {
+        try {
+          const eo = await env.R2.get(`_system/pc_otp_${targetKey}.json`);
+          if (eo) existingRaw = await eo.text();
+        } catch (_) {}
+      }
+      if (!existingRaw && env.LOCKS) {
+        try { existingRaw = await env.LOCKS.get(`pc_otp_${targetKey}`); } catch (_) {}
+      }
+      if (existingRaw) {
+        try {
+          const ep = JSON.parse(existingRaw);
+          const remainingMs = Number(ep.exp || 0) - Date.now();
+          if (remainingMs > 135 * 1000) {
+            return new Response(JSON.stringify({ error: "⏳ تم إرسال رمز قبل قليل — انتظر 45 ثانية قبل طلب رمز جديد" }), {
+              status: 429, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+        } catch (_) {}
       }
       await issuePcLoginOtp(env, targetKey, label);
       return new Response(JSON.stringify({
