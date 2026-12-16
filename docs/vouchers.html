@@ -474,7 +474,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v223)</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v224)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
@@ -1230,7 +1230,7 @@ async function sendPcPdfToMobile(idx) {
     let d = {};
     try { d = JSON.parse(rawTxt); } catch (_) {}
     if (!res.ok || !d.ok) {
-      alert(d.error || `❌ تعذر إرسال الملف للجوال (كود ${res.status}): ${rawTxt.slice(0, 120)}`);
+      showVouchAlert(d.error || `❌ تعذر إرسال الملف للجوال (كود ${res.status}): ${rawTxt.slice(0, 120)}`);
       item.sending = false;
     } else {
       item.sending = false;
@@ -1238,7 +1238,7 @@ async function sendPcPdfToMobile(idx) {
     }
   } catch (e) {
     item.sending = false;
-    alert("❌ تعذر الاتصال بالسيرفر أثناء الإرسال");
+    showVouchAlert("❌ تعذر الاتصال بالسيرفر أثناء الإرسال");
   }
   renderPcPdfList();
 }
@@ -1373,7 +1373,7 @@ async function togglePcPdfFolderWatch() {
     return;
   }
   if (!window.showDirectoryPicker) {
-    alert("❌ المتصفح لا يدعم مراقبة المجلد مباشرة — استخدم متصفح Chrome أو Edge على الكمبيوتر، أو استخدم زر (اختيار PDF يدوياً).");
+    showVouchAlert("❌ المتصفح لا يدعم مراقبة المجلد مباشرة — استخدم متصفح Chrome أو Edge على الكمبيوتر، أو استخدم زر (اختيار PDF يدوياً).");
     return;
   }
   try {
@@ -1697,6 +1697,20 @@ function esc(s) {
   return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 }
 
+
+function showVouchAlert(msg) {
+  const m = document.getElementById("vouchAlertModal");
+  const t = document.getElementById("vouchAlertMsg");
+  if (!m || !t) return;
+  t.textContent = String(msg || "");
+  m.style.display = "flex";
+  setTimeout(() => document.getElementById("vouchAlertOkBtn")?.focus(), 20);
+}
+function closeVouchAlert() {
+  const m = document.getElementById("vouchAlertModal");
+  if (m) m.style.display = "none";
+}
+
 function formatBranch(b) {
   const clean = String(b || "").trim();
   if (!clean) return "فرع";
@@ -1973,7 +1987,7 @@ function printAll() {
   const list = getDisplayedList();
   const unprinted = list.filter(v => getPrintCount(v) === 0);
   if (!unprinted.length) {
-    alert("جميع السندات الحالية تمت طباعتها بالفعل ✅");
+    showVouchAlert("جميع السندات الحالية تمت طباعتها بالفعل ✅");
     return;
   }
   document.getElementById("printArea").innerHTML = buildPrintHtml(unprinted);
@@ -2016,7 +2030,7 @@ function printAllFromModal() {
     .filter(v => !v.deleted && !v.archived && getPrintCount(v) === 0)
     .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
   if (!pending.length) {
-    alert("لا توجد سندات بانتظار الطباعة");
+    showVouchAlert("لا توجد سندات بانتظار الطباعة");
     return;
   }
   document.getElementById("printArea").innerHTML = buildPrintHtml(pending);
@@ -2449,7 +2463,7 @@ async function voucherAction(action, id = "") {
     let data = {};
     try { data = JSON.parse(raw); } catch (_) {}
     if (!res.ok) {
-      alert("❌ " + (data.error || `خطأ من السيرفر (HTTP ${res.status}): ${raw.slice(0, 100)}`));
+      showVouchAlert("❌ " + (data.error || `خطأ من السيرفر (HTTP ${res.status}): ${raw.slice(0, 100)}`));
       return;
     }
     if (Array.isArray(data.vouchers)) {
@@ -2458,7 +2472,7 @@ async function voucherAction(action, id = "") {
       await loadVouchers();
     }
   } catch (e) {
-    alert("❌ تعذر الاتصال بالسيرفر: " + (e && e.message ? e.message : ""));
+    showVouchAlert("❌ تعذر الاتصال بالسيرفر: " + (e && e.message ? e.message : ""));
   }
 }
 
@@ -2493,7 +2507,7 @@ function archiveAllActiveVouchers() {
 
 function bulkDeleteArchivedVouchers() {
   const list = getDisplayedList();
-  if (!list.length) { alert("لا توجد سندات في الأرشيف لحذفها"); return; }
+  if (!list.length) { showVouchAlert("لا توجد سندات في الأرشيف لحذفها"); return; }
   openConfirmModal("🗑️ حذف جماعي للأرشيف", `هل أنت متأكد من حذف جميع السندات المعروضة في الأرشيف (${list.length} سند) نهائياً؟ لا يمكن التراجع!`, () => {
     voucherAction("bulk_delete_archive", "", { ids: list.map(v => v.id) });
   });
@@ -2501,7 +2515,7 @@ function bulkDeleteArchivedVouchers() {
 
 function exportVouchersExcel() {
   const list = getDisplayedList();
-  if (!list.length) { alert("لا توجد سندات لتصديرها"); return; }
+  if (!list.length) { showVouchAlert("لا توجد سندات لتصديرها"); return; }
   const headers = ["رقم السند", "من فرع", "إلى / السبب", "اسم التاجر", "كرتون", "كيس", "طرد", "ملاحظات", "التاريخ"];
   const rows = list.map(v => [
     v.voucherNo || "",
@@ -2633,7 +2647,7 @@ function recalcPrVouch() {
   }).join("");
 }
 function exportPrCsv() {
-  if (prExportVouch.length <= 1) return alert("لا توجد بيانات لتصديرها");
+  if (prExportVouch.length <= 1) return showVouchAlert("لا توجد بيانات لتصديرها");
   const csv = prExportVouch.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
   const a = document.createElement("a");
@@ -2646,5 +2660,13 @@ function hardRefreshVouchPage() {
   window.location.replace(window.location.pathname + "?v=" + Date.now());
 }
 </script>
+
+<div id="vouchAlertModal" class="lock-overlay" style="display:none;z-index:99999;" onclick="if(event.target===this) closeVouchAlert()">
+  <div class="lock-card" style="max-width:380px;text-align:center;padding:20px 18px;">
+    <div id="vouchAlertMsg" style="font-size:15px;font-weight:800;color:#0f2942;line-height:1.6;margin-bottom:16px;white-space:pre-line;"></div>
+    <button type="button" id="vouchAlertOkBtn" class="btn-navy" style="min-width:110px;padding:8px 20px;font-size:14px;" onclick="closeVouchAlert()">موافق</button>
+  </div>
+</div>
+
 </body>
 </html>
