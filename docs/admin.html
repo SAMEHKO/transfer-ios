@@ -279,12 +279,12 @@
 
       <div style="margin-bottom:10px;">
         <label id="codeLabel">معرّف الدخول</label>
-        <input id="unifiedCodeInput" type="text" placeholder="أدخل الرمز (أو اتركه فارغاً)" autocomplete="off" />
+        <input id="unifiedCodeInput" type="text" placeholder="أدخل رمز الحساب (DEV-... أو ACC-...)" autocomplete="off" />
       </div>
 
-      <div style="margin-bottom:10px;">
+      <div style="display:none;">
         <label id="passLabel">كلمة المرور</label>
-        <input id="adminPassInput" type="password" placeholder="أدخل كلمة المرور" onkeydown="if(event.key==='Enter') doAdminLogin()" />
+        <input id="adminPassInput" type="password" placeholder="أدخل كلمة المرور" />
       </div>
 
       <div style="margin-bottom:12px;">
@@ -300,7 +300,7 @@
 
       <div style="display:flex; gap:8px; margin-top:4px;">
         <button id="sendOtpBtn" class="btn btn-ghost" style="flex:1; padding:10px; font-size:12px; font-weight:800; color:#0369a1; border-color:#93c5fd; background:#eff6ff;" onclick="sendAppOtpNow()">📩 إرسال الرمز لبريد التطبيق</button>
-        <button id="loginBtn" class="btn btn-primary" style="flex:1; padding:10px;" onclick="doAdminLogin()">🔓 دخول</button>
+        <button id="loginBtn" class="btn btn-primary" style="display:none;" onclick="doAdminLogin(true)">🔓 دخول</button>
       </div>
       <div id="otpVerifyBox" class="hidden" style="margin-top:10px; padding:12px; border-radius:12px; background:#eff6ff; border:1px solid #93c5fd; text-align:right;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
@@ -1322,7 +1322,7 @@ async function sendAppOtpNow() {
 async function doAdminLogin(withOtp) {
   const code = (document.getElementById("unifiedCodeInput").value || "").trim();
   const password = (document.getElementById("adminPassInput").value || "").trim();
-  if (password.length < (code ? 6 : 4)) return setMsg("loginMsg", "❌ كلمة المرور قصيرة جداً", "err");
+  if (!withOtp && password.length < (code ? 6 : 4)) return setMsg("loginMsg", "❌ كلمة المرور قصيرة جداً", "err");
   const otpBox = document.getElementById("otpVerifyBox");
   const otpEl = document.getElementById("appOtpInput");
   const otpCode = (withOtp || (otpBox && !otpBox.classList.contains("hidden"))) && otpEl ? otpEl.value.trim() : "";

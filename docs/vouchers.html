@@ -533,9 +533,8 @@
           </div>
         </div>
         <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">معرّف الدخول (رمز الجهاز)</label>
-        <input id="vUnifiedCodeInput" type="text" placeholder="أدخل الرمز (أو اتركه فارغاً للمشرف)" autocomplete="off" style="margin-bottom:8px;" />
-        <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">كلمة المرور</label>
-        <input id="vAdminPassInput" type="password" placeholder="أدخل كلمة المرور" onkeydown="if(event.key==='Enter') doVouchPcLogin()" style="margin-bottom:10px;" />
+        <input id="vUnifiedCodeInput" type="text" placeholder="أدخل رمز الحساب (DEV-... أو ACC-...)" autocomplete="off" style="margin-bottom:8px;" />
+        <div style="display:none;"><input id="vAdminPassInput" type="password" /></div>
         <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">مؤقت القفل التلقائي عند ترك الجهاز</label>
         <select id="vLoginLockSelect" onchange="saveVouchLockMinutes(this.value)" style="margin-bottom:10px; width:100%; padding:8px 10px; border-radius:8px; border:1px solid #cbd5e1;">
           <option value="5">5 دقائق</option>
@@ -546,7 +545,7 @@
         </select>
         <div style="display:flex; gap:8px;">
           <button id="vSendOtpBtn" type="button" class="btn-light" style="flex:1; padding:10px; font-size:12px; font-weight:800; color:#0369a1; border:1px solid #93c5fd; background:#eff6ff;" onclick="sendVouchOtpNow()">📩 إرسال الرمز لبريد التطبيق</button>
-          <button id="vLoginBtn" type="button" class="btn-green" style="flex:1; padding:10px;" onclick="doVouchPcLogin()">🔓 دخول</button>
+          <button id="vLoginBtn" type="button" class="btn-green" style="display:none;" onclick="doVouchPcLogin(true)">🔓 دخول</button>
         </div>
         <div id="vOtpVerifyBox" style="display:none; margin-top:10px; padding:10px; border-radius:10px; background:#eff6ff; border:1px solid #93c5fd;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
@@ -1023,7 +1022,7 @@ async function doVouchPcLogin(withOtp) {
   const code = (document.getElementById("vUnifiedCodeInput").value || "").trim();
   const password = (document.getElementById("vAdminPassInput").value || "").trim();
   const errEl = document.getElementById("authErr");
-  if (password.length < (code ? 6 : 4)) { errEl.style.color = "#b91c1c"; errEl.textContent = "❌ كلمة المرور قصيرة جداً"; return; }
+  if (!withOtp && password.length < (code ? 6 : 4)) { errEl.style.color = "#b91c1c"; errEl.textContent = "❌ كلمة المرور قصيرة جداً"; return; }
   const otpBox = document.getElementById("vOtpVerifyBox");
   const otpEl = document.getElementById("vAppOtpInput");
   const otpCode = (withOtp || (otpBox && otpBox.style.display !== "none")) && otpEl ? otpEl.value.trim() : "";
@@ -1033,7 +1032,7 @@ async function doVouchPcLogin(withOtp) {
   try {
     const res = await fetch(`${WORKER_URL}/admin-login`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, password, pcId: vouchPcId, ttlMinutes: 720, otpCode })
+      body: JSON.stringify({ code, password, pcId: vouchPcId, ttlMinutes: 720, otpCode, otpOnly: Boolean(withOtp || otpCode) })
     });
     const data = await res.json().catch(() => ({}));
     if (data.requiresOtp) {

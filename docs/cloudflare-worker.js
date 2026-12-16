@@ -1557,6 +1557,69 @@ export default {
         }
       }
 
+      // === OTP-ONLY LOGIN (QR OR 7-DIGIT APP MAIL CODE, NO STATIC PASSWORD) ===
+      const reqOtpCode = String(body.otpCode || "").trim();
+      const isOtpOnlyLogin = Boolean(body.otpOnly) || (Boolean(reqOtpCode) && !password);
+      if (isOtpOnlyLogin) {
+        if (!upperCode) {
+          return new Response(JSON.stringify({ error: "❌ أدخل رمز الحساب (DEV-... أو ACC-...) أولاً" }), {
+            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        if (!reqOtpCode) {
+          return new Response(JSON.stringify({ error: "❌ أدخل الرمز المؤقت (7 أرقام) المرسل في بريد التطبيق" }), {
+            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const pcIdOtp = String(body.pcId || "").trim().slice(0, 64);
+        if (upperCode.startsWith("ACC-")) {
+          const chk = await verifyDevice(env, upperCode, "android_app");
+          if (!chk.ok) {
+            return new Response(JSON.stringify({ error: chk.reason || "حساب المحاسب غير مفعّل أو موقوف" }), {
+              status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+          const otpOk = await verifyPcLoginOtp(env, upperCode, reqOtpCode);
+          if (!otpOk) {
+            return new Response(JSON.stringify({ error: "❌ رمز التحقق غير صحيح أو منتهي الصلاحية" }), {
+              status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+          await env.LOCKS.delete(failKey);
+          const sess = await createPcSession(env, "accountant", upperCode, ttlMinutes, `محاسب (${chk.device.label || upperCode})`, request.headers.get("User-Agent") || "", chk.device, pcIdOtp);
+          return new Response(JSON.stringify({ ok: true, token: sess.token, role: "accountant", ownerId: upperCode, permissions: chk.device, exp: sess.exp, hasLockPass: false }), {
+            status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        } else if (upperCode.startsWith("ADM-") || upperCode.startsWith("DEV-")) {
+          const chk = await verifyDevice(env, upperCode, "android_app").catch(() => ({ ok: false }));
+          if (chk && chk.device && chk.device.isFrozen) {
+            return new Response(JSON.stringify({ error: "تم إيقاف صلاحية هذا الحساب" }), {
+              status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+          if (upperCode.startsWith("DEV-") && upperCode !== "DEV-A3E6DF49" && (!chk || !chk.ok)) {
+            return new Response(JSON.stringify({ error: `❌ الرمز (${upperCode}) غير مسجل` }), {
+              status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+          const otpOk = await verifyPcLoginOtp(env, upperCode, reqOtpCode);
+          if (!otpOk) {
+            return new Response(JSON.stringify({ error: "❌ رمز التحقق غير صحيح أو منتهي الصلاحية" }), {
+              status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+          await env.LOCKS.delete(failKey);
+          const sess = await createPcSession(env, "admin", upperCode, ttlMinutes, "المشرف (رمز تحقق)", request.headers.get("User-Agent") || "", ADMIN_PC_DEVICE, pcIdOtp);
+          return new Response(JSON.stringify({ ok: true, token: sess.token, role: "admin", ownerId: upperCode, permissions: ADMIN_PC_DEVICE, exp: sess.exp, hasLockPass: false }), {
+            status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        } else {
+          return new Response(JSON.stringify({ error: "❌ أدخل رمز حساب صحيح (يبدأ بـ DEV- أو ADM- أو ACC-)" }), {
+            status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+      }
+
       const loginRole = upperCode.startsWith("ACC-") ? "accountant" : (String(body.role || "admin").trim().toLowerCase() === "accountant" ? "accountant" : "admin");
       const admCode = upperCode;
       const accCode = upperCode;
