@@ -474,7 +474,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v225)</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v228)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
@@ -524,7 +524,7 @@
     <div class="status-bar">
       <span id="statusText">⏳ جاري التحميل...</span>
       <label style="cursor:pointer; font-weight:700;">
-        <input type="checkbox" id="autoRefreshChk" checked> تحديث تلقائي كل 5 ثواني
+        <input type="checkbox" id="autoRefreshChk" checked> تحديث تلقائي ذكي (كل دقيقة)
       </label>
     </div>
 
@@ -1090,6 +1090,7 @@ function setTab(tab) {
   const sPanel = document.getElementById("sendMobilePanel");
   if (sPanel) sPanel.style.display = tab === "sendMobile" ? "block" : "none";
   document.getElementById("cardsGrid").style.display = (tab === "priceReview" || tab === "sendMobile") ? "none" : "grid";
+  if (typeof refreshActiveTabOnly === "function" && deviceId) refreshActiveTabOnly(true);
   if (tab !== "priceReview" && tab !== "sendMobile") renderCards();
 }
 
@@ -2108,11 +2109,34 @@ function printFinalReport() {
   window.print();
 }
 
+function isVouchLockedScreen() {
+  const ov = document.getElementById("vouchLockOverlay");
+  const setOv = document.getElementById("vouchSetLockOverlay");
+  return (ov && ov.style.display === "flex") || (setOv && setOv.style.display === "flex");
+}
+
+let lastTabRefreshAt = {};
+async function refreshActiveTabOnly(fromTabSwitch = false) {
+  if (!deviceId) return;
+  const now = Date.now();
+  if (fromTabSwitch && now - (lastTabRefreshAt[activeTab] || 0) < 4000) return;
+  lastTabRefreshAt[activeTab] = now;
+  if (activeTab === "quick") await loadQuickPrints();
+  else if (activeTab === "sheets") await loadTransferSheets();
+  else if (activeTab === "active" || activeTab === "archive" || activeTab === "search") await loadVouchers();
+}
+
 setInterval(() => {
-  if (deviceId && document.getElementById("autoRefreshChk").checked) {
-    refreshAll();
+  if (deviceId && document.getElementById("autoRefreshChk")?.checked && !document.hidden && !isVouchLockedScreen()) {
+    refreshActiveTabOnly(false);
   }
-}, 5000);
+}, 60000);
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && deviceId && document.getElementById("autoRefreshChk")?.checked && !isVouchLockedScreen()) {
+    refreshActiveTabOnly(true);
+  }
+});
 
 const VOUCH_BRANCHES = ["فرع الشوقية", "فرع جدة", "فرع الضيافة", "فرع الحمدانية", "فرع خميس مشيط", "فرع كيلو 4", "فرع العزيزية", "فرع الدمام", "فرع جيزان"];
 const VOUCH_REASONS = ["مستودع الخمرة", "تحويل لفرع", "تخزين", "مرتجع تاجر", "توالف تجار", "مستودع الإدارة"];

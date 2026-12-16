@@ -409,6 +409,93 @@ async function writeTransferSheetsList(env, normId, list) {
   return true;
 }
 
+async function ensureVouchersMigratedToR2(env) {
+  if (!hasR2(env)) return;
+  try {
+    const flag = await env.R2.get("_system/vouchers_migrated_v1.json");
+    if (flag) return;
+    const ghRes = await ghFetch(env, "branch_vouchers.json");
+    if (ghRes.ok) {
+      const parsed = await ghRes.json().catch(() => []);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const prunedAll = pruneOlderThan7Days(parsed);
+        const byDev = new Map();
+        for (const v of prunedAll) {
+          const d = String(v?.deviceId || "LEGACY").trim().toUpperCase() || "LEGACY";
+          if (!byDev.has(d)) byDev.set(d, []);
+          byDev.get(d).push(v);
+        }
+        await Promise.all(
+          Array.from(byDev.entries()).map(([d, items]) =>
+            env.R2.put(`vouchers/${d}.json`, JSON.stringify(items), {
+              httpMetadata: { contentType: "application/json; charset=utf-8" }
+            })
+          )
+        );
+      }
+    }
+    await env.R2.put("_system/vouchers_migrated_v1.json", JSON.stringify({ migratedAt: Date.now() }), {
+      httpMetadata: { contentType: "application/json; charset=utf-8" }
+    });
+  } catch (_) {}
+}
+
+async function readDeviceVouchersR2(env, devId) {
+  await ensureVouchersMigratedToR2(env);
+  const normId = String(devId || "").trim().toUpperCase();
+  const obj = await env.R2.get(`vouchers/${normId}.json`);
+  if (!obj) return [];
+  try {
+    const parsed = await obj.json();
+    const raw = Array.isArray(parsed) ? parsed : [];
+    const pruned = pruneOlderThan7Days(raw);
+    if (pruned.length < raw.length) {
+      await writeDeviceVouchersR2(env, normId, pruned).catch(() => {});
+    }
+    return pruned;
+  } catch (_) {
+    return [];
+  }
+}
+
+async function writeDeviceVouchersR2(env, devId, items) {
+  const normId = String(devId || "").trim().toUpperCase();
+  const pruned = pruneOlderThan7Days(Array.isArray(items) ? items : []);
+  if (pruned.length === 0) {
+    await env.R2.delete(`vouchers/${normId}.json`).catch(() => {});
+  } else {
+    await env.R2.put(`vouchers/${normId}.json`, JSON.stringify(pruned), {
+      httpMetadata: { contentType: "application/json; charset=utf-8" }
+    });
+  }
+  return pruned;
+}
+
+async function readAllVouchersR2(env) {
+  await ensureVouchersMigratedToR2(env);
+  const all = [];
+  let cursor = undefined;
+  do {
+    const listed = await env.R2.list({ prefix: "vouchers/", cursor });
+    const objs = Array.isArray(listed?.objects) ? listed.objects : [];
+    const contents = await Promise.all(
+      objs.map(async (o) => {
+        try {
+          const item = await env.R2.get(o.key);
+          if (!item) return [];
+          const arr = await item.json();
+          return Array.isArray(arr) ? arr : [];
+        } catch (_) {
+          return [];
+        }
+      })
+    );
+    for (const arr of contents) all.push(...arr);
+    cursor = listed?.truncated ? listed.cursor : undefined;
+  } while (cursor);
+  return pruneOlderThan7Days(all).sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+}
+
 async function readQuickPrintList(env, normId) {
   const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
   if (hasR2(env)) {
@@ -2379,12 +2466,136 @@ export default {
 
     if (url.pathname === "/vouchers") {
       const devId = (auth.device.deviceId || "").trim().toUpperCase();
-      if (!auth.device.allowBranchVouchers && !devId.startsWith("ADM-")) {
+      const isAdm = devId.startsWith("ADM-") || auth.device.deviceRole === "admin";
+      if (!auth.device.allowBranchVouchers && !isAdm) {
         return new Response(JSON.stringify({ error: "ليست لديك صلاحية سندات إنفوسوفت" }), {
           status: 403,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
+
+      if (hasR2(env)) {
+        if (request.method === "GET") {
+          const vouchers = isAdm ? await readAllVouchersR2(env) : await readDeviceVouchersR2(env, devId);
+          return new Response(JSON.stringify({ vouchers }), {
+            status: 200,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
+        if (request.method === "POST") {
+          const body = await request.json();
+          const action = String(body.action || "");
+          if (action === "add" && body.voucher) {
+            const v = body.voucher;
+            const list = await readDeviceVouchersR2(env, devId);
+            const newItem = {
+              id: String(v.id || (Date.now() + "_" + Math.random().toString(36).slice(2, 8))),
+              voucherNo: String(v.voucherNo || "").trim(),
+              fromBranch: String(v.fromBranch || "").trim(),
+              toDestination: String(v.toDestination || "").trim(),
+              merchantName: String(v.merchantName || "").trim(),
+              cartons: Number(v.cartons || 0),
+              bags: Number(v.bags || 0),
+              parcels: Number(v.parcels || 0),
+              notes: String(v.notes || "").trim(),
+              createdAt: Number(v.createdAt || Date.now()),
+              createdBy: String(auth.device.label || devId),
+              deviceId: devId,
+              archived: false,
+              deleted: false
+            };
+            const updated = await writeDeviceVouchersR2(env, devId, [newItem, ...list]);
+            const respList = isAdm ? await readAllVouchersR2(env) : updated;
+            return new Response(JSON.stringify({ ok: true, vouchers: respList }), {
+              status: 200,
+              headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          } else if ((action === "edit" && body.id && body.voucher) || (action === "delete" && body.id) || (action === "restore" && body.id)) {
+            const applyItemOp = (arr) => {
+              if (action === "edit") {
+                const v = body.voucher;
+                return arr.map(x => x.id === body.id ? {
+                  ...x,
+                  voucherNo: String(v.voucherNo || x.voucherNo || "").trim(),
+                  fromBranch: String(v.fromBranch || x.fromBranch || "").trim(),
+                  toDestination: String(v.toDestination || x.toDestination || "").trim(),
+                  merchantName: String(v.merchantName !== undefined ? v.merchantName : (x.merchantName || "")).trim(),
+                  cartons: Number(v.cartons || 0),
+                  bags: Number(v.bags || 0),
+                  parcels: Number(v.parcels || 0),
+                  notes: String(v.notes !== undefined ? v.notes : (x.notes || "")).trim()
+                } : x);
+              }
+              if (action === "delete") return arr.filter(x => x.id !== body.id);
+              return arr.map(x => x.id === body.id ? { ...x, deleted: false, archived: false } : x);
+            };
+            let list = await readDeviceVouchersR2(env, devId);
+            if (list.some(x => x.id === body.id)) {
+              await writeDeviceVouchersR2(env, devId, applyItemOp(list));
+            } else if (isAdm) {
+              let cursor = undefined;
+              let found = false;
+              do {
+                const listed = await env.R2.list({ prefix: "vouchers/", cursor });
+                for (const o of (listed?.objects || [])) {
+                  const rawArr = await env.R2.get(o.key).then(r => r ? r.json().catch(() => []) : []).catch(() => []);
+                  if (Array.isArray(rawArr) && rawArr.some(x => x.id === body.id)) {
+                    const ownerId = o.key.replace(/^vouchers\//, "").replace(/\.json$/, "");
+                    await writeDeviceVouchersR2(env, ownerId, applyItemOp(rawArr));
+                    found = true;
+                    break;
+                  }
+                }
+                cursor = !found && listed?.truncated ? listed.cursor : undefined;
+              } while (cursor);
+            }
+            const respList = isAdm ? await readAllVouchersR2(env) : await readDeviceVouchersR2(env, devId);
+            return new Response(JSON.stringify({ ok: true, vouchers: respList }), {
+              status: 200,
+              headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          } else if (action === "archive_all" || action === "bulk_delete_archive") {
+            const targetIds = new Set(Array.isArray(body.ids) ? body.ids.map(String) : []);
+            const applyBulkOp = (arr) => {
+              if (action === "archive_all") {
+                return arr.map(x => (!x.deleted && !x.archived) ? { ...x, archived: true } : x);
+              }
+              return arr.filter(x => {
+                if (targetIds.size > 0) return !targetIds.has(String(x.id));
+                return !(x.archived || x.deleted);
+              });
+            };
+            if (isAdm) {
+              let cursor = undefined;
+              do {
+                const listed = await env.R2.list({ prefix: "vouchers/", cursor });
+                await Promise.all((listed?.objects || []).map(async (o) => {
+                  const rawArr = await env.R2.get(o.key).then(r => r ? r.json().catch(() => []) : []).catch(() => []);
+                  if (Array.isArray(rawArr) && rawArr.length > 0) {
+                    const ownerId = o.key.replace(/^vouchers\//, "").replace(/\.json$/, "");
+                    await writeDeviceVouchersR2(env, ownerId, applyBulkOp(rawArr));
+                  }
+                }));
+                cursor = listed?.truncated ? listed.cursor : undefined;
+              } while (cursor);
+            } else {
+              const list = await readDeviceVouchersR2(env, devId);
+              await writeDeviceVouchersR2(env, devId, applyBulkOp(list));
+            }
+            const respList = isAdm ? await readAllVouchersR2(env) : await readDeviceVouchersR2(env, devId);
+            return new Response(JSON.stringify({ ok: true, vouchers: respList }), {
+              status: 200,
+              headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          } else {
+            return new Response(JSON.stringify({ error: "إجراء غير صالح" }), {
+              status: 400,
+              headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+        }
+      }
+
       if (request.method === "GET") {
         const vRes = await ghFetch(env, "branch_vouchers.json");
         if (vRes.status === 404) {
@@ -2459,7 +2670,6 @@ export default {
         } else if (action === "restore" && body.id) {
           list = list.map(x => x.id === body.id ? { ...x, deleted: false, archived: false } : x);
         } else if (action === "archive_all") {
-          const isAdm = devId.startsWith("ADM-") || auth.device.deviceRole === "admin";
           list = list.map(x => {
             if (!x.deleted && !x.archived && (isAdm || (x.deviceId || "").trim().toUpperCase() === devId)) {
               return { ...x, archived: true };
@@ -2467,7 +2677,6 @@ export default {
             return x;
           });
         } else if (action === "bulk_delete_archive") {
-          const isAdm = devId.startsWith("ADM-") || auth.device.deviceRole === "admin";
           const targetIds = new Set(Array.isArray(body.ids) ? body.ids.map(String) : []);
           list = list.filter(x => {
             const belongs = isAdm || (x.deviceId || "").trim().toUpperCase() === devId;
