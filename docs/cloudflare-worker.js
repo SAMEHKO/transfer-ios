@@ -963,13 +963,13 @@ export default {
             status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }
-        if (upperCode.startsWith("DEV-") && (!chk || !chk.ok)) {
+        if (upperCode.startsWith("DEV-") && upperCode !== "DEV-A3E6DF49" && (!chk || !chk.ok)) {
           return new Response(JSON.stringify({ error: `❌ الرمز (${upperCode}) غير مسجل — تأكد من الأحرف والأرقام (أو اترك الخانة فارغة للمشرف الرئيسي)` }), {
             status: 404, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }
         targetKey = upperCode;
-        label = (chk && chk.ok && chk.device && chk.device.label) ? chk.device.label : ("المشرف " + upperCode);
+        label = (chk && chk.ok && chk.device && chk.device.label) ? chk.device.label : (upperCode === "DEV-A3E6DF49" ? "المشرف الرئيسي" : ("المشرف " + upperCode));
       } else if (env.GITHUB_TOKEN && rawCode === String(env.GITHUB_TOKEN).trim()) {
         targetKey = "ALL_ADMIN";
         label = "المشرف الرئيسي";
