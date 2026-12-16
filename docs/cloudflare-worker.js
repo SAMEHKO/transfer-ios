@@ -2127,6 +2127,78 @@ export default {
       });
     }
 
+    if (url.pathname === "/suppliers-index") {
+      if (auth.device.allowInventory === false) {
+        return new Response(JSON.stringify({ error: "صلاحية المخزون موقوفة من الإدارة" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const forceRefresh = url.searchParams.get("refresh") === "1";
+      const ifNoneMatch = (request.headers.get("If-None-Match") || "").trim();
+      if (!forceRefresh && hasR2(env)) {
+        try {
+          const cached = await env.R2.get("suppliers_index.json");
+          if (cached) {
+            const etag = cached.httpEtag || (`"${cached.etag || ""}"`);
+            if (ifNoneMatch && etag && ifNoneMatch === etag) {
+              return new Response(null, { status: 304, headers: { ...corsHeaders, "ETag": etag } });
+            }
+            return new Response(cached.body, {
+              status: 200,
+              headers: {
+                ...corsHeaders,
+                "Content-Type": "application/json; charset=utf-8",
+                ...(etag ? { "ETag": etag } : {}),
+                "Cache-Control": "no-store"
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
+      let gzBytes = null;
+      if (hasR2(env)) {
+        try {
+          const obj = await env.R2.get("inventory_fast.json.gz");
+          if (obj) gzBytes = new Uint8Array(await obj.arrayBuffer());
+        } catch (_) {}
+      }
+      if (!gzBytes) {
+        const invRes = await ghFetch(env, "inventory_fast.json.gz");
+        if (!invRes.ok) {
+          return new Response(JSON.stringify({ error: "تعذر تحميل المخزون", suppliers: [] }), {
+            status: invRes.status || 404,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        gzBytes = new Uint8Array(await invRes.arrayBuffer());
+      }
+
+      const parsed = await gunzipToJson(gzBytes);
+      const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.compact) ? parsed.compact : []);
+      const sMap = new Map();
+      for (const r of list) {
+        const rawCode = Array.isArray(r) ? (r[13] ?? "") : (r?.supplierCode ?? "");
+        const code = String(rawCode).trim().replace(/\.0+$/, "");
+        const name = String(Array.isArray(r) ? (r[3] ?? "") : (r?.supplier ?? "")).trim();
+        if (code && name && !sMap.has(code)) sMap.set(code, name);
+      }
+      const suppliers = Array.from(sMap.entries()).map(([code, name]) => ({ code, name }));
+      const payloadStr = JSON.stringify({ updatedAt: Date.now(), count: suppliers.length, suppliers });
+      if (hasR2(env)) {
+        try {
+          await env.R2.put("suppliers_index.json", payloadStr, {
+            httpMetadata: { contentType: "application/json; charset=utf-8" }
+          });
+        } catch (_) {}
+      }
+      return new Response(payloadStr, {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
     if (url.pathname === "/inventory") {
       if (auth.device.allowInventory === false) {
         return new Response(JSON.stringify({ error: "صلاحية المخزون موقوفة من الإدارة" }), {
@@ -2683,6 +2755,7 @@ export default {
       const ok = upBatchRes.ok && upHistRes.ok && upFastRes.ok;
       let latestSeq = 0;
       if (ok && hasR2(env)) {
+        await env.R2.delete("suppliers_index.json").catch(() => {});
         try {
           if (mergeMode === "replace") {
             await resetDeltaManifest(env, now);
@@ -2843,7 +2916,8 @@ export default {
           await Promise.all([
             deleteStorageKey(env, "inventory_history.json", `Clear inventory history from iPhone Web (${auth.device.label || devId})`),
             deleteStorageKey(env, "inventory_fast.json.gz", `Delete inventory_fast permanently from iPhone Web (${auth.device.label || devId})`),
-            deleteStorageKey(env, "inventory.xlsx", `Delete inventory.xlsx permanently from iPhone Web`)
+            deleteStorageKey(env, "inventory.xlsx", `Delete inventory.xlsx permanently from iPhone Web`),
+            ...(hasR2(env) ? [env.R2.delete("suppliers_index.json").catch(() => {})] : [])
           ]);
           return new Response(JSON.stringify({ ok: true, deletedAll: true, batches: [], count: 0 }), {
             status: 200,
@@ -2854,7 +2928,8 @@ export default {
         const remJsonStr = JSON.stringify(remaining, null, 2);
         const [histRes, fastRes] = await Promise.all([
           putStorageBytes(env, "inventory_history.json", remJsonStr, toBase64Utf8(remJsonStr), `Remove batch ${batchId} from history`, "application/json"),
-          putStorageBytes(env, "inventory_fast.json.gz", base64ToBytes(merged.gzB64), merged.gzB64, `Rebuild inventory (${merged.count} items) after batch delete`, "application/gzip")
+          putStorageBytes(env, "inventory_fast.json.gz", base64ToBytes(merged.gzB64), merged.gzB64, `Rebuild inventory (${merged.count} items) after batch delete`, "application/gzip"),
+          ...(hasR2(env) ? [env.R2.delete("suppliers_index.json").catch(() => {})] : [])
         ]);
         const ok = histRes.ok && fastRes.ok;
         return new Response(JSON.stringify({

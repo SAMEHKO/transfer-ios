@@ -340,6 +340,10 @@
       <div id="vAddTargetChips" class="chip-row"></div>
     </div>
 
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:8px; margin-bottom:4px; flex-wrap:wrap;">
+      <span id="vSupSyncStatus" style="font-size:11px; font-weight:700; color:#0369a1;">⏳ جاري مزامنة الموردين...</span>
+      <button type="button" id="vSupSyncBtn" onclick="syncSuppliersFromInventory(true)" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; border-radius:8px; padding:4px 10px; font-size:11px; font-weight:800; cursor:pointer;">🔄 مزامنة من المخزون</button>
+    </div>
     <div style="display:grid; grid-template-columns:140px 1fr; gap:8px; align-items:end;">
       <div>
         <label class="v-field-lbl">رقم المورد (سريع):</label>
@@ -458,7 +462,7 @@
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));">
       <button class="btn-green" onclick="openAddVoucherModal()">➕ إضافة سند</button>
-      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v214)</button>
+      <button class="btn-navy" style="background:#0369a1;" onclick="hardRefreshVouchPage()">🔄 تحديث الصفحة (v221)</button>
       <button class="btn-navy" onclick="refreshAll()">🔄 تحديث</button>
       <button class="btn-dark" onclick="printFinalReport()">📊 التقرير النهائي</button>
       <button class="btn-navy" style="background:#107c41;" onclick="exportVouchersExcel()">📤 Excel</button>
@@ -1394,6 +1398,7 @@ async function refreshAll(fromLogin = false) {
   if (autoChk && localStorage.getItem("vouch_auto_send_pdf") === "1") autoChk.checked = true;
   restorePersistedFolderWatch();
   await ensureDeviceLabel();
+  ensureSuppliersIndexLoaded(false);
   await loadVouchers(fromLogin);
   await loadQuickPrints();
   await loadTransferSheets();
@@ -2010,42 +2015,131 @@ function renderAddVoucherChips() {
 }
 
 let cachedSuppliersIndex = [];
+let suppliersSyncInFlight = null;
 try {
   const rawSup = localStorage.getItem("cpc_suppliers_index");
   if (rawSup) cachedSuppliersIndex = JSON.parse(rawSup) || [];
 } catch (_) {}
 
-async function ensureSuppliersIndexLoaded() {
-  if (cachedSuppliersIndex.length > 0) return;
-  if (!window.indexedDB) return;
-  try {
-    const db = await new Promise((res) => {
-      const r = indexedDB.open("cpc_inv_cache_v1", 1);
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => res(null);
-      r.onupgradeneeded = () => res(null);
-    });
-    if (!db || !db.objectStoreNames.contains("store")) return;
-    const payload = await new Promise((res) => {
+function normalizeSupCode(c) {
+  return String(c || "").trim().replace(/\.0+$/, "").toLowerCase();
+}
+
+function updateSupSyncBadge(msg, color = "#0369a1") {
+  const el = document.getElementById("vSupSyncStatus");
+  if (el) {
+    el.textContent = msg;
+    el.style.color = color;
+  }
+}
+
+function extractSuppliersFromRows(rows) {
+  const sMap = new Map();
+  if (!Array.isArray(rows)) return [];
+  for (const r of rows) {
+    const rawCode = Array.isArray(r) ? (r[13] ?? "") : (r?.supplierCode ?? "");
+    const code = String(rawCode).trim().replace(/\.0+$/, "");
+    const name = String(Array.isArray(r) ? (r[3] ?? "") : (r?.supplier ?? "")).trim();
+    if (code && name && !sMap.has(code)) sMap.set(code, name);
+  }
+  return Array.from(sMap.entries()).map(([code, name]) => ({ code, name }));
+}
+
+async function syncSuppliersFromInventory(forceRefresh = false) {
+  if (suppliersSyncInFlight && !forceRefresh) return suppliersSyncInFlight;
+  suppliersSyncInFlight = (async () => {
+    const btn = document.getElementById("vSupSyncBtn");
+    if (btn) btn.disabled = true;
+    updateSupSyncBadge("⏳ جاري مزامنة الموردين من المخزون...", "#0369a1");
+    try {
+      const hdrs = { "X-Client-Key": clientKey };
+      if (deviceId) hdrs["X-Device-Id"] = deviceId;
+      if (vouchSessionToken) hdrs["X-Admin-Session"] = vouchSessionToken;
+
+      let list = [];
       try {
-        const tx = db.transaction("store", "readonly");
-        const req = tx.objectStore("store").get("main");
-        req.onsuccess = () => res(req.result || null);
-        req.onerror = () => res(null);
-      } catch (_) { res(null); }
-    });
-    const rows = payload && Array.isArray(payload.compact) ? payload.compact : [];
-    const sMap = new Map();
-    for (const r of rows) {
-      const code = String(r[13] || "").trim();
-      const name = String(r[3] || "").trim();
-      if (code && name && !sMap.has(code)) sMap.set(code, name);
+        const res = await fetch(`${WORKER_URL}/suppliers-index?${forceRefresh ? "refresh=1&" : ""}t=${Date.now()}`, { headers: hdrs });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data?.suppliers)) list = data.suppliers;
+        }
+      } catch (_) {}
+
+      if (!list.length) {
+        const invRes = await fetch(`${WORKER_URL}/inventory?t=${Date.now()}`, { headers: hdrs });
+        if (invRes.ok) {
+          let parsed = null;
+          if (typeof DecompressionStream !== "undefined" && invRes.body) {
+            const ds = new DecompressionStream("gzip");
+            const decompressed = invRes.body.pipeThrough(ds);
+            const txt = await new Response(decompressed).text();
+            parsed = JSON.parse(txt);
+          } else {
+            parsed = await invRes.json();
+          }
+          const rows = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.compact) ? parsed.compact : []);
+          list = extractSuppliersFromRows(rows);
+        }
+      }
+
+      if (list.length > 0) {
+        cachedSuppliersIndex = list;
+        try {
+          localStorage.setItem("cpc_suppliers_index", JSON.stringify(cachedSuppliersIndex));
+          localStorage.setItem("cpc_suppliers_sync_at", String(Date.now()));
+        } catch (_) {}
+        updateSupSyncBadge(`✅ تم جلب ${cachedSuppliersIndex.length} مورد من المخزون`, "#15803d");
+        const curCode = (document.getElementById("vAddSupCode")?.value || "").trim();
+        if (curCode) onSupCodeSearchInput();
+        else renderMerchantSuggestions();
+      } else {
+        updateSupSyncBadge("⚠️ لم يُعثر على موردين في المخزون", "#b45309");
+      }
+    } catch (_) {
+      updateSupSyncBadge("⚠️ تعذرت المزامنة — حاول مجدداً", "#b91c1c");
+    } finally {
+      if (btn) btn.disabled = false;
+      suppliersSyncInFlight = null;
     }
-    if (sMap.size > 0) {
-      cachedSuppliersIndex = Array.from(sMap.entries()).map(([code, name]) => ({ code, name }));
-      try { localStorage.setItem("cpc_suppliers_index", JSON.stringify(cachedSuppliersIndex)); } catch (_) {}
-    }
-  } catch (_) {}
+  })();
+  return suppliersSyncInFlight;
+}
+
+async function ensureSuppliersIndexLoaded(forceRefresh = false) {
+  const lastSync = Number(localStorage.getItem("cpc_suppliers_sync_at") || "0");
+  const isStale = !lastSync || (Date.now() - lastSync > 10 * 60 * 1000);
+  if (cachedSuppliersIndex.length > 0 && !forceRefresh) {
+    updateSupSyncBadge(`✅ الموردون جاهزون (${cachedSuppliersIndex.length} مورد)`, "#15803d");
+    if (isStale) syncSuppliersFromInventory(false);
+    return;
+  }
+  if (!forceRefresh && window.indexedDB && cachedSuppliersIndex.length === 0) {
+    try {
+      const db = await new Promise((res) => {
+        const r = indexedDB.open("cpc_inv_cache_v1", 1);
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => res(null);
+        r.onupgradeneeded = () => res(null);
+      });
+      if (db && db.objectStoreNames.contains("store")) {
+        const payload = await new Promise((res) => {
+          try {
+            const tx = db.transaction("store", "readonly");
+            const req = tx.objectStore("store").get("main");
+            req.onsuccess = () => res(req.result || null);
+            req.onerror = () => res(null);
+          } catch (_) { res(null); }
+        });
+        const rows = payload && Array.isArray(payload.compact) ? payload.compact : [];
+        const fromIdb = extractSuppliersFromRows(rows);
+        if (fromIdb.length > 0) {
+          cachedSuppliersIndex = fromIdb;
+          try { localStorage.setItem("cpc_suppliers_index", JSON.stringify(cachedSuppliersIndex)); } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+  await syncSuppliersFromInventory(forceRefresh);
 }
 
 function selectSupplierSug(code, name) {
@@ -2058,14 +2152,20 @@ function selectSupplierSug(code, name) {
 }
 
 function onSupCodeSearchInput() {
-  const codeQ = (document.getElementById("vAddSupCode")?.value || "").trim().toLowerCase();
+  const rawQ = (document.getElementById("vAddSupCode")?.value || "").trim();
+  const codeQ = normalizeSupCode(rawQ);
   if (!codeQ) { renderMerchantSuggestions(); return; }
-  const matches = cachedSuppliersIndex.filter(s => s.code.toLowerCase().includes(codeQ)).slice(0, 10);
-  const exact = cachedSuppliersIndex.find(s => s.code.toLowerCase() === codeQ);
-  if (exact) {
-    document.getElementById("vAddMerchant").value = exact.name;
-  } else if (matches.length === 1) {
-    document.getElementById("vAddMerchant").value = matches[0].name;
+  if (cachedSuppliersIndex.length === 0) {
+    ensureSuppliersIndexLoaded(false);
+    return;
+  }
+  const exact = cachedSuppliersIndex.find(s => normalizeSupCode(s.code) === codeQ);
+  const matches = cachedSuppliersIndex.filter(s => normalizeSupCode(s.code).includes(codeQ)).slice(0, 10);
+  const mEl = document.getElementById("vAddMerchant");
+  if (exact && mEl) {
+    mEl.value = exact.name;
+  } else if (matches.length === 1 && codeQ.length >= 2 && mEl) {
+    mEl.value = matches[0].name;
   }
   const box = document.getElementById("vAddMerchantSugs");
   if (box) {
@@ -2078,7 +2178,7 @@ function onSupCodeSearchInput() {
 function renderMerchantSuggestions() {
   const q = (document.getElementById("vAddMerchant").value || "").trim().toLowerCase();
   const supMatches = q
-    ? cachedSuppliersIndex.filter(s => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)).slice(0, 8)
+    ? cachedSuppliersIndex.filter(s => s.name.toLowerCase().includes(q) || normalizeSupCode(s.code).includes(q)).slice(0, 8)
     : [];
   const names = Array.from(new Set(allMyVouchers.map(v => (v.merchantName || "").trim()).filter(Boolean)));
   const vMatches = q ? names.filter(n => n.toLowerCase().includes(q)).slice(0, 6) : names.slice(0, 8);
