@@ -810,7 +810,7 @@ body::before {
       <button onclick="exportVouchersExcel()">تصدير Excel</button>
       <button onclick="printAll()">طباعة الكل A4</button>
       <button onclick="refreshAll()">تحديث</button>
-      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v256)</button>
+      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v257)</button>
     </div>
 
     <div class="tabs">
@@ -1014,7 +1014,7 @@ body::before {
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
           <div>
             <label style="font-size:10.5px; font-weight:700; display:block; margin-bottom:2px;">اسم الطابعة (للتعريف)</label>
-            <input type="text" id="bcPrinterName" placeholder="مثال: طابعة الباركود - Xprinter" style="width:100%; padding:5px; font-size:12px;">
+            <input type="text" id="bcPrinterName" placeholder="مثال: ZDesigner ZT411-203dpi ZPL" style="width:100%; padding:5px; font-size:12px;">
           </div>
           <div>
             <label style="font-size:10.5px; font-weight:700; display:block; margin-bottom:2px;">مقاس الملصق الافتراضي</label>
@@ -1032,8 +1032,7 @@ body::before {
           <div>
             <label style="font-size:10.5px; font-weight:700; display:block; margin-bottom:2px;">طريقة الربط</label>
             <select id="bcPrinterMode" onchange="toggleBcIpRow()" style="width:100%; padding:5px; font-size:12px;">
-              <option value="system">طابعة الحاسوب / WiFi المعرّفة في الويندوز (موصى به)</option>
-              <option value="network_http">عنوان IP طابعة الشبكة / WiFi (مع رجوع تلقائي للطابعة الافتراضية)</option>
+              <option value="system">طابعة الويندوز (ZDesigner ZT411-203dpi ZPL)</option>
             </select>
           </div>
           <div>
@@ -2065,7 +2064,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v256`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v257`;
 }
 
 async function loadQuickPrints() {
@@ -3909,7 +3908,7 @@ function bcPrinterStorageKey() {
   return "cpc_bc_printer_" + (typeof deviceId !== "undefined" && deviceId ? deviceId : "default");
 }
 function loadBcPrinterCfg() {
-  let cfg = { name: "طابعة الحاسوب الافتراضية (WiFi / الشبكة)", mode: "system", ip: "", size: "38x28", showPrice: true };
+  let cfg = { name: "ZDesigner ZT411-203dpi ZPL", mode: "system", ip: "", size: "38x28", showPrice: true };
   try {
     const raw = localStorage.getItem(bcPrinterStorageKey());
     if (raw) cfg = Object.assign(cfg, JSON.parse(raw));
@@ -4308,7 +4307,11 @@ async function pullBcByField(field, focusCopies) {
   const inpId = field === "barcode" ? "bcCodeInput" : "bcItemNoInput";
   const q = (document.getElementById(inpId)?.value || "").trim();
   if (!q) return;
-  if (!bcInventoryCache.length) await loadBarcodeInventory(false);
+  if (!bcInventoryCache.length) {
+    const stInfo = document.getElementById("bcItemInfoStrip");
+    if (stInfo) { stInfo.style.display = "block"; stInfo.textContent = "⏳ جاري سحب المخزون أولاً... لحظات"; }
+    await loadBarcodeInventory(false);
+  }
   const matches = bcFindByField(q, field, 12);
   if (!matches.length) {
     const st = document.getElementById("bcItemInfoStrip");
