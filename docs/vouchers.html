@@ -688,7 +688,7 @@ input:focus, select:focus, textarea:focus {
 
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));">
       <button class="btn-primary-classic" onclick="openAddVoucherModal()">إضافة سند (F2)</button>
-      <button onclick="openDailySummaryModal()">الملخص اليومي</button>
+      <button id="dailySummaryBtn" style="display:none;" onclick="openDailySummaryModal()">الملخص اليومي</button>
       <button onclick="printFinalReport()">التقرير النهائي</button>
       <button onclick="exportVouchersExcel()">تصدير Excel</button>
       <button onclick="printAll()">طباعة الكل A4</button>
@@ -1191,6 +1191,9 @@ function completeVouchPcLogin(token, role, ownerId, hasLockPass) {
   localStorage.setItem("vouch_session_token", token);
   deviceId = (ownerId || (role === "admin" ? "ADM-PC" : "ACC-PC")).trim().toUpperCase();
   localStorage.setItem("vouch_device_id", deviceId);
+  const safeRole = (role === "admin" || deviceId.startsWith("ADM-") || deviceId === "DEV-A3E6DF49") ? "admin" : "accountant";
+  localStorage.setItem("vouch_user_role", safeRole);
+  applyVouchAdminVisibility();
   localStorage.removeItem("vouch_temp_locked");
   sessionStorage.setItem("vouch_tab_unlocked", "1");
   stopVouchQrPolling();
@@ -1216,7 +1219,22 @@ function completeVouchPcLogin(token, role, ownerId, hasLockPass) {
   }
 }
 
+function isVouchAdminUser() {
+  const r = (localStorage.getItem("vouch_user_role") || "").toLowerCase();
+  const id = (localStorage.getItem("vouch_device_id") || deviceId || "").trim().toUpperCase();
+  return r === "admin" || id.startsWith("ADM-") || id === "DEV-A3E6DF49";
+}
+function applyVouchAdminVisibility() {
+  const btn = document.getElementById("dailySummaryBtn");
+  if (btn) btn.style.display = isVouchAdminUser() ? "" : "none";
+  if (!isVouchAdminUser()) {
+    const m = document.getElementById("dailySummaryModal");
+    if (m) m.style.display = "none";
+  }
+}
+
 async function init() {
+  applyVouchAdminVisibility();
   saveVouchLockMinutes(vouchLockMinutes);
   if (!vouchSessionToken || !deviceId) {
     vouchSessionToken = "";
@@ -1291,6 +1309,8 @@ async function logout(silent) {
   localStorage.removeItem("vouch_session_token");
   localStorage.removeItem("vouch_device_id");
   localStorage.removeItem("vouch_device_label");
+  localStorage.removeItem("vouch_user_role");
+  if (typeof applyVouchAdminVisibility === "function") applyVouchAdminVisibility();
   localStorage.removeItem("vouch_session_lock_hash");
   localStorage.removeItem("vouch_has_lock_pass");
   const ov = document.getElementById("vTempLockOverlay"); if (ov) ov.style.display = "none";
@@ -1983,6 +2003,7 @@ function buildDailySummaryHtml(s) {
 }
 
 function openDailySummaryModal() {
+  if (!isVouchAdminUser()) { showVouchAlert("🔒 إحصائيات الملخص اليومي للمشرف الرئيسي فقط"); return; }
   const s = computeDailySummaryData();
   document.getElementById("dailySummaryTitle").textContent = `الملخص اليومي للمشرف — ${s.todayKey}`;
   document.getElementById("dailySummaryContent").innerHTML = buildDailySummaryHtml(s);
@@ -1992,11 +2013,13 @@ function closeDailySummaryModal() {
   document.getElementById("dailySummaryModal").style.display = "none";
 }
 function printDailySummary() {
+  if (!isVouchAdminUser()) { showVouchAlert("🔒 هذه الصلاحية للمشرف فقط"); return; }
   const s = computeDailySummaryData();
   document.getElementById("printArea").innerHTML = `<div class="report-page"><h2 style="text-align:center;color:#0f2942;">الملخص اليومي للسندات — ${esc(s.todayKey)}</h2>${buildDailySummaryHtml(s)}</div>`;
   window.print();
 }
 function exportDailySummaryCsv() {
+  if (!isVouchAdminUser()) { showVouchAlert("🔒 هذه الصلاحية للمشرف فقط"); return; }
   const s = computeDailySummaryData();
   const lines = [["القسم", "الاسم", "عدد السندات", "كرتون", "كيس", "طرد"]];
   for (const [k, r] of Object.entries(s.byBranch)) lines.push(["فرع", k, r.count, r.cartons, r.bags, r.parcels]);
