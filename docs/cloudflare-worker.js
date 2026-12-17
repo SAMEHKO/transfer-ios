@@ -1961,9 +1961,10 @@ export default {
       return Array.isArray(arr) ? arr : [];
     };
     const getCurrentPcDeviceRecord = async () => {
-      if (!pcSessionOwner) return null;
+      const curOwner = String((pcSession && pcSession.ownerId) || "").trim().toUpperCase();
+      if (!curOwner) return null;
       const list = await readDevicesList();
-      return list.find(d => d && String(d.deviceId || "").toUpperCase() === String(pcSessionOwner || "").toUpperCase()) || null;
+      return list.find(d => d && String(d.deviceId || "").trim().toUpperCase() === curOwner) || null;
     };
 
     if (url.pathname === "/admin-vault-status" && request.method === "GET") {
@@ -2029,9 +2030,13 @@ export default {
         }
         const h = await vaultSha256(pass);
         if (h !== vLock.hash) {
-          return new Response(JSON.stringify({ ok: false, error: "كلمة سر الصلاحيات غير صحيحة" }), {
-            status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
-          });
+          const meAdm = await getCurrentPcDeviceRecord();
+          const admDevPass = String((meAdm && meAdm.invAdminPassword) || "").trim();
+          if (!admDevPass || pass !== admDevPass) {
+            return new Response(JSON.stringify({ ok: false, error: "كلمة سر الصلاحيات غير صحيحة" }), {
+              status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+            });
+          }
         }
         return new Response(JSON.stringify({ ok: true, verified: true }), {
           status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
