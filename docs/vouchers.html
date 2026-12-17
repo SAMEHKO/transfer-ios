@@ -703,6 +703,8 @@ input:focus, select:focus, textarea:focus {
       <button id="tabQuick" class="tab-btn" onclick="setTab('quick')">أوراق وفواتير (<span id="cntQuick">0</span>)</button>
       <button id="tabSheets" class="tab-btn" onclick="setTab('sheets')">أوراق التحويل (<span id="cntSheets">0</span>)</button>
       <button id="tabPriceReview" class="tab-btn" onclick="setTab('priceReview')">مراجعة الأسعار</button>
+      <button id="tabPriceDiff" class="tab-btn" onclick="setTab('priceDiff')">فارق سعر للتاجر</button>
+      <button id="tabBarcode" class="tab-btn" onclick="setTab('barcode')">طباعة باركود</button>
       <button id="tabSendMobile" class="tab-btn" onclick="setTab('sendMobile')">إرسال للجوال (<span id="cntPcPdfs">0</span>)</button>
     </div>
 
@@ -741,6 +743,127 @@ input:focus, select:focus, textarea:focus {
       <label style="cursor:pointer; font-weight:700;">
         <input type="checkbox" id="autoRefreshChk" checked> تحديث تلقائي ذكي (كل دقيقة)
       </label>
+    </div>
+
+
+    <!-- === PRICE DIFFERENCE FOR MERCHANT PANEL (v247) === -->
+    <div id="priceDiffPanel" style="display:none; background:#f4f3ee; border:1px solid #003399; border-radius:2px; padding:14px; margin-bottom:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid #c5c0ae; padding-bottom:8px; margin-bottom:10px;">
+        <h3 style="margin:0; font-size:15px; color:#0a246a;">فارق سعر للتاجر (مرتبط بالحساب الحالي فقط)</h3>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn-light" style="padding:6px 12px; font-size:12px;" onclick="addPriceDiffRow()">+ إضافة صنف</button>
+          <button type="button" class="btn-light" style="padding:6px 12px; font-size:12px;" onclick="exportPriceDiffCsv()">تصدير Excel</button>
+          <button type="button" class="btn-light" style="padding:6px 12px; font-size:12px;" onclick="printPriceDiffA4()">طباعة A4</button>
+          <button type="button" id="sendPriceDiffPdfBtn" class="btn-green" style="padding:6px 12px; font-size:12px;" onclick="sendPriceDiffPdfToMobile()">إرسال PDF للجوال</button>
+          <button type="button" class="btn-red" style="padding:6px 10px; font-size:12px;" onclick="clearPriceDiffForm()">مسح الكل</button>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:10px;">
+        <div>
+          <label style="font-size:11px; font-weight:700; display:block; margin-bottom:2px;">رقم المورد</label>
+          <input type="text" id="pdSupCode" placeholder="مثال: 111789" oninput="onPriceDiffSupCodeInput()" style="width:100%; padding:6px;">
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:700; display:block; margin-bottom:2px;">اسم المورد / التاجر</label>
+          <input type="text" id="pdSupName" placeholder="يُعبأ تلقائياً أو اكتب الاسم" oninput="savePriceDiffDraft()" style="width:100%; padding:6px;">
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:700; display:block; margin-bottom:2px;">رقم الفاتورة</label>
+          <input type="text" id="pdInvNo" placeholder="اختياري" oninput="savePriceDiffDraft()" style="width:100%; padding:6px;">
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:700; display:block; margin-bottom:2px;">التاريخ</label>
+          <input type="date" id="pdDate" onchange="savePriceDiffDraft()" style="width:100%; padding:6px;">
+        </div>
+      </div>
+      <div style="margin-bottom:10px;">
+        <label style="font-size:11px; font-weight:700; display:block; margin-bottom:2px;">ملاحظة عامة</label>
+        <input type="text" id="pdNote" placeholder="ملاحظة تظهر في الكشف والـ PDF" oninput="savePriceDiffDraft()" style="width:100%; padding:6px;">
+      </div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%; border-collapse:collapse; font-size:12px; background:#fff;">
+          <thead>
+            <tr style="background:#d8d4c4;">
+              <th style="border:1px solid #7f9db9; padding:5px;">#</th>
+              <th style="border:1px solid #7f9db9; padding:5px;">رقم الصنف / الباركود</th>
+              <th style="border:1px solid #7f9db9; padding:5px;">اسم الصنف</th>
+              <th style="border:1px solid #7f9db9; padding:5px;">الكمية</th>
+              <th style="border:1px solid #7f9db9; padding:5px;">سعر الفاتورة</th>
+              <th style="border:1px solid #7f9db9; padding:5px;">السعر المتفق عليه</th>
+              <th style="border:1px solid #7f9db9; padding:5px;">فارق الوحدة</th>
+              <th style="border:1px solid #7f9db9; padding:5px;">إجمالي الفارق</th>
+              <th style="border:1px solid #7f9db9; padding:5px;">حذف</th>
+            </tr>
+          </thead>
+          <tbody id="priceDiffTbody"></tbody>
+          <tfoot>
+            <tr style="background:#ece9d8; font-weight:800;">
+              <td colspan="3" style="border:1px solid #7f9db9; padding:6px; text-align:left;">الإجمالي:</td>
+              <td id="pdTotQty" style="border:1px solid #7f9db9; padding:6px; text-align:center;">0</td>
+              <td colspan="3" style="border:1px solid #7f9db9; padding:6px;"></td>
+              <td id="pdTotDiff" style="border:1px solid #7f9db9; padding:6px; text-align:center; color:#8b0000;">0.00</td>
+              <td style="border:1px solid #7f9db9; padding:6px;"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div id="pdStatusMsg" style="margin-top:8px; font-size:12px; font-weight:700; color:#0a246a;"></div>
+    </div>
+
+    <!-- === BARCODE PRINT PANEL (WIFI / NETWORK PRINTER) (v247) === -->
+    <div id="barcodePanel" style="display:none; background:#f4f3ee; border:1px solid #003399; border-radius:2px; padding:14px; margin-bottom:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid #c5c0ae; padding-bottom:8px; margin-bottom:10px;">
+        <h3 style="margin:0; font-size:15px; color:#0a246a;">طباعة الباركود (مباشرة عبر طابعة الشبكة / الواي فاي)</h3>
+        <button type="button" class="btn-light" style="padding:5px 12px; font-size:12px;" onclick="loadBarcodeInventory(true)">تحديث المخزون</button>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <input type="text" id="bcSearchInput" placeholder="ابحث بالباركود أو رقم الصنف أو الاسم..." oninput="searchBarcodeItems()" onkeydown="if(event.key==='Enter') searchBarcodeItems(true)" style="flex:1; min-width:220px; padding:8px; font-size:13px;">
+        <button type="button" class="btn-light" style="padding:7px 14px; font-size:12px;" onclick="searchBarcodeItems(true)">بحث</button>
+        <button type="button" class="btn-light" style="padding:7px 12px; font-size:12px;" onclick="document.getElementById('bcSearchInput').value=''; document.getElementById('bcSearchResults').innerHTML='';">مسح</button>
+      </div>
+      <div id="bcInvStatus" style="font-size:11.5px; color:#334155; font-weight:700; margin-bottom:8px;"></div>
+      <div id="bcSearchResults" style="max-height:200px; overflow-y:auto; margin-bottom:12px; display:flex; flex-direction:column; gap:4px;"></div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; background:#ece9d8; border:1px solid #7f9db9; padding:12px;">
+        <div style="display:flex; flex-direction:column; gap:7px;">
+          <div>
+            <label style="font-size:11px; font-weight:700; display:block; margin-bottom:2px;">الباركود / رقم الصنف</label>
+            <input type="text" id="bcCodeInput" placeholder="امسح أو اكتب الباركود" oninput="renderBarcodePreview()" style="width:100%; padding:6px; font-family:monospace;">
+          </div>
+          <div>
+            <label style="font-size:11px; font-weight:700; display:block; margin-bottom:2px;">اسم الصنف</label>
+            <input type="text" id="bcNameInput" placeholder="اسم الصنف للطباعة" oninput="renderBarcodePreview()" style="width:100%; padding:6px;">
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label style="font-size:11px; font-weight:700; display:block; margin-bottom:2px;">السعر</label>
+              <input type="text" id="bcPriceInput" placeholder="مثال: 25.00" oninput="renderBarcodePreview()" style="width:100%; padding:6px;">
+            </div>
+            <div>
+              <label style="font-size:11px; font-weight:700; display:block; margin-bottom:2px;">عدد النسخ</label>
+              <input type="text" inputmode="numeric" id="bcCopiesInput" value="1" oninput="this.value=this.value.replace(/[^0-9]/g,'')" style="width:100%; padding:6px; text-align:center;">
+            </div>
+          </div>
+          <div>
+            <label style="font-size:11px; font-weight:700; display:block; margin-bottom:2px;">مقاس ملصق الطابعة (WiFi / الشبكة)</label>
+            <select id="bcSizeSelect" onchange="renderBarcodePreview()" style="width:100%; padding:6px;">
+              <option value="50x30">ملصق حراري 50 × 30 ملم (افتراضي)</option>
+              <option value="40x25">ملصق حراري 40 × 25 ملم</option>
+              <option value="58">رول 58 ملم</option>
+              <option value="80">رول 80 ملم</option>
+            </select>
+          </div>
+          <div style="font-size:11px; color:#334155; background:#fff; border:1px solid #c5c0ae; padding:6px;">
+            تُطبع الملصقات مباشرة عبر الطابعة المعرّفة على هذا الحاسوب (WiFi / شبكة) لنفس الحساب المرتبط فقط.
+          </div>
+          <button type="button" class="btn-green" style="padding:9px; font-size:13px;" onclick="printBarcodeStickers()">طباعة الباركود الآن</button>
+        </div>
+
+        <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; background:#fff; border:1px solid #7f9db9; padding:12px;">
+          <div style="font-size:11px; color:#64748b; margin-bottom:6px; font-weight:700;">معاينة الملصق</div>
+          <div id="bcPreviewBox" style="border:1px dashed #94a3b8; padding:8px; text-align:center; background:#fff; min-width:190px;"></div>
+        </div>
+      </div>
     </div>
 
     <div id="sendMobilePanel" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:16px; margin-bottom:14px;">
@@ -1279,6 +1402,10 @@ function setTab(tab) {
   document.getElementById("tabQuick").className = "tab-btn" + (tab === "quick" ? " active" : "") + (quickPrintItems.length ? " has-items" : "");
   document.getElementById("tabSheets").className = "tab-btn" + (tab === "sheets" ? " active" : "") + (transferSheetItems.length ? " has-items" : "");
   document.getElementById("tabPriceReview").className = "tab-btn" + (tab === "priceReview" ? " active" : "");
+  const tDiff = document.getElementById("tabPriceDiff");
+  if (tDiff) tDiff.className = "tab-btn" + (tab === "priceDiff" ? " active" : "");
+  const tBc = document.getElementById("tabBarcode");
+  if (tBc) tBc.className = "tab-btn" + (tab === "barcode" ? " active" : "");
   const tSend = document.getElementById("tabSendMobile");
   if (tSend) tSend.className = "tab-btn" + (tab === "sendMobile" ? " active" : "") + (pcCapturedPdfs.length ? " has-items" : "");
   document.getElementById("activeFilterBar").style.display = tab === "active" ? "flex" : "none";
@@ -1287,11 +1414,18 @@ function setTab(tab) {
   document.getElementById("quickFilterBar").style.display = tab === "quick" ? "flex" : "none";
   document.getElementById("sheetsFilterBar").style.display = tab === "sheets" ? "flex" : "none";
   document.getElementById("priceReviewPanel").style.display = tab === "priceReview" ? "block" : "none";
+  const dPanel = document.getElementById("priceDiffPanel");
+  if (dPanel) dPanel.style.display = tab === "priceDiff" ? "block" : "none";
+  const bPanel = document.getElementById("barcodePanel");
+  if (bPanel) bPanel.style.display = tab === "barcode" ? "block" : "none";
   const sPanel = document.getElementById("sendMobilePanel");
   if (sPanel) sPanel.style.display = tab === "sendMobile" ? "block" : "none";
-  document.getElementById("cardsGrid").style.display = (tab === "priceReview" || tab === "sendMobile") ? "none" : "grid";
+  const hideGrid = (tab === "priceReview" || tab === "priceDiff" || tab === "barcode" || tab === "sendMobile");
+  document.getElementById("cardsGrid").style.display = hideGrid ? "none" : "grid";
+  if (tab === "priceDiff") initPriceDiffPanel();
+  if (tab === "barcode") { loadBarcodeInventory(false); renderBarcodePreview(); }
   if (typeof refreshActiveTabOnly === "function" && deviceId) refreshActiveTabOnly(true);
-  if (tab !== "priceReview" && tab !== "sendMobile") renderCards();
+  if (!hideGrid) renderCards();
 }
 
 function clearDateFilter() {
@@ -3028,6 +3162,429 @@ function exportPrCsv() {
 
 function hardRefreshVouchPage() {
   window.location.replace(window.location.pathname + "?v=" + Date.now());
+}
+
+// === PRICE DIFFERENCE FOR MERCHANT & PDF SEND TO LINKED MOBILE (v247) ===
+let priceDiffRows = [];
+function pdDraftKey() {
+  const id = (localStorage.getItem("vouch_device_id") || deviceId || "DEFAULT").trim().toUpperCase();
+  return "cpc_price_diff_draft_" + id;
+}
+function initPriceDiffPanel() {
+  const dEl = document.getElementById("pdDate");
+  if (dEl && !dEl.value) dEl.value = new Date().toISOString().slice(0, 10);
+  if (priceDiffRows.length === 0) {
+    try {
+      const raw = localStorage.getItem(pdDraftKey());
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (document.getElementById("pdSupCode")) document.getElementById("pdSupCode").value = d.supCode || "";
+        if (document.getElementById("pdSupName")) document.getElementById("pdSupName").value = d.supName || "";
+        if (document.getElementById("pdInvNo")) document.getElementById("pdInvNo").value = d.invNo || "";
+        if (document.getElementById("pdDate") && d.date) document.getElementById("pdDate").value = d.date;
+        if (document.getElementById("pdNote")) document.getElementById("pdNote").value = d.note || "";
+        if (Array.isArray(d.rows) && d.rows.length) priceDiffRows = d.rows;
+      }
+    } catch (_) {}
+  }
+  if (priceDiffRows.length === 0) {
+    priceDiffRows.push({ code: "", name: "", qty: "1", invPrice: "", agreedPrice: "" });
+  }
+  renderPriceDiffRows();
+}
+function savePriceDiffDraft() {
+  try {
+    const payload = {
+      supCode: (document.getElementById("pdSupCode")?.value || "").trim(),
+      supName: (document.getElementById("pdSupName")?.value || "").trim(),
+      invNo: (document.getElementById("pdInvNo")?.value || "").trim(),
+      date: (document.getElementById("pdDate")?.value || "").trim(),
+      note: (document.getElementById("pdNote")?.value || "").trim(),
+      rows: priceDiffRows
+    };
+    localStorage.setItem(pdDraftKey(), JSON.stringify(payload));
+  } catch (_) {}
+}
+function onPriceDiffSupCodeInput() {
+  const code = (document.getElementById("pdSupCode")?.value || "").trim();
+  const nameEl = document.getElementById("pdSupName");
+  if (code && typeof suppliersIndex !== "undefined" && suppliersIndex && nameEl) {
+    const found = suppliersIndex[code] || suppliersIndex[code.toUpperCase()];
+    if (found) nameEl.value = typeof found === "string" ? found : (found.name || found.label || "");
+  }
+  savePriceDiffDraft();
+}
+function addPriceDiffRow() {
+  priceDiffRows.push({ code: "", name: "", qty: "1", invPrice: "", agreedPrice: "" });
+  renderPriceDiffRows();
+  savePriceDiffDraft();
+}
+function removePriceDiffRow(idx) {
+  priceDiffRows.splice(idx, 1);
+  if (priceDiffRows.length === 0) priceDiffRows.push({ code: "", name: "", qty: "1", invPrice: "", agreedPrice: "" });
+  renderPriceDiffRows();
+  savePriceDiffDraft();
+}
+function updatePriceDiffRow(idx, field, val) {
+  if (!priceDiffRows[idx]) return;
+  priceDiffRows[idx][field] = val;
+  updatePriceDiffTotals();
+  savePriceDiffDraft();
+}
+function updatePriceDiffTotals() {
+  let totQty = 0, totDiff = 0;
+  priceDiffRows.forEach((r, i) => {
+    const q = Number(r.qty) || 0;
+    const p1 = Number(r.invPrice) || 0;
+    const p2 = Number(r.agreedPrice) || 0;
+    const unitDiff = p1 - p2;
+    const rowTot = unitDiff * q;
+    totQty += q;
+    totDiff += rowTot;
+    const uEl = document.getElementById("pdUnitDiff_" + i);
+    const tEl = document.getElementById("pdRowTot_" + i);
+    if (uEl) uEl.textContent = unitDiff.toFixed(2);
+    if (tEl) tEl.textContent = rowTot.toFixed(2);
+  });
+  const qEl = document.getElementById("pdTotQty");
+  const dEl = document.getElementById("pdTotDiff");
+  if (qEl) qEl.textContent = String(totQty);
+  if (dEl) dEl.textContent = totDiff.toFixed(2);
+}
+function renderPriceDiffRows() {
+  const tb = document.getElementById("priceDiffTbody");
+  if (!tb) return;
+  tb.innerHTML = priceDiffRows.map((r, i) => `
+    <tr>
+      <td style="border:1px solid #c5c0ae; padding:4px; text-align:center;">${i + 1}</td>
+      <td style="border:1px solid #c5c0ae; padding:3px;"><input type="text" value="${esc(r.code || '')}" oninput="updatePriceDiffRow(${i},'code',this.value)" style="width:100%; padding:4px;"></td>
+      <td style="border:1px solid #c5c0ae; padding:3px;"><input type="text" value="${esc(r.name || '')}" oninput="updatePriceDiffRow(${i},'name',this.value)" style="width:100%; padding:4px;"></td>
+      <td style="border:1px solid #c5c0ae; padding:3px;"><input type="text" inputmode="decimal" value="${esc(r.qty || '')}" oninput="updatePriceDiffRow(${i},'qty',this.value)" style="width:68px; padding:4px; text-align:center;"></td>
+      <td style="border:1px solid #c5c0ae; padding:3px;"><input type="text" inputmode="decimal" value="${esc(r.invPrice || '')}" oninput="updatePriceDiffRow(${i},'invPrice',this.value)" style="width:82px; padding:4px; text-align:center;"></td>
+      <td style="border:1px solid #c5c0ae; padding:3px;"><input type="text" inputmode="decimal" value="${esc(r.agreedPrice || '')}" oninput="updatePriceDiffRow(${i},'agreedPrice',this.value)" style="width:82px; padding:4px; text-align:center;"></td>
+      <td id="pdUnitDiff_${i}" style="border:1px solid #c5c0ae; padding:4px; text-align:center; font-weight:700;">0.00</td>
+      <td id="pdRowTot_${i}" style="border:1px solid #c5c0ae; padding:4px; text-align:center; font-weight:800; color:#8b0000;">0.00</td>
+      <td style="border:1px solid #c5c0ae; padding:3px; text-align:center;"><button type="button" onclick="removePriceDiffRow(${i})" style="background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:2px 7px; cursor:pointer;">×</button></td>
+    </tr>
+  `).join("");
+  updatePriceDiffTotals();
+}
+function clearPriceDiffForm() {
+  if (!confirm("هل تريد مسح جميع بيانات فارق السعر؟")) return;
+  ["pdSupCode", "pdSupName", "pdInvNo", "pdNote"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+  priceDiffRows = [{ code: "", name: "", qty: "1", invPrice: "", agreedPrice: "" }];
+  localStorage.removeItem(pdDraftKey());
+  renderPriceDiffRows();
+  const st = document.getElementById("pdStatusMsg"); if (st) st.textContent = "";
+}
+function buildPriceDiffReportHtml() {
+  const supCode = (document.getElementById("pdSupCode")?.value || "").trim();
+  const supName = (document.getElementById("pdSupName")?.value || "").trim() || supCode || "غير محدد";
+  const invNo = (document.getElementById("pdInvNo")?.value || "").trim();
+  const dt = (document.getElementById("pdDate")?.value || "").trim();
+  const note = (document.getElementById("pdNote")?.value || "").trim();
+  let totQty = 0, totDiff = 0;
+  const rowsHtml = priceDiffRows.filter(r => (r.code || r.name || r.invPrice || r.agreedPrice)).map((r, i) => {
+    const q = Number(r.qty) || 0;
+    const p1 = Number(r.invPrice) || 0;
+    const p2 = Number(r.agreedPrice) || 0;
+    const ud = p1 - p2;
+    const rt = ud * q;
+    totQty += q; totDiff += rt;
+    return `<tr>
+      <td>${i + 1}</td><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${q}</td>
+      <td>${p1.toFixed(2)}</td><td>${p2.toFixed(2)}</td><td>${ud.toFixed(2)}</td><td><b>${rt.toFixed(2)}</b></td>
+    </tr>`;
+  }).join("");
+  return `<div class="report-page" style="direction:rtl; font-family:Tahoma,Arial,sans-serif; padding:18px; background:#fff; color:#000;">
+    <h2 style="text-align:center; margin:0 0 8px; color:#0a246a;">كشف فارق سعر للتاجر</h2>
+    <div style="display:flex; justify-content:space-between; flex-wrap:wrap; font-size:13px; border:1px solid #000; padding:8px; margin-bottom:10px;">
+      <span><b>المورد:</b> ${esc(supName)} ${supCode ? '(' + esc(supCode) + ')' : ''}</span>
+      <span><b>رقم الفاتورة:</b> ${esc(invNo || '-')}</span>
+      <span><b>التاريخ:</b> ${esc(dt)}</span>
+    </div>
+    ${note ? `<div style="font-size:12px; margin-bottom:8px;"><b>ملاحظة:</b> ${esc(note)}</div>` : ''}
+    <table style="width:100%; border-collapse:collapse; font-size:12px; text-align:center;">
+      <thead><tr style="background:#e5e7eb;">
+        <th style="border:1px solid #000;padding:6px;">#</th>
+        <th style="border:1px solid #000;padding:6px;">رقم الصنف</th>
+        <th style="border:1px solid #000;padding:6px;">اسم الصنف</th>
+        <th style="border:1px solid #000;padding:6px;">الكمية</th>
+        <th style="border:1px solid #000;padding:6px;">سعر الفاتورة</th>
+        <th style="border:1px solid #000;padding:6px;">السعر المتفق عليه</th>
+        <th style="border:1px solid #000;padding:6px;">فارق الوحدة</th>
+        <th style="border:1px solid #000;padding:6px;">إجمالي الفارق</th>
+      </tr></thead>
+      <tbody>${rowsHtml}</tbody>
+      <tfoot><tr style="font-weight:900;background:#f3f4f6;">
+        <td colspan="3" style="border:1px solid #000;padding:6px;">الإجمالي</td>
+        <td style="border:1px solid #000;padding:6px;">${totQty}</td>
+        <td colspan="3" style="border:1px solid #000;padding:6px;"></td>
+        <td style="border:1px solid #000;padding:6px;color:#8b0000;">${totDiff.toFixed(2)}</td>
+      </tr></tfoot>
+    </table>
+    <div style="display:flex; justify-content:space-between; margin-top:28px; font-size:13px;">
+      <span>إعداد الحساب: ${esc(deviceLabel || deviceId)}</span>
+      <span>توقيع المورد / التاجر: __________________</span>
+    </div>
+  </div>`;
+}
+function printPriceDiffA4() {
+  document.getElementById("printArea").innerHTML = buildPriceDiffReportHtml();
+  window.print();
+}
+function exportPriceDiffCsv() {
+  const rows = [["م", "رقم الصنف", "اسم الصنف", "الكمية", "سعر الفاتورة", "السعر المتفق عليه", "فارق الوحدة", "إجمالي الفارق"]];
+  priceDiffRows.forEach((r, i) => {
+    const q = Number(r.qty) || 0, p1 = Number(r.invPrice) || 0, p2 = Number(r.agreedPrice) || 0;
+    rows.push([i + 1, r.code, r.name, q, p1.toFixed(2), p2.toFixed(2), (p1 - p2).toFixed(2), ((p1 - p2) * q).toFixed(2)]);
+  });
+  const csv = "﻿" + rows.map(a => a.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `price_diff_${(document.getElementById("pdSupCode")?.value || "supplier")}.csv`;
+  a.click();
+}
+function jpegBytesToSinglePagePdfBase64(jpegBytes, imgW, imgH) {
+  const enc = new TextEncoder();
+  const pageW = 595, pageH = 842;
+  const scale = Math.min((pageW - 40) / imgW, (pageH - 40) / imgH);
+  const drawW = Math.round(imgW * scale);
+  const drawH = Math.round(imgH * scale);
+  const offX = Math.round((pageW - drawW) / 2);
+  const offY = Math.round(pageH - drawH - 20);
+  const parts = [];
+  const offsets = [0];
+  let len = 0;
+  const push = (data) => {
+    const b = (typeof data === "string") ? enc.encode(data) : data;
+    parts.push(b); len += b.length;
+  };
+  push("%PDF-1.3\n%\xFF\xFF\xFF\xFF\n");
+  offsets.push(len); push("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  offsets.push(len); push("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+  offsets.push(len); push(`3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im0 4 0 R >> >> /MediaBox [0 0 ${pageW} ${pageH}] /Contents 5 0 R >>\nendobj\n`);
+  offsets.push(len); push(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`);
+  push(jpegBytes); push("\nendstream\nendobj\n");
+  const contentStream = `q ${drawW} 0 0 ${drawH} ${offX} ${offY} cm /Im0 Do Q\n`;
+  offsets.push(len); push(`5 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`);
+  const xrefStart = len;
+  push(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
+  for (let i = 1; i < offsets.length; i++) push(String(offsets[i]).padStart(10, "0") + " 00000 n \n");
+  push(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+  const out = new Uint8Array(len);
+  let p = 0;
+  for (const part of parts) { out.set(part, p); p += part.length; }
+  let bin = "";
+  for (let i = 0; i < out.length; i++) bin += String.fromCharCode(out[i]);
+  return btoa(bin);
+}
+async function sendPriceDiffPdfToMobile() {
+  const st = document.getElementById("pdStatusMsg");
+  const btn = document.getElementById("sendPriceDiffPdfBtn");
+  const validRows = priceDiffRows.filter(r => (r.code || r.name || r.invPrice || r.agreedPrice));
+  if (!validRows.length) { if (st) st.textContent = "❌ أضف صنفاً واحداً على الأقل قبل الإرسال"; return; }
+  if (btn) btn.disabled = true;
+  if (st) st.textContent = "⏳ جاري تجهيز PDF وإرساله لجوالك...";
+  try {
+    const supCode = (document.getElementById("pdSupCode")?.value || "").trim();
+    const supName = (document.getElementById("pdSupName")?.value || "").trim() || supCode || "تاجر";
+    const invNo = (document.getElementById("pdInvNo")?.value || "").trim();
+    const dt = (document.getElementById("pdDate")?.value || "").trim();
+    const note = (document.getElementById("pdNote")?.value || "").trim();
+    const W = 1240, H = Math.max(900, 380 + validRows.length * 46);
+    const canvas = document.createElement("canvas");
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
+    ctx.direction = "rtl"; ctx.textAlign = "right";
+    ctx.fillStyle = "#0a246a"; ctx.font = "bold 36px Tahoma, Arial"; ctx.fillText("كشف فارق سعر للتاجر", W / 2 + 150, 70);
+    ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.strokeRect(40, 100, W - 80, 90);
+    ctx.fillStyle = "#000"; ctx.font = "bold 22px Tahoma, Arial";
+    ctx.fillText(`المورد: ${supName} ${supCode ? '(' + supCode + ')' : ''}`, W - 60, 138);
+    ctx.fillText(`التاريخ: ${dt}   |   الفاتورة: ${invNo || '-'}`, W - 60, 174);
+    if (note) { ctx.font = "20px Tahoma, Arial"; ctx.fillText(`ملاحظة: ${note}`, W - 60, 224); }
+    let y = note ? 250 : 220;
+    const cols = [110, 210, 110, 120, 120, 130, 360]; // total diff, unit diff, agreed, inv, qty, code, name (RTL)
+    const hdrs = ["إجمالي الفارق", "فارق الوحدة", "المتفق عليه", "سعر الفاتورة", "الكمية", "رقم الصنف", "اسم الصنف"];
+    ctx.fillStyle = "#d8d4c4"; ctx.fillRect(40, y, W - 80, 44);
+    ctx.strokeRect(40, y, W - 80, 44);
+    ctx.fillStyle = "#000"; ctx.font = "bold 19px Tahoma, Arial"; ctx.textAlign = "center";
+    let cx = 40;
+    for (let i = 0; i < cols.length; i++) {
+      ctx.strokeRect(cx, y, cols[i], 44);
+      ctx.fillText(hdrs[i], cx + cols[i] / 2, y + 29);
+      cx += cols[i];
+    }
+    y += 44;
+    let totQty = 0, totDiff = 0;
+    ctx.font = "18px Tahoma, Arial";
+    validRows.forEach(r => {
+      const q = Number(r.qty) || 0, p1 = Number(r.invPrice) || 0, p2 = Number(r.agreedPrice) || 0;
+      const ud = p1 - p2, rt = ud * q;
+      totQty += q; totDiff += rt;
+      const vals = [rt.toFixed(2), ud.toFixed(2), p2.toFixed(2), p1.toFixed(2), String(q), r.code || "-", r.name || "-"];
+      cx = 40;
+      for (let i = 0; i < cols.length; i++) {
+        ctx.strokeRect(cx, y, cols[i], 42);
+        ctx.fillStyle = i === 0 ? "#8b0000" : "#000";
+        ctx.fillText(String(vals[i]).slice(0, 28), cx + cols[i] / 2, y + 27);
+        cx += cols[i];
+      }
+      y += 42;
+    });
+    ctx.fillStyle = "#ece9d8"; ctx.fillRect(40, y, W - 80, 46); ctx.strokeRect(40, y, W - 80, 46);
+    ctx.fillStyle = "#8b0000"; ctx.font = "bold 22px Tahoma, Arial";
+    ctx.fillText(`إجمالي فارق السعر: ${totDiff.toFixed(2)}   |   إجمالي الكمية: ${totQty}`, W / 2, y + 31);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+    const rawBin = atob(dataUrl.split(",")[1]);
+    const jpgBytes = new Uint8Array(rawBin.length);
+    for (let i = 0; i < rawBin.length; i++) jpgBytes[i] = rawBin.charCodeAt(i);
+    const pdfB64 = jpegBytesToSinglePagePdfBase64(jpgBytes, W, H);
+    const fileName = `فارق_سعر_${(supCode || supName).replace(/[\/:*?"<>|]/g, "_")}_${dt}.pdf`;
+    const res = await fetch(`${WORKER_URL}/pc-pdf-send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": vouchSessionToken, "X-Device-Id": deviceId, "X-Client-Key": clientKey },
+      body: JSON.stringify({ target: deviceId, fileName, mimeType: "application/pdf", pdfBase64: pdfB64, note: `كشف فارق سعر (${supName}) — الإجمالي: ${totDiff.toFixed(2)}` })
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok && d.ok) {
+      if (st) st.textContent = "✅ تم إرسال ملف فارق السعر (PDF) إلى بريد جوالك فقط";
+    } else {
+      if (st) st.textContent = d.error || "❌ تعذر الإرسال للجوال";
+    }
+  } catch (e) {
+    if (st) st.textContent = "❌ خطأ أثناء تجهيز أو إرسال PDF";
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// === BARCODE LOOKUP & THERMAL/WIFI PRINTER (v247) ===
+let bcInventoryCache = [];
+async function loadBarcodeInventory(force) {
+  const st = document.getElementById("bcInvStatus");
+  if (!force && bcInventoryCache.length > 0) {
+    if (st) st.textContent = `المخزون جاهز للبحث: ${bcInventoryCache.length.toLocaleString()} صنف`;
+    return;
+  }
+  if (st) st.textContent = "⏳ جاري تحميل فهرس الأصناف للبحث بالباركود...";
+  try {
+    const res = await fetch(`${WORKER_URL}/inventory-fast?t=${Date.now()}`, {
+      headers: { "X-Admin-Session": vouchSessionToken, "X-Device-Id": deviceId, "X-Client-Key": clientKey }
+    });
+    if (!res.ok) { if (st) st.textContent = "تعذر تحميل المخزون — يمكنك كتابة الباركود والاسم يدوياً والطباعة مباشرة"; return; }
+    const data = await res.json();
+    bcInventoryCache = Array.isArray(data) ? data : (Array.isArray(data.items) ? data.items : (Array.isArray(data.rows) ? data.rows : []));
+    if (st) st.textContent = `المخزون جاهز: ${bcInventoryCache.length.toLocaleString()} صنف`;
+  } catch (_) {
+    if (st) st.textContent = "تعذر الاتصال بالمخزون — يمكنك الطباعة يدوياً مباشرة";
+  }
+}
+function searchBarcodeItems(autoPickSingle) {
+  const q = (document.getElementById("bcSearchInput")?.value || "").trim().toLowerCase();
+  const box = document.getElementById("bcSearchResults");
+  if (!box) return;
+  if (!q) { box.innerHTML = ""; return; }
+  const matches = [];
+  for (let i = 0; i < bcInventoryCache.length && matches.length < 25; i++) {
+    const it = bcInventoryCache[i];
+    const code = String(it.barcode || it.itemNo || it.code || it.b || it.id || "");
+    const name = String(it.name || it.itemName || it.n || "");
+    if (code.toLowerCase().includes(q) || name.toLowerCase().includes(q)) {
+      matches.push({ code, name, price: String(it.price || it.salePrice || it.p || "") });
+    }
+  }
+  if (autoPickSingle && matches.length === 1) {
+    pickBarcodeItem(matches[0].code, matches[0].name, matches[0].price);
+  }
+  if (!matches.length) {
+    box.innerHTML = `<div style="font-size:12px; color:#64748b; padding:6px;">لا توجد نتائج مطابقة — يمكنك إدخال البيانات يدوياً بالأسفل.</div>`;
+    return;
+  }
+  box.innerHTML = matches.map(m => `
+    <div onclick="pickBarcodeItem('${esc(m.code)}','${esc(m.name)}','${esc(m.price)}')" style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:#fff; border:1px solid #c5c0ae; cursor:pointer; font-size:12px;">
+      <span><b>${esc(m.name || m.code)}</b> — <span style="font-family:monospace; color:#000099;">${esc(m.code)}</span></span>
+      <span style="font-weight:800; color:#8b0000;">${esc(m.price)}</span>
+    </div>
+  `).join("");
+}
+function pickBarcodeItem(code, name, price) {
+  if (document.getElementById("bcCodeInput")) document.getElementById("bcCodeInput").value = code || "";
+  if (document.getElementById("bcNameInput")) document.getElementById("bcNameInput").value = name || "";
+  if (document.getElementById("bcPriceInput")) document.getElementById("bcPriceInput").value = price || "";
+  renderBarcodePreview();
+}
+// Pure JS Code 128B SVG Generator (zero external CDN required)
+const C128_PATTERNS = [
+  "212222","222122","222221","121223","121322","131222","122213","122312","132212","221213",
+  "221312","231212","112232","122132","122231","113222","123122","123221","223211","221132",
+  "221231","213212","223112","312131","311222","321122","321221","312212","322112","322211",
+  "212123","212321","232121","111323","131123","131321","112313","132113","132311","211313",
+  "231113","231311","112133","112331","132131","113123","113321","133121","313121","211331",
+  "231131","213113","213311","213131","311123","311321","331121","312113","312311","332111",
+  "314111","221411","431111","111224","111422","121124","121421","141122","141221","112214",
+  "112412","122114","122411","142112","142211","241211","221114","413111","241112","134111",
+  "111242","121142","121241","114212","124112","124211","411212","421112","421211","212141",
+  "214121","412121","111143","111341","131141","114113","114311","411113","411311","113141",
+  "114131","311141","411131","211412","211214","211232","2331112"
+];
+function buildCode128BSvg(text, heightPx) {
+  const s = String(text || "").replace(/[^ -~]/g, "");
+  if (!s) return "";
+  const codes = [104];
+  let checksum = 104;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i) - 32;
+    codes.push(c);
+    checksum += c * (i + 1);
+  }
+  codes.push(checksum % 103);
+  codes.push(106);
+  let x = 10;
+  let rects = "";
+  codes.forEach(code => {
+    const pat = C128_PATTERNS[code];
+    for (let j = 0; j < pat.length; j++) {
+      const w = parseInt(pat[j], 10) * 1.6;
+      if (j % 2 === 0) rects += `<rect x="${x.toFixed(1)}" y="0" width="${w.toFixed(1)}" height="${heightPx}" fill="#000"/>`;
+      x += w;
+    }
+  });
+  const totalW = Math.ceil(x + 10);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${heightPx}" viewBox="0 0 ${totalW} ${heightPx}" style="max-width:100%; height:auto;">${rects}</svg>`;
+}
+function buildBarcodeStickerHtml(code, name, price, sizeKey) {
+  const h = sizeKey === "40x25" ? 36 : (sizeKey === "80" ? 56 : 44);
+  const wCss = sizeKey === "40x25" ? "40mm" : (sizeKey === "58" ? "54mm" : (sizeKey === "80" ? "74mm" : "50mm"));
+  const svg = buildCode128BSvg(code, h);
+  return `<div style="width:${wCss}; padding:2mm; text-align:center; background:#fff; color:#000; font-family:Tahoma,Arial,sans-serif; page-break-after:always; margin:0 auto;">
+    <div style="font-size:10px; font-weight:800; line-height:1.2; margin-bottom:2px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;">${esc(name || "")}</div>
+    ${svg}
+    <div style="font-size:10px; font-family:monospace; font-weight:800; letter-spacing:1px; margin-top:1px;">${esc(code || "")}</div>
+    ${price ? `<div style="font-size:13px; font-weight:900; margin-top:2px;">${esc(price)} ر.س</div>` : ""}
+  </div>`;
+}
+function renderBarcodePreview() {
+  const box = document.getElementById("bcPreviewBox");
+  if (!box) return;
+  const code = (document.getElementById("bcCodeInput")?.value || "100001").trim();
+  const name = (document.getElementById("bcNameInput")?.value || "اسم الصنف").trim();
+  const price = (document.getElementById("bcPriceInput")?.value || "").trim();
+  const sizeKey = document.getElementById("bcSizeSelect")?.value || "50x30";
+  box.innerHTML = buildBarcodeStickerHtml(code, name, price, sizeKey).replace("page-break-after:always;", "");
+}
+function printBarcodeStickers() {
+  const code = (document.getElementById("bcCodeInput")?.value || "").trim();
+  if (!code) { showVouchAlert("أدخل أو اختر الباركود أولاً"); return; }
+  const name = (document.getElementById("bcNameInput")?.value || "").trim();
+  const price = (document.getElementById("bcPriceInput")?.value || "").trim();
+  const copies = Math.max(1, Math.min(200, parseInt(document.getElementById("bcCopiesInput")?.value || "1", 10) || 1));
+  const sizeKey = document.getElementById("bcSizeSelect")?.value || "50x30";
+  const one = buildBarcodeStickerHtml(code, name, price, sizeKey);
+  document.getElementById("printArea").innerHTML = one.repeat(copies);
+  window.print();
 }
 </script>
 
