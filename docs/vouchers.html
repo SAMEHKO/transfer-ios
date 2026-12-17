@@ -633,6 +633,164 @@ body::before {
   .screen-only { border: none !important; box-shadow: none !important; margin: 0 !important; padding: 0 !important; }
   #infosoftBottomDock { display: none !important; }
 }
+
+/* === COMPACT RIGHT SIDEBAR BOX (+ / -) MATCHING ADMIN.HTML (v270) === */
+#mainSection .action-bar,
+#mainSection .tabs {
+  display: none !important;
+}
+.v-shell-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  direction: rtl;
+  margin-top: 8px;
+}
+#vSidePanel {
+  width: 215px;
+  min-width: 215px;
+  flex-shrink: 0;
+  background: #f4f7fb;
+  border: 1px solid #7aa6d8;
+  box-shadow: 0 0 0 2px #dce9f7;
+  border-radius: 5px;
+  padding: 6px;
+  box-sizing: border-box;
+  transition: width 0.16s ease, min-width 0.16s ease, padding 0.16s ease;
+  font-family: Tahoma, "Segoe UI", Arial, sans-serif;
+}
+#vSidePanel.collapsed {
+  width: 38px;
+  min-width: 38px;
+  padding: 5px 4px;
+}
+#vSidePanel.collapsed .v-sb-body,
+#vSidePanel.collapsed .v-sb-title-txt {
+  display: none !important;
+}
+.v-sb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 6px;
+  background: linear-gradient(180deg, #e8f1fb 0%, #c8dcf3 100%);
+  border: 1px solid #7aa6d8;
+  border-radius: 4px;
+  color: #0f2942;
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.v-sb-toggle-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  color: #0f2942;
+  border: 1px solid #5f8ec4 !important;
+  border-radius: 3px !important;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.v-sb-toggle-btn:hover { background: #dbeafe; }
+.v-sb-group { margin-bottom: 6px; }
+.v-sb-group-hdr {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background: linear-gradient(180deg, #ffffff 0%, #e9f0f8 100%);
+  border: 1px solid #9ab9dc !important;
+  border-radius: 4px !important;
+  color: #0f2942;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: right;
+}
+.v-sb-group-hdr:hover { background: #dbeafe; }
+.v-sb-pm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #64748b;
+  border-radius: 2px;
+  background: #fff;
+  color: #0f2942;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.v-sb-items {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 2px 2px;
+}
+.v-sb-items.hidden { display: none !important; }
+.v-sb-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 4px !important;
+  color: #0f172a;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: right;
+}
+.v-sb-item:hover {
+  background: #eff6ff;
+  border-color: #7aa6d8 !important;
+}
+.v-sb-item.active {
+  background: #dbeafe;
+  border-color: #1d4ed8 !important;
+  color: #0a246a;
+  font-weight: 800;
+}
+.v-sb-cnt {
+  background: #e2e8f0;
+  color: #0f2942;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  min-width: 18px;
+  text-align: center;
+}
+.v-sb-cnt.has-num { background: #b91c1c; color: #fff; }
+.v-main-col {
+  flex: 1;
+  min-width: 0;
+}
+@media print {
+  #vSidePanel { display: none !important; }
+  .v-shell-row { display: block !important; margin: 0 !important; }
+}
+@media (max-width: 780px) {
+  .v-shell-row { flex-direction: column; }
+  #vSidePanel, #vSidePanel.collapsed { width: 100%; min-width: 0; }
+}
+
 </style>
 </head>
 <body>
@@ -804,6 +962,60 @@ body::before {
       </div>
     </div>
 
+    <div class="v-shell-row">
+      <aside id="vSidePanel" aria-label="قائمة الأوامر الجانبية">
+        <div class="v-sb-top">
+          <span class="v-sb-title-txt">القائمة الجانبية</span>
+          <button type="button" id="vSbCollapseBtn" class="v-sb-toggle-btn" onclick="toggleVSidePanel()" title="طي أو فتح القائمة الجانبية">−</button>
+        </div>
+        <div class="v-sb-body">
+          <div class="v-sb-group">
+            <button type="button" class="v-sb-group-hdr" onclick="toggleVSbGroup('vGrpMain', this)">
+              <span>القائمة الرئيسية</span>
+              <span class="v-sb-pm">−</span>
+            </button>
+            <div id="vGrpMain" class="v-sb-items">
+              <button type="button" class="v-sb-item" onclick="openAddVoucherModal()"><span>إضافة سند جديد</span><span class="v-sb-cnt">F2</span></button>
+              <button type="button" class="v-sb-item active" data-vs-tab="active" onclick="setTab('active')"><span>الحالي</span><span class="v-sb-cnt" id="vsCntActive">0</span></button>
+              <button type="button" class="v-sb-item" data-vs-tab="archive" onclick="setTab('archive')"><span>الأرشيف</span><span class="v-sb-cnt" id="vsCntArchive">0</span></button>
+              <button type="button" class="v-sb-item" data-vs-tab="search" onclick="setTab('search')"><span>بحث</span></button>
+              <button type="button" class="v-sb-item" id="vsDailySummaryBtn" style="display:none;" onclick="openDailySummaryModal()"><span>الملخص اليومي</span></button>
+            </div>
+          </div>
+
+          <div class="v-sb-group">
+            <button type="button" class="v-sb-group-hdr" onclick="toggleVSbGroup('vGrpPopups', this)">
+              <span>النوافذ والطباعة</span>
+              <span class="v-sb-pm">+</span>
+            </button>
+            <div id="vGrpPopups" class="v-sb-items hidden">
+              <button type="button" class="v-sb-item" data-vs-tab="quick" onclick="setTab('quick')"><span>أوراق وفواتير</span><span class="v-sb-cnt" id="vsCntQuick">0</span></button>
+              <button type="button" class="v-sb-item" data-vs-tab="sheets" onclick="setTab('sheets')"><span>أوراق التحويل</span><span class="v-sb-cnt" id="vsCntSheets">0</span></button>
+              <button type="button" class="v-sb-item" data-vs-tab="sendMobile" onclick="setTab('sendMobile')"><span>إرسال للجوال</span><span class="v-sb-cnt" id="vsCntPcPdfs">0</span></button>
+              <button type="button" class="v-sb-item" data-vs-tab="priceReview" onclick="setTab('priceReview')"><span>مراجعة الأسعار</span></button>
+              <button type="button" class="v-sb-item" data-vs-tab="priceDiff" onclick="setTab('priceDiff')"><span>فارق سعر للتاجر</span></button>
+              <button type="button" class="v-sb-item" onclick="openBarcodeModal()"><span>طباعة باركود</span><span class="v-sb-cnt">F1</span></button>
+              <button type="button" class="v-sb-item" onclick="openTitleLabelModal()"><span>طباعة عنوان</span></button>
+            </div>
+          </div>
+
+          <div class="v-sb-group">
+            <button type="button" class="v-sb-group-hdr" onclick="toggleVSbGroup('vGrpSys', this)">
+              <span>التقارير والنظام</span>
+              <span class="v-sb-pm">+</span>
+            </button>
+            <div id="vGrpSys" class="v-sb-items hidden">
+              <button type="button" class="v-sb-item" onclick="printFinalReport()"><span>التقرير النهائي</span></button>
+              <button type="button" class="v-sb-item" onclick="exportVouchersExcel()"><span>تصدير Excel</span></button>
+              <button type="button" class="v-sb-item" onclick="printAll()"><span>طباعة الكل A4</span></button>
+              <button type="button" class="v-sb-item" onclick="refreshAll()"><span>تحديث البيانات</span></button>
+              <button type="button" class="v-sb-item" onclick="hardRefreshVouchPage()"><span>تحديث الصفحة</span><span class="v-sb-cnt">v270</span></button>
+            </div>
+          </div>
+        </div>
+      </aside>
+      <div class="v-main-col">
+
     <div class="action-bar" style="grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));">
       <button class="btn-primary-classic" onclick="openAddVoucherModal()">إضافة سند (F2)</button>
       <button id="dailySummaryBtn" style="display:none;" onclick="openDailySummaryModal()">الملخص اليومي</button>
@@ -811,7 +1023,7 @@ body::before {
       <button onclick="exportVouchersExcel()">تصدير Excel</button>
       <button onclick="printAll()">طباعة الكل A4</button>
       <button onclick="refreshAll()">تحديث</button>
-      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v269)</button>
+      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v270)</button>
     </div>
 
     <div class="tabs">
@@ -1232,6 +1444,8 @@ body::before {
     </div>
 
     <div id="cardsGrid" class="grid-cards"></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -2174,7 +2388,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v269`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v270`;
 }
 
 async function loadQuickPrints() {
@@ -4875,7 +5089,58 @@ function printTitleLabelNow() {
 }
 
 // === INFOSOFT BOTTOM DOCK SYNC (v250) ===
+function toggleVSidePanel() {
+  const panel = document.getElementById("vSidePanel");
+  const btn = document.getElementById("vSbCollapseBtn");
+  if (!panel) return;
+  const collapsed = panel.classList.toggle("collapsed");
+  if (btn) btn.textContent = collapsed ? "+" : "−";
+  try { localStorage.setItem("v_side_collapsed", collapsed ? "1" : "0"); } catch (_) {}
+}
+function toggleVSbGroup(id, hdrBtn) {
+  const box = document.getElementById(id);
+  if (!box) return;
+  const hidden = box.classList.toggle("hidden");
+  const pm = hdrBtn ? hdrBtn.querySelector(".v-sb-pm") : null;
+  if (pm) pm.textContent = hidden ? "+" : "−";
+}
+function syncVSidePanel() {
+  const isAdm = (typeof isVouchAdminUser === "function") && isVouchAdminUser();
+  const vsDaily = document.getElementById("vsDailySummaryBtn");
+  if (vsDaily) vsDaily.style.display = isAdm ? "flex" : "none";
+  const curTab = (typeof activeTab !== "undefined") ? activeTab : "active";
+  document.querySelectorAll(".v-sb-item[data-vs-tab]").forEach(b => {
+    b.classList.toggle("active", b.dataset.vsTab === curTab);
+  });
+  const pairs = [
+    ["cntActive", "vsCntActive"],
+    ["cntArchive", "vsCntArchive"],
+    ["cntQuick", "vsCntQuick"],
+    ["cntSheets", "vsCntSheets"],
+    ["cntPcPdfs", "vsCntPcPdfs"]
+  ];
+  pairs.forEach(([srcId, dstId]) => {
+    const s = document.getElementById(srcId);
+    const d = document.getElementById(dstId);
+    if (!s || !d) return;
+    const num = parseInt((s.textContent || "0").replace(/\D+/g, ""), 10) || 0;
+    d.textContent = num > 99 ? "99+" : String(num);
+    d.classList.toggle("has-num", num > 0);
+  });
+}
+document.addEventListener("DOMContentLoaded", () => {
+  try {
+    if (localStorage.getItem("v_side_collapsed") === "1") {
+      const panel = document.getElementById("vSidePanel");
+      const btn = document.getElementById("vSbCollapseBtn");
+      if (panel) panel.classList.add("collapsed");
+      if (btn) btn.textContent = "+";
+    }
+  } catch (_) {}
+  syncVSidePanel();
+});
 function syncInfosoftDockVisibility() {
+  syncVSidePanel();
   const main = document.getElementById("mainSection");
   const dock = document.getElementById("infosoftBottomDock");
   if (!dock) return;

@@ -557,7 +557,91 @@
       border: 1px solid #c5c0ae !important;
       color: #000000 !important;
     }
-  </style>
+  
+/* === INFOSOFT BOTTOM ICON DOCK (ADMIN v270) === */
+#admInfosoftDock {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 8000;
+  background: linear-gradient(180deg, #f7f6f1 0%, #e5e2d5 100%);
+  border-top: 1px solid #9e9a8d;
+  box-shadow: inset 0 1px 0 #ffffff, 0 -2px 8px rgba(15,23,42,0.08);
+  padding: 3px 8px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  overflow-x: auto;
+  white-space: nowrap;
+  direction: rtl;
+}
+#admInfosoftDock.is-visible { display: flex; }
+.adm-dock-btn {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 54px;
+  padding: 3px 5px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: #1e293b;
+  font-family: Tahoma, "Segoe UI", Arial, sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.12s, border-color 0.12s, transform 0.08s;
+}
+.adm-dock-btn svg { width: 20px; height: 20px; display: block; }
+.adm-dock-btn:hover {
+  background: #ffffff;
+  border-color: #7f9db9;
+  box-shadow: 0 1px 2px rgba(15,23,42,0.08);
+  transform: translateY(-1px);
+}
+.adm-dock-btn.active {
+  background: #dbeafe;
+  border-color: #1d4ed8;
+  color: #0a246a;
+  box-shadow: inset 0 1px 2px rgba(29,78,216,0.14);
+}
+.adm-dock-sep {
+  width: 1px;
+  height: 28px;
+  background: #b9b5a6;
+  border-right: 1px solid #ffffff;
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+.adm-dock-badge {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  background: #b91c1c;
+  color: #fff;
+  border-radius: 999px;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 2px 4px;
+  min-width: 14px;
+  text-align: center;
+  display: none;
+}
+.adm-dock-badge.has-num { display: inline-block; }
+body.adm-has-dock { padding-bottom: 62px !important; }
+@media print {
+  #admInfosoftDock { display: none !important; }
+  body.adm-has-dock { padding-bottom: 0 !important; }
+}
+
+</style>
 </head>
 <body>
 
@@ -1365,6 +1449,9 @@ function openView(id, btn) {
   }
   const target = document.getElementById(id);
   if (target) target.classList.remove("hidden");
+  document.querySelectorAll(".adm-dock-btn[data-view]").forEach(b => {
+    b.classList.toggle("active", b.dataset.view === id);
+  });
 }
 
 function saveLockMinutes(val) {
@@ -3315,6 +3402,27 @@ async function changeAdminPassword() {
   window.addEventListener("pagehide", markAdmTempLockOnClose);
   window.addEventListener("beforeunload", markAdmTempLockOnClose);
 })();
+
+// === INFOSOFT BOTTOM DOCK SYNC (ADMIN v270) ===
+function syncAdmInfosoftDock() {
+  const dock = document.getElementById("admInfosoftDock");
+  if (!dock) return;
+  const app = document.getElementById("appScreen") || document.getElementById("appRoot") || document.querySelector(".app-shell");
+  const visible = app && !app.classList.contains("hidden") && window.getComputedStyle(app).display !== "none";
+  dock.classList.toggle("is-visible", Boolean(visible));
+  document.body.classList.toggle("adm-has-dock", Boolean(visible));
+  const srcTr = document.getElementById("sbTrCnt");
+  const dstTr = document.getElementById("admDockTrCnt");
+  if (srcTr && dstTr) {
+    const val = (srcTr.textContent || "0").trim();
+    const num = parseInt(val.replace(/\D+/g, ""), 10) || 0;
+    dstTr.textContent = num > 99 ? "99+" : String(num);
+    dstTr.classList.toggle("has-num", num > 0);
+  }
+}
+document.addEventListener("DOMContentLoaded", syncAdmInfosoftDock);
+setInterval(syncAdmInfosoftDock, 1200);
+
 </script>
 
 <div id="setLockPassModal" class="hidden" style="position:fixed; inset:0; z-index:9999; background:rgba(15,41,66,0.78); display:flex; align-items:center; justify-content:center; padding:16px;">
@@ -3377,5 +3485,71 @@ async function changeAdminPassword() {
     </div>
   </div>
 </div>
+
+<div id="admInfosoftDock" aria-label="شريط الاختصارات السريع للحاسوب">
+  <button type="button" class="adm-dock-btn active" data-view="viewCheck" onclick="openView('viewCheck')" title="التشييك وفحص الفروع">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" fill="#dbeafe"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+    <span>التشييك</span>
+  </button>
+  <button type="button" class="adm-dock-btn" data-view="viewTransfer" onclick="openView('viewTransfer')" title="ورقة التحويل"><span class="adm-dock-badge" id="admDockTrCnt">0</span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2" fill="#ccfbf1"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>
+    <span>التحويل</span>
+  </button>
+  <button type="button" class="adm-dock-btn" onclick="window.open('vouchers.html','_blank')" title="فتح صفحة الطابعة والسندات">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#0f2942" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9" fill="#e2e8f0"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" fill="#fff"/></svg>
+    <span>الطابعة</span>
+  </button>
+  <div class="adm-dock-sep"></div>
+  <button type="button" class="adm-dock-btn" data-view="viewToolsHub" onclick="openView('viewToolsHub')" title="كل الأدوات الذكية">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#4338ca" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" fill="#e0e7ff"/><rect x="14" y="3" width="7" height="7" rx="1" fill="#e0e7ff"/><rect x="3" y="14" width="7" height="7" rx="1" fill="#e0e7ff"/><rect x="14" y="14" width="7" height="7" rx="1" fill="#e0e7ff"/></svg>
+    <span>الأدوات</span>
+  </button>
+  <button type="button" class="adm-dock-btn" data-view="viewCritical" onclick="openView('viewCritical'); if(typeof runCriticalErrors==='function') runCriticalErrors();" title="أخطاء حرجة">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#b91c1c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" fill="#fee2e2"/><line x1="12" y1="9" x2="12" y2="13"/><circle cx="12" cy="17" r="0.8" fill="#b91c1c"/></svg>
+    <span>الأخطاء</span>
+  </button>
+  <button type="button" class="adm-dock-btn" data-view="viewDanger" onclick="openView('viewDanger'); if(typeof runDangerStock==='function') runDangerStock();" title="أصناف الخطر">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#c2410c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c2 4 6 6.5 6 11a6 6 0 1 1-12 0c0-3 1.5-5 3-6.5.5 2 2 2.5 2 2.5C11 6 12 2 12 2z" fill="#ffedd5"/></svg>
+    <span>الخطر</span>
+  </button>
+  <button type="button" class="adm-dock-btn" data-view="viewLowStock" onclick="openView('viewLowStock'); if(typeof runLowStock==='function') runLowStock();" title="تنبيه النواقص">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#a16207" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" fill="#fef9c3"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+    <span>النواقص</span>
+  </button>
+  <button type="button" class="adm-dock-btn" data-view="viewSmartTransfer" onclick="openView('viewSmartTransfer'); if(typeof runSmartTransfer==='function') runSmartTransfer();" title="التحويل الذكي">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#0369a1" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+    <span>تحويل ذكي</span>
+  </button>
+  <button type="button" class="adm-dock-btn" data-view="viewPriceReview" onclick="openView('viewPriceReview')" title="مراجعة الأسعار (Excel)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" fill="#dcfce7"/><path d="M7 16v-4M12 16V8M17 16v-6"/></svg>
+    <span>الأسعار</span>
+  </button>
+  <button type="button" class="adm-dock-btn" data-view="viewCalc15" onclick="openView('viewCalc15'); if(typeof runCalc15==='function') runCalc15();" title="حاسبة +15% والربح">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" fill="#f1f5f9"/><line x1="8" y1="6" x2="16" y2="6"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"/></svg>
+    <span>حاسبة</span>
+  </button>
+  <button type="button" class="adm-dock-btn" data-view="viewSuppliers" onclick="openView('viewSuppliers'); if(typeof runSupplierHub==='function') runSupplierHub();" title="بيانات الموردين">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#7c2d12" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" fill="#ffedd5"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+    <span>الموردين</span>
+  </button>
+  <div class="adm-dock-sep"></div>
+  <button type="button" class="adm-dock-btn" data-view="viewInbox" onclick="openView('viewInbox'); if(typeof loadInboxSheets==='function') loadInboxSheets();" title="أوراق العمل الواردة">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" fill="#ccfbf1"/></svg>
+    <span>الواردة</span>
+  </button>
+  <button type="button" class="adm-dock-btn" data-view="viewDevices" onclick="openView('viewDevices'); if(typeof vaultUnlocked!=='undefined' && vaultUnlocked && typeof loadDevices==='function') loadDevices();" title="الأجهزة والجلسات">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" fill="#dbeafe"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+    <span>الأجهزة</span>
+  </button>
+  <button type="button" class="adm-dock-btn" data-view="viewInvUpload" onclick="openView('viewInvUpload'); if(typeof vaultUnlocked!=='undefined' && vaultUnlocked && typeof loadBatches==='function') loadBatches();" title="رفع المخزون">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    <span>المخزون</span>
+  </button>
+  <button type="button" class="adm-dock-btn" data-view="viewSecurity" onclick="openView('viewSecurity')" title="الأمان والقفل التلقائي">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#0f2942" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="#e2e8f0"/></svg>
+    <span>الأمان</span>
+  </button>
+</div>
+
 </body>
 </html>
