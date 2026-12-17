@@ -805,7 +805,7 @@ body::before {
       <button onclick="exportVouchersExcel()">تصدير Excel</button>
       <button onclick="printAll()">طباعة الكل A4</button>
       <button onclick="refreshAll()">تحديث</button>
-      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v263)</button>
+      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v264)</button>
     </div>
 
     <div class="tabs">
@@ -816,7 +816,7 @@ body::before {
       <button id="tabSheets" class="tab-btn" onclick="setTab('sheets')">أوراق التحويل (<span id="cntSheets">0</span>)</button>
       <button id="tabPriceReview" class="tab-btn" onclick="setTab('priceReview')">مراجعة الأسعار</button>
       <button id="tabPriceDiff" class="tab-btn" onclick="setTab('priceDiff')">فارق سعر للتاجر</button>
-      <button id="tabBarcode" class="tab-btn" onclick="openBarcodeModal()">طباعة باركود</button>
+      <button id="tabBarcode" class="tab-btn" onclick="openBarcodeModal()">طباعة باركود (F1)</button>
       <button id="tabSendMobile" class="tab-btn" onclick="setTab('sendMobile')">إرسال للجوال (<span id="cntPcPdfs">0</span>)</button>
     </div>
 
@@ -1114,7 +1114,7 @@ body::before {
 
       <!-- Print Actions -->
       <div style="display:flex; gap:8px; justify-content:space-between; align-items:center; margin-top:2px;">
-        <button type="button" style="flex:1; background:#14532d; color:#fff; border:1px solid #052e16; padding:9px 14px; font-size:13.5px; font-weight:900; cursor:pointer;" onclick="printBarcodeStickers()">طباعة الباركود الآن — اختر ZDesigner ZT411 (Enter)</button>
+        <button type="button" style="flex:1; background:#14532d; color:#fff; border:1px solid #052e16; padding:9px 14px; font-size:13.5px; font-weight:900; cursor:pointer;" onclick="printBarcodeStickers()">طباعة الباركود الآن (F1 / Enter)</button>
         <button type="button" class="btn-light" style="padding:9px 14px; font-size:12px; font-weight:700;" onclick="closeBarcodeModal()">إغلاق</button>
       </div>
     </div>
@@ -2078,7 +2078,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v263`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v264`;
 }
 
 async function loadQuickPrints() {
@@ -4017,6 +4017,16 @@ function closeBarcodeModal() {
   if (modal) modal.style.display = "none";
 }
 document.addEventListener("keydown", (e) => {
+  if (e.key === "F1") {
+    e.preventDefault();
+    const m = document.getElementById("bcPrintModal");
+    if (m && m.style.display === "flex") {
+      if (typeof printBarcodeStickers === "function") printBarcodeStickers();
+    } else {
+      if (typeof openBarcodeModal === "function") openBarcodeModal();
+    }
+    return;
+  }
   if (e.key === "Escape") {
     const m = document.getElementById("bcPrintModal");
     if (m && m.style.display === "flex") closeBarcodeModal();
@@ -4524,7 +4534,7 @@ function buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice, modelNo,
   const d = getBcDims(sizeKey);
   const svg = buildCode128BSvg(code, d.barH);
   const itemNo = (modelNo || (typeof bcLastPickedItem !== "undefined" && bcLastPickedItem && bcLastPickedItem.itemNumber) || code || "").trim();
-  const logoHtml = (showLogo !== false) ? `<div style="display:flex; align-items:center; gap:2px; direction:ltr;">
+  const logoHtml = (showLogo !== false) ? `<div style="display:flex; align-items:center; gap:2px; direction:rtl;">
       ${bcBrandLogoSvg(d.sarSz + 4)}
       <div style="text-align:right; line-height:1.02;">
         <div style="font-size:${d.logoArFs}; font-weight:900; color:#0f172a;">السعر المنافس</div>
@@ -4535,7 +4545,7 @@ function buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice, modelNo,
       ${bcSaudiRiyalSvg(d.sarSz)}
       <span style="font-size:${d.priceFs}; font-weight:900; color:#0f172a; line-height:1;">${esc(price)}</span>
     </div>` : `<span></span>`;
-  return `<div class="bc-sticker-page" style="width:${d.w}; height:${d.h}; padding:1.2mm 1.6mm; box-sizing:border-box; display:flex; flex-direction:column; justify-content:space-between; align-items:center; text-align:center; background:#fff; color:#0f172a; font-family:Tahoma,Arial,sans-serif; margin:0 auto; overflow:hidden; page-break-after:always; direction:ltr;">
+  return `<div class="bc-sticker-page" style="width:${d.w}; height:${d.h}; padding:1.2mm 1.6mm; box-sizing:border-box; display:flex; flex-direction:column; justify-content:space-between; align-items:center; text-align:center; background:#fff; color:#0f172a; font-family:Tahoma,Arial,sans-serif; margin:0 auto; overflow:hidden; page-break-after:always; direction:rtl;">
     <div style="width:100%;">
       <div style="font-size:${d.nameFs}; font-weight:900; line-height:1.12; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; direction:rtl;">${esc((name || "").slice(0, 32))}</div>
       <div style="font-size:${d.modelFs}; font-weight:900; line-height:1.1; margin-top:0.5px;">${esc(itemNo)}</div>
