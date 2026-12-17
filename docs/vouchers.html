@@ -810,7 +810,7 @@ body::before {
       <button onclick="exportVouchersExcel()">تصدير Excel</button>
       <button onclick="printAll()">طباعة الكل A4</button>
       <button onclick="refreshAll()">تحديث</button>
-      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v257)</button>
+      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v259)</button>
     </div>
 
     <div class="tabs">
@@ -986,7 +986,7 @@ body::before {
 
     <!-- === COMPACT BARCODE PRINT POPUP MODAL (v249) === -->
 <div id="bcPrintModal" class="lock-overlay" style="display:none; z-index:9500; align-items:center; justify-content:center; padding:12px;" onclick="if(event.target===this) closeBarcodeModal()">
-  <div style="width:100%; max-width:560px; max-height:92vh; overflow-y:auto; background:#f4f3ee; border:2px solid #003399; box-shadow:0 10px 30px rgba(0,0,0,0.45); font-family:Tahoma,Arial,sans-serif;">
+  <div style="width:100%; max-width:600px; max-height:95vh; overflow-y:auto; background:#f4f3ee; border:2px solid #003399; box-shadow:0 10px 30px rgba(0,0,0,0.45); font-family:Tahoma,Arial,sans-serif;">
     <div style="background:linear-gradient(90deg,#0a246a,#2c5d82); color:#fff; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
       <span style="font-size:13.5px; font-weight:800;">طباعة الباركود (قائمة سريعة + ربط الطابعة)</span>
       <button type="button" onclick="closeBarcodeModal()" style="background:#c00; color:#fff; border:1px solid #fff; width:24px; height:24px; font-weight:900; font-size:13px; line-height:1; cursor:pointer; padding:0;">×</button>
@@ -1119,7 +1119,7 @@ body::before {
 
       <!-- Print Actions -->
       <div style="display:flex; gap:8px; justify-content:space-between; align-items:center; margin-top:2px;">
-        <button type="button" style="flex:1; background:#14532d; color:#fff; border:1px solid #052e16; padding:9px 14px; font-size:13.5px; font-weight:900; cursor:pointer;" onclick="printBarcodeStickers()">طباعة الباركود الآن (Enter)</button>
+        <button type="button" style="flex:1; background:#14532d; color:#fff; border:1px solid #052e16; padding:9px 14px; font-size:13.5px; font-weight:900; cursor:pointer;" onclick="printBarcodeStickers()">طباعة الباركود الآن — اختر ZDesigner ZT411 (Enter)</button>
         <button type="button" class="btn-light" style="padding:9px 14px; font-size:12px; font-weight:700;" onclick="closeBarcodeModal()">إغلاق</button>
       </div>
     </div>
@@ -2064,7 +2064,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v257`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v259`;
 }
 
 async function loadQuickPrints() {
@@ -3601,27 +3601,34 @@ function updatePdModalPreview() {
   document.getElementById("pdMRowTotal").textContent = tot.toFixed(2);
 }
 function submitPdModalItem() {
-  const code = (document.getElementById("pdMCode")?.value || "").trim();
-  const name = (document.getElementById("pdMName")?.value || "").trim();
-  const qty = Number(document.getElementById("pdMQty")?.value) || 0;
-  const oldPrice = Number(document.getElementById("pdMOldPrice")?.value) || 0;
-  const newPrice = Number(document.getElementById("pdMNewPrice")?.value) || 0;
   const errEl = document.getElementById("pdMErr");
-  if (!code && !name) { if (errEl) errEl.textContent = "❌ أدخل رقم الصنف أو اسمه"; document.getElementById("pdMCode").focus(); return; }
-  if (qty <= 0) { if (errEl) errEl.textContent = "❌ الكمية يجب أن تكون أكبر من 0"; document.getElementById("pdMQty").focus(); return; }
-  priceDiffRows.push({ code, name, qty: String(qty), invPrice: String(oldPrice), agreedPrice: String(newPrice) });
-  renderPriceDiffRows();
-  savePriceDiffDraft();
-  // Reset for next rapid Enter item
-  document.getElementById("pdMCode").value = "";
-  document.getElementById("pdMName").value = "";
-  document.getElementById("pdMQty").value = "1";
-  document.getElementById("pdMOldPrice").value = "";
-  document.getElementById("pdMNewPrice").value = "";
-  document.getElementById("pdMUnitDiff").textContent = "0.00";
-  document.getElementById("pdMRowTotal").textContent = "0.00";
-  if (errEl) errEl.textContent = "✅ تمت إضافة الصنف — يمكنك إضافة الصنف التالي";
-  setTimeout(() => { document.getElementById("pdMCode").focus(); }, 40);
+  try {
+    if (!Array.isArray(priceDiffRows)) priceDiffRows = [];
+    const code = (document.getElementById("pdMCode")?.value || "").trim();
+    const name = (document.getElementById("pdMName")?.value || "").trim();
+    const qty = Number(String(document.getElementById("pdMQty")?.value || "").replace(",", ".")) || 0;
+    const oldPrice = Number(String(document.getElementById("pdMOldPrice")?.value || "").replace(",", ".")) || 0;
+    const newPrice = Number(String(document.getElementById("pdMNewPrice")?.value || "").replace(",", ".")) || 0;
+    if (!code && !name) { if (errEl) errEl.textContent = "❌ أدخل رقم الصنف أو اسمه"; document.getElementById("pdMCode")?.focus(); return; }
+    if (qty <= 0) { if (errEl) errEl.textContent = "❌ الكمية يجب أن تكون أكبر من 0"; document.getElementById("pdMQty")?.focus(); return; }
+    priceDiffRows.push({ code, name, qty: String(qty), invPrice: String(oldPrice), agreedPrice: String(newPrice) });
+    if (typeof renderPriceDiffRows === "function") renderPriceDiffRows();
+    if (typeof savePriceDiffDraft === "function") savePriceDiffDraft();
+    const ids = [["pdMCode",""], ["pdMName",""], ["pdMQty","1"], ["pdMOldPrice",""], ["pdMNewPrice",""]];
+    ids.forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
+    const u = document.getElementById("pdMUnitDiff"); if (u) u.textContent = "0.00";
+    const rt = document.getElementById("pdMRowTotal"); if (rt) rt.textContent = "0.00";
+    if (errEl) {
+      errEl.style.color = "#15803d";
+      errEl.textContent = `✅ تمت إضافة الصنف رقم ${priceDiffRows.length} — أدخل الصنف التالي أو اضغط إنهاء`;
+    }
+    setTimeout(() => { document.getElementById("pdMCode")?.focus(); }, 40);
+  } catch (e) {
+    if (errEl) {
+      errEl.style.color = "#b91c1c";
+      errEl.textContent = "❌ خطأ في الحفظ: " + (e && e.message ? e.message : String(e));
+    }
+  }
 }
 function removePriceDiffRow(idx) {
   priceDiffRows.splice(idx, 1);
@@ -3757,9 +3764,25 @@ function buildPriceDiffReportHtml() {
   </div>`;
 }
 function printPriceDiffA4() {
-  if (!priceDiffRows.length) { showVouchAlert("أضف صنفاً واحداً على الأقل أولاً"); return; }
-  document.getElementById("printArea").innerHTML = buildPriceDiffReportHtml();
-  window.print();
+  try {
+    if (!Array.isArray(priceDiffRows) || !priceDiffRows.length) {
+      showVouchAlert("أضف صنفاً واحداً على الأقل أولاً قبل طباعة التقرير النهائي");
+      return;
+    }
+    let st = document.getElementById("bcDynamicPrintStyle");
+    if (!st) {
+      st = document.createElement("style");
+      st.id = "bcDynamicPrintStyle";
+      document.head.appendChild(st);
+    }
+    st.textContent = `@media print { @page { size: A4 portrait; margin: 10mm; } body, html { background:#fff !important; margin:0 !important; padding:0 !important; } .screen-only, .lock-overlay, #infosoftBottomDock { display:none !important; } #printArea { display:block !important; } }`;
+    const pa = document.getElementById("printArea");
+    if (pa) pa.innerHTML = buildPriceDiffReportHtml();
+    window.print();
+    setTimeout(() => { if (st) st.textContent = ""; }, 2000);
+  } catch (e) {
+    showVouchAlert("خطأ أثناء طباعة التقرير: " + (e && e.message ? e.message : String(e)));
+  }
 }
 function exportPriceDiffCsv() {
   const s = computePriceDiffSummary();
@@ -3911,7 +3934,7 @@ function loadBcPrinterCfg() {
   let cfg = { name: "ZDesigner ZT411-203dpi ZPL", mode: "system", ip: "", size: "38x28", showPrice: true };
   try {
     const raw = localStorage.getItem(bcPrinterStorageKey());
-    if (raw) cfg = Object.assign(cfg, JSON.parse(raw));
+    if (raw) { cfg = Object.assign(cfg, JSON.parse(raw)); if (!cfg.name || cfg.name.includes("الافتراضية")) cfg.name = "ZDesigner ZT411-203dpi ZPL"; cfg.mode = "system"; }
   } catch (_) {}
   const nEl = document.getElementById("bcPrinterName");
   const mEl = document.getElementById("bcPrinterMode");
@@ -4207,10 +4230,11 @@ async function loadBarcodeInventory(force) {
       if (st) st.textContent = "⚠️ لا توجد أصناف في ملف المخزون";
     }
   } catch (e) {
+    const errMsg = (e && e.message) ? String(e.message).slice(0, 80) : "خطأ غير معروف";
     if (bcInventoryCache.length > 0) {
       if (st) st.textContent = `✅ يعمل من النسخة المحفوظة: ${bcInventoryCache.length.toLocaleString("en-US")} صنف`;
     } else if (st) {
-      st.textContent = "⚠️ تعذر قراءة المخزون — اضغط «تحديث المخزون» للمحاولة مجدداً";
+      st.textContent = `⚠️ تعذر قراءة المخزون (${errMsg}) — اضغط تحديث المخزون`;
     }
   } finally {
     bcInventoryLoading = false;
@@ -4306,7 +4330,12 @@ function onBcItemNoOnlyInput() {
 async function pullBcByField(field, focusCopies) {
   const inpId = field === "barcode" ? "bcCodeInput" : "bcItemNoInput";
   const q = (document.getElementById(inpId)?.value || "").trim();
-  if (!q) return;
+  const stInfo = document.getElementById("bcItemInfoStrip");
+  if (!q) {
+    if (stInfo) { stInfo.style.display = "block"; stInfo.textContent = field === "barcode" ? "أدخل رقم الباركود أولاً ثم اضغط سحب." : "أدخل رقم الصنف أولاً ثم اضغط سحب."; }
+    return;
+  }
+  if (stInfo) { stInfo.style.display = "block"; stInfo.textContent = `⏳ جاري البحث عن "${q}"...`; }
   if (!bcInventoryCache.length) {
     const stInfo = document.getElementById("bcItemInfoStrip");
     if (stInfo) { stInfo.style.display = "block"; stInfo.textContent = "⏳ جاري سحب المخزون أولاً... لحظات"; }
@@ -4497,15 +4526,19 @@ function buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice, modelNo,
 function renderBarcodePreview() {
   const box = document.getElementById("bcPreviewBox");
   if (!box) return;
-  const code = (document.getElementById("bcCodeInput")?.value || "100001").trim();
-  const name = (document.getElementById("bcNameInput")?.value || "اسم الصنف").trim();
-  const price = (document.getElementById("bcPriceInput")?.value || "").trim();
-  const sizeKey = document.getElementById("bcSizeSelect")?.value || "38x28";
-  const showPrice = document.getElementById("bcShowPriceChk")?.checked !== false;
-  const showLogo = document.getElementById("bcShowLogoChk")?.checked !== false;
-  const modelNo = (bcLastPickedItem && bcLastPickedItem.itemNumber) ? bcLastPickedItem.itemNumber : code;
-  const html = buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice, modelNo, showLogo).replace("page-break-after:always;", "");
-  box.innerHTML = `<div style="display:inline-block; border:1px solid #cbd5e1; border-radius:4px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,0.08);">${html}</div>`;
+  try {
+    const code = (document.getElementById("bcCodeInput")?.value || "01813859").trim();
+    const name = (document.getElementById("bcNameInput")?.value || "اسم الصنف").trim();
+    const price = (document.getElementById("bcPriceInput")?.value || "0.00").trim();
+    const sizeKey = document.getElementById("bcSizeSelect")?.value || "38x28";
+    const showPrice = document.getElementById("bcShowPriceChk")?.checked !== false;
+    const showLogo = document.getElementById("bcShowLogoChk")?.checked !== false;
+    const modelNo = (typeof bcLastPickedItem !== "undefined" && bcLastPickedItem && bcLastPickedItem.itemNumber) ? bcLastPickedItem.itemNumber : (document.getElementById("bcItemNoInput")?.value || code).trim();
+    const html = buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice, modelNo, showLogo).replace("page-break-after:always;", "");
+    box.innerHTML = `<div style="display:inline-block; border:1px solid #cbd5e1; border-radius:4px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,0.08); background:#fff;">${html}</div>`;
+  } catch (e) {
+    box.innerHTML = `<div style="color:#b91c1c; font-size:11px; font-weight:700; padding:6px;">خطأ في المعاينة: ${esc(e && e.message ? e.message : e)}</div>`;
+  }
 }
 function injectBcPrintStyle(sizeKey) {
   let st = document.getElementById("bcDynamicPrintStyle");
@@ -4602,6 +4635,8 @@ if (typeof setTab === "function" && !window._v250WrappedSetTab) {
 }
 document.addEventListener("DOMContentLoaded", () => {
   syncInfosoftDockVisibility();
+  if (typeof renderBarcodePreview === "function") renderBarcodePreview();
+  if (typeof renderPriceDiffRows === "function") renderPriceDiffRows();
   const main = document.getElementById("mainSection");
   if (main && window.MutationObserver) {
     new MutationObserver(syncInfosoftDockVisibility).observe(main, { attributes: true, attributeFilter: ["style", "class"] });
