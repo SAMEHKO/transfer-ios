@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light only">
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>مراكز السعر المنافس (مشرف) — نظام الإدارة المتكامل للكمبيوتر</title>
   <link rel="manifest" href="manifest-admin.json" />
@@ -368,24 +369,63 @@
       text-align: right !important;
       width: 100% !important;
     }
-    .sb-group-hdr span:first-child::before {
-      content: "−";
+    :root, html, body {
+      color-scheme: light only !important;
+      forced-color-adjust: none !important;
+    }
+    .tv-toolbar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 3px;
+      padding: 0 2px 6px;
+      margin-bottom: 6px;
+      border-bottom: 1px solid #c5c0ae;
+    }
+    .tv-top-btn {
+      width: 18px;
+      height: 18px;
+      padding: 0;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 12px;
-      height: 12px;
-      margin-left: 6px;
-      background: #ffffff;
+      background: #ece9d8;
       border: 1px solid #666666;
-      color: #000000;
-      font-size: 11px;
+      color: #000000 !important;
+      font-family: "Courier New", Tahoma, monospace;
+      font-size: 14px;
       font-weight: 700;
       line-height: 1;
-      flex-shrink: 0;
+      cursor: pointer;
+      border-radius: 1px;
     }
-    .sb-group-hdr span:last-child {
-      display: none !important;
+    .tv-top-btn:hover {
+      background: #ffffff;
+      border-color: #003399;
+    }
+    .sb-group-hdr {
+      justify-content: flex-start !important;
+      gap: 6px !important;
+    }
+    .tv-box {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: 13px !important;
+      height: 13px !important;
+      background: #ffffff !important;
+      border: 1px solid #555555 !important;
+      color: #000000 !important;
+      font-family: "Courier New", Tahoma, monospace !important;
+      font-size: 12px !important;
+      font-weight: 900 !important;
+      line-height: 1 !important;
+      flex-shrink: 0 !important;
+      box-sizing: border-box !important;
+    }
+    .sb-group-hdr .tv-label {
+      color: #000000 !important;
+      font-weight: 800 !important;
+      font-size: 13px !important;
     }
     .sb-group-hdr:hover {
       background: #e0dcc8 !important;
@@ -611,8 +651,12 @@
 
   <div class="layout">
     <aside id="sidebar" class="sidebar">
+      <div class="tv-toolbar">
+        <button type="button" class="tv-top-btn" onclick="expandAllSbGroups()" title="فتح الكل">+</button>
+        <button type="button" class="tv-top-btn" onclick="collapseAllSbGroups()" title="طي الكل">−</button>
+      </div>
       <div class="sb-group">
-        <button class="sb-group-hdr" onclick="toggleSbGroup('grpMain')"><span>📌 العمليات الأساسية</span><span>▾</span></button>
+        <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpMain')"><span id="box_grpMain" class="tv-box">−</span><span class="tv-label">العمليات الأساسية</span></button>
         <div id="grpMain" class="sb-items">
           <button class="sb-item active" data-view="viewCheck" onclick="openView('viewCheck', this)">🔍 التشييك وفحص الفروع</button>
           <button class="sb-item" data-view="viewTransfer" onclick="openView('viewTransfer', this)">📋 ورقة التحويل (<span id="sbTrCount">0</span>)</button>
@@ -621,8 +665,8 @@
       </div>
 
       <div class="sb-group">
-        <button class="sb-group-hdr" onclick="toggleSbGroup('grpSmart')"><span>🚀 الأدوات الذكية المتقدمة</span><span>▾</span></button>
-        <div id="grpSmart" class="sb-items">
+        <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpSmart')"><span id="box_grpSmart" class="tv-box">+</span><span class="tv-label">الأدوات الذكية المتقدمة</span></button>
+        <div id="grpSmart" class="sb-items hidden">
           <button class="sb-item" data-view="viewToolsHub" onclick="openView('viewToolsHub', this)">🧰 كل الأدوات (واجهة الأندرويد)</button>
           <button class="sb-item" data-view="viewCritical" onclick="openView('viewCritical', this); runCriticalErrors()">🚨 أخطاء حرجة</button>
           <button class="sb-item" data-view="viewBulk" onclick="openView('viewBulk', this)">📋 بحث جماعي</button>
@@ -641,8 +685,8 @@
       </div>
 
       <div class="sb-group">
-        <button class="sb-group-hdr" onclick="toggleSbGroup('grpAdmin')"><span>⚙️ الإدارة والمخزون والأمان</span><span>▾</span></button>
-        <div id="grpAdmin" class="sb-items">
+        <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpAdmin')"><span id="box_grpAdmin" class="tv-box">+</span><span class="tv-label">الإدارة والصلاحيات والتقارير</span></button>
+        <div id="grpAdmin" class="sb-items hidden">
           <button class="sb-item" data-view="viewInvUpload" onclick="openView('viewInvUpload', this); if(vaultUnlocked) loadBatches()">☁️ رفع / دمج ونشر المخزون</button>
           <button class="sb-item" data-view="viewDevices" onclick="openView('viewDevices', this); if(vaultUnlocked) loadDevices()">👥 الأجهزة والصلاحيات</button>
           <button class="sb-item" data-view="viewInbox" onclick="openView('viewInbox', this); loadInboxSheets()">📥 أوراق العمل المجمعة</button>
@@ -1181,7 +1225,29 @@ async function installWindowsApp() {
 }
 
 function toggleSidebar() { document.getElementById("sidebar").classList.toggle("collapsed"); }
-function toggleSbGroup(id) { document.getElementById(id).classList.toggle("hidden"); }
+function toggleSbGroup(id) {
+  const el = document.getElementById(id);
+  const bx = document.getElementById("box_" + id);
+  if (!el) return;
+  const isNowHidden = el.classList.toggle("hidden");
+  if (bx) bx.textContent = isNowHidden ? "+" : "−";
+}
+function expandAllSbGroups() {
+  ["grpMain", "grpSmart", "grpAdmin"].forEach(id => {
+    const el = document.getElementById(id);
+    const bx = document.getElementById("box_" + id);
+    if (el) el.classList.remove("hidden");
+    if (bx) bx.textContent = "−";
+  });
+}
+function collapseAllSbGroups() {
+  ["grpMain", "grpSmart", "grpAdmin"].forEach(id => {
+    const el = document.getElementById(id);
+    const bx = document.getElementById("box_" + id);
+    if (el) el.classList.add("hidden");
+    if (bx) bx.textContent = "+";
+  });
+}
 let vaultUnlocked = false;
 let pendingVaultView = "";
 
