@@ -1152,19 +1152,29 @@ function applyRolePermissions(role, ownerId, perms) {
   openView("viewCheck", document.querySelector('.sb-item[data-view="viewCheck"]'));
 }
 
+async function checkAdminSessionNow() {
+  if (!adminSessionToken) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-session-check?t=${Date.now()}`, {
+      headers: { "X-Admin-Session": adminSessionToken }
+    });
+    if (res.status === 403) {
+      lockNow("🔌 تم تسجيل الخروج وإلغاء الربط من تطبيق الجوال", true);
+    }
+  } catch (_) {}
+}
 function startSessionHeartbeat() {
   if (sessionCheckTimer) clearInterval(sessionCheckTimer);
-  sessionCheckTimer = setInterval(async () => {
-    if (!adminSessionToken) return;
-    try {
-      const res = await fetch(`${WORKER_URL}/pc-session-check?t=${Date.now()}`, {
-        headers: { "X-Admin-Session": adminSessionToken }
-      });
-      if (res.status === 403) {
-        lockNow("🔌 تم تسجيل الخروج وإلغاء الربط من تطبيق الجوال", true);
-      }
-    } catch (_) {}
-  }, 6000);
+  sessionCheckTimer = setInterval(() => {
+    if (!adminSessionToken || document.hidden) return;
+    checkAdminSessionNow();
+  }, 60000);
+}
+if (!window._admVisBound) {
+  window._admVisBound = true;
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && adminSessionToken) checkAdminSessionNow();
+  });
 }
 
 function completePcLogin(token, role, ownerId, perms, hasLockPass, skipLockPrompt) {

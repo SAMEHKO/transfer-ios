@@ -1058,19 +1058,29 @@ async function doVouchPcLogin(withOtp) {
   }
 }
 
+async function checkVouchSessionNow() {
+  if (!vouchSessionToken) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/pc-session-check?t=${Date.now()}`, {
+      headers: { "X-Admin-Session": vouchSessionToken }
+    });
+    if (res.status === 403) {
+      logout(true);
+    }
+  } catch (_) {}
+}
 function startVouchSessionHeartbeat() {
   if (vSessionCheckTimer) clearInterval(vSessionCheckTimer);
-  vSessionCheckTimer = setInterval(async () => {
-    if (!vouchSessionToken) return;
-    try {
-      const res = await fetch(`${WORKER_URL}/pc-session-check?t=${Date.now()}`, {
-        headers: { "X-Admin-Session": vouchSessionToken }
-      });
-      if (res.status === 403) {
-        logout(true);
-      }
-    } catch (_) {}
-  }, 8000);
+  vSessionCheckTimer = setInterval(() => {
+    if (!vouchSessionToken || document.hidden) return;
+    checkVouchSessionNow();
+  }, 60000);
+}
+if (!window._vouchVisBound) {
+  window._vouchVisBound = true;
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && vouchSessionToken) checkVouchSessionNow();
+  });
 }
 
 function completeVouchPcLogin(token, role, ownerId, hasLockPass) {
