@@ -810,7 +810,7 @@ body::before {
       <button onclick="exportVouchersExcel()">تصدير Excel</button>
       <button onclick="printAll()">طباعة الكل A4</button>
       <button onclick="refreshAll()">تحديث</button>
-      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v230)</button>
+      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v256)</button>
     </div>
 
     <div class="tabs">
@@ -995,7 +995,7 @@ body::before {
     <div style="padding:10px 12px; display:flex; flex-direction:column; gap:8px;">
       <!-- Status + Printer link summary -->
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; background:#ece9d8; border:1px solid #b5b0a0; padding:5px 8px; font-size:11px;">
-        <span id="bcInvStatus" style="color:#0f2942; font-weight:700;">⏳ جاري فحص المخزون...</span>
+        <span id="bcInvStatus" style="color:#0f2942; font-weight:700;">اضغط «تحديث المخزون» للسحب أو ابدأ البحث</span>
         <div style="display:flex; gap:5px; align-items:center;">
           <button type="button" class="btn-light" style="padding:3px 8px; font-size:11px;" onclick="loadBarcodeInventory(true)">تحديث المخزون</button>
           <button type="button" class="btn-light" style="padding:3px 8px; font-size:11px;" onclick="toggleBcPrinterCfg()">⚙ ربط الطابعة</button>
@@ -1050,15 +1050,27 @@ body::before {
         </div>
       </div>
 
-      <!-- Fast Barcode / Item Lookup -->
-      <div style="position:relative;">
-        <label style="font-size:11px; font-weight:800; color:#0a246a; display:block; margin-bottom:2px;">الباركود / رقم الصنف / اسم الصنف (اضغط Enter لسحب بيانات الصنف)</label>
-        <div style="display:flex; gap:5px;">
-          <input type="text" id="bcCodeInput" placeholder="امسح الباركود أو اكتب رقم الصنف..." oninput="onBcCodeInput()" onkeydown="if(event.key==='Enter'){ event.preventDefault(); pullBarcodeItemByCode(true); }" style="flex:1; padding:7px 8px; font-size:13.5px; font-family:monospace; font-weight:700; border:1px solid #2c5d82; background:#fff;">
-          <button type="button" class="btn-navy" style="padding:6px 12px; font-size:12px; font-weight:800;" onclick="pullBarcodeItemByCode(true)">سحب</button>
-          <button type="button" class="btn-light" style="padding:6px 10px; font-size:12px;" onclick="clearBcModalFields()">مسح</button>
+      <!-- Separate Lookup 1: Barcode Search -->
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <div>
+          <label style="font-size:11px; font-weight:800; color:#0a246a; display:block; margin-bottom:2px;">1) البحث بالباركود (امسح أو اكتب الباركود ثم Enter)</label>
+          <div style="display:flex; gap:5px;">
+            <input type="text" id="bcCodeInput" placeholder="مثال: 01813859 أو امسح الباركود..." oninput="onBcBarcodeOnlyInput()" onkeydown="if(event.key==='Enter'){ event.preventDefault(); pullBcByField('barcode', true); }" style="flex:1; padding:7px 8px; font-size:13.5px; font-family:monospace; font-weight:700; border:1px solid #2c5d82; background:#fff;">
+            <button type="button" class="btn-navy" style="padding:6px 12px; font-size:12px; font-weight:800;" onclick="pullBcByField('barcode', true)">سحب باركود</button>
+            <button type="button" class="btn-light" style="padding:6px 10px; font-size:12px;" onclick="clearBcModalFields()">مسح</button>
+          </div>
         </div>
-        <div id="bcSearchResults" style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:2px; margin-top:4px;"></div>
+
+        <!-- Separate Lookup 2: Item Number Search -->
+        <div>
+          <label style="font-size:11px; font-weight:800; color:#166534; display:block; margin-bottom:2px;">2) البحث برقم الصنف (منفصل — مثال: RS1391-1363)</label>
+          <div style="display:flex; gap:5px;">
+            <input type="text" id="bcItemNoInput" placeholder="اكتب رقم الصنف ثم Enter..." oninput="onBcItemNoOnlyInput()" onkeydown="if(event.key==='Enter'){ event.preventDefault(); pullBcByField('itemNo', true); }" style="flex:1; padding:7px 8px; font-size:13.5px; font-family:monospace; font-weight:700; border:1px solid #166534; background:#fff;">
+            <button type="button" style="background:#166534; color:#fff; border:1px solid #14532d; padding:6px 12px; font-size:12px; font-weight:800; cursor:pointer;" onclick="pullBcByField('itemNo', true)">سحب بالرقم</button>
+          </div>
+        </div>
+
+        <div id="bcSearchResults" style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:2px;"></div>
       </div>
 
       <!-- Pulled Item Details Strip -->
@@ -2053,7 +2065,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v214`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v256`;
 }
 
 async function loadQuickPrints() {
@@ -3974,7 +3986,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 function clearBcModalFields() {
-  ["bcCodeInput","bcNameInput","bcPriceInput"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+  ["bcCodeInput","bcItemNoInput","bcNameInput","bcPriceInput"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
   const c = document.getElementById("bcCopiesInput"); if (c) c.value = "1";
   const r = document.getElementById("bcSearchResults"); if (r) r.innerHTML = "";
   const st = document.getElementById("bcItemInfoStrip"); if (st) { st.style.display = "none"; st.innerHTML = ""; }
@@ -4228,6 +4240,92 @@ function bcFindMatches(q, limit = 15) {
   return exact.concat(partial).slice(0, limit);
 }
 
+
+function bcFindByField(q, field, limit = 15) {
+  const k = bcCleanCode(q);
+  if (!k || !bcInventoryCache.length) return [];
+  const exact = [];
+  const partial = [];
+  for (let i = 0; i < bcInventoryCache.length; i++) {
+    const it = bcInventoryCache[i];
+    if (field === "barcode") {
+      const tokens = bcBarcodeTokens(it.barcode);
+      const raw = String(it.barcode || "").toLowerCase();
+      if (tokens.includes(k)) {
+        exact.push(it);
+        if (exact.length >= limit) break;
+      } else if (partial.length < limit && raw.includes(k)) {
+        partial.push(it);
+      }
+    } else {
+      const no = bcCleanCode(it.itemNumber);
+      if (no && no === k) {
+        exact.push(it);
+        if (exact.length >= limit) break;
+      } else if (partial.length < limit && no && no.includes(k)) {
+        partial.push(it);
+      }
+    }
+  }
+  return exact.concat(partial).slice(0, limit);
+}
+function renderBcMatchesForField(matches, q, field) {
+  const box = document.getElementById("bcSearchResults");
+  if (!box) return;
+  if (!matches.length) { box.innerHTML = ""; return; }
+  window._bcLastMatches = matches;
+  box.innerHTML = matches.map((m, idx) => `
+    <div onclick="applyBcPickedItem(window._bcLastMatches[${idx}], true)" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 8px; background:#fff; border:1px solid #c5c0ae; cursor:pointer; font-size:11.5px;">
+      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><b>${esc(m.name || m.itemNumber)}</b> — <span style="color:#0a246a; font-family:monospace;">${esc(String(m.barcode||"").split(/[,;\s]+/)[0] || "-")}</span> / <span style="color:#166534; font-family:monospace;">${esc(m.itemNumber || "-")}</span></span>
+      <span style="font-weight:800; color:#8b0000; white-space:nowrap;">${m.price ? Number(m.price).toFixed(2) + " ر.س" : ""}</span>
+    </div>
+  `).join("");
+}
+function onBcBarcodeOnlyInput() {
+  const q = (document.getElementById("bcCodeInput")?.value || "").trim();
+  renderBarcodePreview();
+  if (!q || q.length < 2) { const b = document.getElementById("bcSearchResults"); if (b) b.innerHTML = ""; return; }
+  const matches = bcFindByField(q, "barcode", 12);
+  const exact = matches.find(m => bcBarcodeTokens(m.barcode).includes(bcCleanCode(q)));
+  if (exact && matches.length === 1) {
+    applyBcPickedItem(exact, false);
+    return;
+  }
+  renderBcMatchesForField(matches, q, "barcode");
+}
+function onBcItemNoOnlyInput() {
+  const q = (document.getElementById("bcItemNoInput")?.value || "").trim();
+  if (!q || q.length < 2) { const b = document.getElementById("bcSearchResults"); if (b) b.innerHTML = ""; return; }
+  const matches = bcFindByField(q, "itemNo", 12);
+  const exact = matches.find(m => bcCleanCode(m.itemNumber) === bcCleanCode(q));
+  if (exact && matches.length === 1) {
+    applyBcPickedItem(exact, false);
+    return;
+  }
+  renderBcMatchesForField(matches, q, "itemNo");
+}
+async function pullBcByField(field, focusCopies) {
+  const inpId = field === "barcode" ? "bcCodeInput" : "bcItemNoInput";
+  const q = (document.getElementById(inpId)?.value || "").trim();
+  if (!q) return;
+  if (!bcInventoryCache.length) await loadBarcodeInventory(false);
+  const matches = bcFindByField(q, field, 12);
+  if (!matches.length) {
+    const st = document.getElementById("bcItemInfoStrip");
+    if (st) {
+      st.style.display = "block";
+      st.textContent = field === "barcode"
+        ? `لم يُعثر على باركود "${q}" في المخزون (${bcInventoryCache.length.toLocaleString("en-US")} صنف).`
+        : `لم يُعثر على رقم الصنف "${q}" في المخزون (${bcInventoryCache.length.toLocaleString("en-US")} صنف).`;
+    }
+    return;
+  }
+  const k = bcCleanCode(q);
+  const exact = field === "barcode"
+    ? matches.find(m => bcBarcodeTokens(m.barcode).includes(k))
+    : matches.find(m => bcCleanCode(m.itemNumber) === k);
+  applyBcPickedItem(exact || matches[0], focusCopies);
+}
 function onBcCodeInput() {
   const q = (document.getElementById("bcCodeInput")?.value || "").trim();
   const box = document.getElementById("bcSearchResults");
@@ -4276,8 +4374,9 @@ async function pullBarcodeItemByCode(focusCopies) {
 
 function applyBcPickedItem(it, focusCopies) {
   bcLastPickedItem = it;
-  const code = it.barcode || it.itemNumber || "";
-  if (document.getElementById("bcCodeInput")) document.getElementById("bcCodeInput").value = code;
+  const bcFirst = String(it.barcode || "").split(/[,\s;]+/)[0] || it.itemNumber || "";
+  if (document.getElementById("bcCodeInput")) document.getElementById("bcCodeInput").value = bcFirst;
+  if (document.getElementById("bcItemNoInput")) document.getElementById("bcItemNoInput").value = it.itemNumber || "";
   if (document.getElementById("bcNameInput")) document.getElementById("bcNameInput").value = it.name || "";
   if (document.getElementById("bcPriceInput")) document.getElementById("bcPriceInput").value = it.price ? Number(it.price).toFixed(2) : "";
   const box = document.getElementById("bcSearchResults");
