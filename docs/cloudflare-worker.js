@@ -817,8 +817,7 @@ async function verifyPcLoginOtp(env, targetCode, enteredCode) {
 }
 
 async function checkSinglePcConflict(env, role, ownerId, pcId) {
-  // Automatically revoke any previous session for this account so the new PC links cleanly (1 active PC per account)
-  await revokeAccountPcSessions(env, role, ownerId);
+  // Allow up to 2 simultaneous linked sessions per account (e.g. PC Admin + Printer/Vouchers)
   return null;
 }
 
@@ -831,9 +830,24 @@ async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC
   const cleanPcId = String(pcId || "").trim().slice(0, 64);
   const payload = `${exp}.${sid}.${safeRole}`;
   const sig = await hmacSign(getAdminSigningSecret(env), payload);
-  await revokeAccountPcSessions(env, safeRole, safeOwner);
   const ownerName = String((deviceObj && deviceObj.label) || (safeRole === "admin" ? "المشرف الرئيسي" : safeOwner)).trim().slice(0, 60);
+  const existingList = await readActivePcSessions(env);
+  // Keep up to 2 active sessions per account (e.g., PC page + Printer page). Revoke duplicate same pcId or oldest excess.
+  const sameAcc = existingList.filter(item => item.role === safeRole && String(item.ownerId || "").toUpperCase() === safeOwner);
+  const others = existingList.filter(item => !(item.role === safeRole && String(item.ownerId || "").toUpperCase() === safeOwner));
+  const nonDup = cleanPcId ? sameAcc.filter(item => String(item.pcId || "") !== cleanPcId) : sameAcc;
+  const dupToRevoke = cleanPcId ? sameAcc.filter(item => String(item.pcId || "") === cleanPcId) : [];
+  nonDup.sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+  const toRevoke = [...dupToRevoke];
+  while (nonDup.length >= 2) {
+    toRevoke.push(nonDup.shift());
+  }
   if (env.LOCKS) {
+    for (const oldItem of toRevoke) {
+      if (oldItem && oldItem.sid) {
+        try { await env.LOCKS.delete(`pc_sess_${oldItem.sid}`); } catch (_) {}
+      }
+    }
     const sessData = {
       sid, role: safeRole, ownerId: safeOwner, ownerName, pcId: cleanPcId, label: String(label || "PC").slice(0, 60),
       ua: String(ua || "").slice(0, 120), createdAt: Date.now(), exp,
@@ -841,9 +855,8 @@ async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC
     };
     await env.LOCKS.put(`pc_sess_${sid}`, JSON.stringify(sessData), { expirationTtl: mins * 60 });
   }
-  const list = await readActivePcSessions(env);
-  list.push({ sid, role: safeRole, ownerId: safeOwner, ownerName, pcId: cleanPcId, label: String(label || "PC").slice(0, 60), createdAt: Date.now(), exp, lockSalt: (lockCfg && lockCfg.lockSalt) || "", lockHash: (lockCfg && lockCfg.lockHash) || "" });
-  await writeActivePcSessions(env, list);
+  const newEntry = { sid, role: safeRole, ownerId: safeOwner, ownerName, pcId: cleanPcId, label: String(label || "PC").slice(0, 60), createdAt: Date.now(), exp, lockSalt: (lockCfg && lockCfg.lockSalt) || "", lockHash: (lockCfg && lockCfg.lockHash) || "" };
+  await writeActivePcSessions(env, [...others, ...nonDup, newEntry]);
   return { token: `${payload}.${sig}`, sid, role: safeRole, ownerId: safeOwner, exp, hasLockPass: Boolean(lockCfg && lockCfg.lockHash) };
 }
 
