@@ -512,26 +512,45 @@ input:focus, select:focus, textarea:focus {
   border-color: #003399 !important;
   background: #ffffe8 !important;
 }
-/* === v250: PURE WHITE WORKSPACE + LOGO-ONLY WATERMARK + INFOSOFT BOTTOM ICON DOCK === */
+/* === v251: CLEAN WHITE WORKSPACE + LOGO-ONLY WATERMARK + COMPACT INFOSOFT BOTTOM DOCK === */
 html, body {
-  background: #ffffff !important;
+  background: #dbe3ec !important;
   color: #000000 !important;
+  min-height: 100vh !important;
 }
 body::before {
+  display: none !important;
+}
+.screen-only {
+  position: relative !important;
+  background: #ffffff !important;
+  border: 2px solid #7aa6d8 !important;
+  box-shadow: 0 0 0 1px #c2d7ef, 0 3px 12px rgba(26,58,100,0.08) !important;
+  border-radius: 3px !important;
+  min-height: calc(100vh - 82px) !important;
+  margin: 12px auto 72px auto !important;
+  padding: 14px 16px 24px 16px !important;
+  overflow: hidden !important;
+}
+.screen-only::before {
   content: "" !important;
   position: fixed !important;
   inset: 0 !important;
-  background: url("logo_watermark.png") center center / min(380px, 52vw) no-repeat !important;
-  opacity: 0.09 !important;
+  background: url("logo_watermark.png") center center / min(360px, 48vw) no-repeat !important;
+  opacity: 0.085 !important;
   border: none !important;
   box-shadow: none !important;
-  border-radius: 0 !important;
   pointer-events: none !important;
   z-index: 0 !important;
 }
-.screen-only {
-  padding-bottom: 84px !important;
-  background: transparent !important;
+.screen-only > * {
+  position: relative;
+  z-index: 1;
+}
+/* Move top action-bar & tabs into the bottom InfoSoft icon dock */
+#mainSection > .action-bar,
+#mainSection > .tabs {
+  display: none !important;
 }
 #infosoftBottomDock {
   position: fixed;
@@ -539,14 +558,14 @@ body::before {
   left: 0;
   right: 0;
   z-index: 8000;
-  background: linear-gradient(180deg, #f3f1e8 0%, #e4e0d2 100%);
-  border-top: 1px solid #9d998b;
-  box-shadow: inset 0 1px 0 #ffffff, 0 -2px 6px rgba(0,0,0,0.08);
-  padding: 4px 10px;
+  background: linear-gradient(180deg, #f7f6f1 0%, #e5e2d5 100%);
+  border-top: 1px solid #9e9a8d;
+  box-shadow: inset 0 1px 0 #ffffff, 0 -2px 8px rgba(15,23,42,0.08);
+  padding: 3px 8px;
   display: none;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 2px;
   overflow-x: auto;
   white-space: nowrap;
 }
@@ -557,46 +576,48 @@ body::before {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-width: 62px;
-  padding: 4px 6px;
+  min-width: 52px;
+  padding: 3px 5px;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 2px;
-  color: #111827;
-  font-family: Tahoma, Arial, sans-serif;
-  font-size: 10px;
+  border-radius: 3px;
+  color: #1e293b;
+  font-family: Tahoma, "Segoe UI", Arial, sans-serif;
+  font-size: 9.5px;
   font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.12s, border-color 0.12s;
+  transition: background 0.12s, border-color 0.12s, transform 0.08s;
 }
 .is-dock-btn svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   display: block;
 }
 .is-dock-btn:hover {
   background: #ffffff;
   border-color: #7f9db9;
-  box-shadow: inset 0 1px 0 #ffffff;
+  box-shadow: 0 1px 2px rgba(15,23,42,0.08);
+  transform: translateY(-1px);
 }
 .is-dock-btn.active {
-  background: #d8e7f6;
-  border-color: #0a246a;
+  background: #dbeafe;
+  border-color: #1d4ed8;
   color: #0a246a;
-  box-shadow: inset 0 1px 2px rgba(10,36,106,0.12);
+  box-shadow: inset 0 1px 2px rgba(29,78,216,0.14);
 }
 .is-dock-sep {
   width: 1px;
-  height: 32px;
-  background: #b5b0a0;
+  height: 28px;
+  background: #b9b5a6;
   border-right: 1px solid #ffffff;
   margin: 0 2px;
   flex-shrink: 0;
 }
 @media print {
   body { background: #ffffff !important; }
-  body::before { display: none !important; }
+  body::before, .screen-only::before { display: none !important; }
+  .screen-only { border: none !important; box-shadow: none !important; margin: 0 !important; padding: 0 !important; }
   #infosoftBottomDock { display: none !important; }
 }
 </style>
@@ -986,6 +1007,7 @@ body::before {
           <div>
             <label style="font-size:10.5px; font-weight:700; display:block; margin-bottom:2px;">مقاس الملصق الافتراضي</label>
             <select id="bcPrinterSizeDefault" onchange="if(document.getElementById('bcSizeSelect')) { document.getElementById('bcSizeSelect').value=this.value; renderBarcodePreview(); }" style="width:100%; padding:5px; font-size:12px;">
+              <option value="38x28">ملصق أندرويد 38 × 28 ملم (افتراضي)</option>
               <option value="50x30">ملصق حراري 50 × 30 ملم</option>
               <option value="40x25">ملصق حراري 40 × 25 ملم</option>
               <option value="60x40">ملصق حراري 60 × 40 ملم</option>
@@ -1050,6 +1072,7 @@ body::before {
           <div>
             <label style="font-size:10.5px; font-weight:700; display:block; margin-bottom:2px;">مقاس الملصق</label>
             <select id="bcSizeSelect" onchange="renderBarcodePreview()" style="width:100%; padding:5px; font-size:12px;">
+              <option value="38x28">ملصق أندرويد 38 × 28 ملم (افتراضي)</option>
               <option value="50x30">ملصق حراري 50 × 30 ملم</option>
               <option value="40x25">ملصق حراري 40 × 25 ملم</option>
               <option value="60x40">ملصق حراري 60 × 40 ملم</option>
@@ -1058,7 +1081,10 @@ body::before {
             </select>
           </div>
           <label style="display:flex; align-items:center; gap:5px; font-size:11px; font-weight:700; cursor:pointer; color:#0f2942;">
-            <input type="checkbox" id="bcShowPriceChk" checked onchange="renderBarcodePreview()"> إظهار السعر على الملصق
+            <input type="checkbox" id="bcShowPriceChk" checked onchange="renderBarcodePreview()"> إظهار السعر
+          </label>
+          <label style="display:flex; align-items:center; gap:5px; font-size:11px; font-weight:700; cursor:pointer; color:#0f2942;">
+            <input type="checkbox" id="bcShowLogoChk" checked onchange="renderBarcodePreview()"> إظهار شعار السعر المنافس
           </label>
         </div>
 
@@ -3455,22 +3481,56 @@ function savePriceDiffDraft() {
   } catch (_) {}
 }
 function lookupSupplierNameByCode(code) {
-  const c = String(code || "").trim();
-  if (!c) return "";
+  const raw = String(code || "").trim().replace(/\.0+$/, "");
+  if (!raw) return "";
+  const up = raw.toUpperCase();
+  const stripped = raw.replace(/^0+/, "") || "0";
+  // 1) Check cachedSuppliersIndex (/suppliers-index)
   if (typeof cachedSuppliersIndex !== "undefined" && Array.isArray(cachedSuppliersIndex)) {
-    const exact = cachedSuppliersIndex.find(s => String(s.code || "").trim() === c || String(s.code || "").trim().toUpperCase() === c.toUpperCase());
+    const exact = cachedSuppliersIndex.find(s => String(s.code || "").trim().replace(/\.0+$/, "").toUpperCase() === up);
     if (exact && exact.name) return exact.name;
-    const stripped = c.replace(/^0+/, "");
-    const loose = cachedSuppliersIndex.find(s => String(s.code || "").replace(/^0+/, "") === stripped);
+    const loose = cachedSuppliersIndex.find(s => (String(s.code || "").trim().replace(/\.0+$/, "").replace(/^0+/, "") || "0") === stripped);
     if (loose && loose.name) return loose.name;
+  }
+  // 2) Fallback: pull supplier name directly from live inventory (bcInventoryCache)
+  if (typeof bcInventoryCache !== "undefined" && Array.isArray(bcInventoryCache) && bcInventoryCache.length > 0) {
+    for (let i = 0; i < bcInventoryCache.length; i++) {
+      const it = bcInventoryCache[i];
+      const sc = String(it.supplierCode || "").trim().replace(/\.0+$/, "");
+      if (!sc || !it.supplier) continue;
+      if (sc.toUpperCase() === up || (sc.replace(/^0+/, "") || "0") === stripped) {
+        return String(it.supplier).trim();
+      }
+    }
   }
   return "";
 }
 function onPriceDiffSupCodeInput() {
   const code = (document.getElementById("pdSupCode")?.value || "").trim();
   const nameEl = document.getElementById("pdSupName");
-  const found = lookupSupplierNameByCode(code);
-  if (found && nameEl) nameEl.value = found;
+  let found = lookupSupplierNameByCode(code);
+  if (found && nameEl) {
+    nameEl.value = found;
+    savePriceDiffDraft();
+    return;
+  }
+  // Auto-load inventory + suppliers index if not yet loaded, then retry filling name
+  if (code) {
+    const tasks = [];
+    if (typeof ensureSuppliersIndexLoaded === "function") tasks.push(Promise.resolve().then(() => ensureSuppliersIndexLoaded(false)));
+    if (typeof loadBarcodeInventory === "function" && (!bcInventoryCache || !bcInventoryCache.length)) tasks.push(loadBarcodeInventory(false));
+    if (tasks.length) {
+      Promise.allSettled(tasks).then(() => {
+        const curCode = (document.getElementById("pdSupCode")?.value || "").trim();
+        if (curCode !== code) return;
+        const retryName = lookupSupplierNameByCode(curCode);
+        if (retryName && nameEl) {
+          nameEl.value = retryName;
+          savePriceDiffDraft();
+        }
+      });
+    }
+  }
   savePriceDiffDraft();
 }
 function openPdAddItemModal() {
@@ -3825,7 +3885,7 @@ function bcPrinterStorageKey() {
   return "cpc_bc_printer_" + (typeof deviceId !== "undefined" && deviceId ? deviceId : "default");
 }
 function loadBcPrinterCfg() {
-  let cfg = { name: "طابعة الحاسوب الافتراضية (WiFi / الشبكة)", mode: "system", ip: "", size: "50x30", showPrice: true };
+  let cfg = { name: "طابعة الحاسوب الافتراضية (WiFi / الشبكة)", mode: "system", ip: "", size: "38x28", showPrice: true };
   try {
     const raw = localStorage.getItem(bcPrinterStorageKey());
     if (raw) cfg = Object.assign(cfg, JSON.parse(raw));
@@ -3839,8 +3899,8 @@ function loadBcPrinterCfg() {
   if (nEl) nEl.value = cfg.name || "";
   if (mEl) mEl.value = cfg.mode || "system";
   if (ipEl) ipEl.value = cfg.ip || "";
-  if (sDef) sDef.value = cfg.size || "50x30";
-  if (sSel) sSel.value = cfg.size || "50x30";
+  if (sDef) sDef.value = cfg.size || "38x28";
+  if (sSel) sSel.value = cfg.size || "38x28";
   if (pChk) pChk.checked = cfg.showPrice !== false;
   updateBcPrinterStatusBar(cfg);
   toggleBcIpRow();
@@ -3855,7 +3915,7 @@ function updateBcPrinterStatusBar(cfg) {
   const txt = document.getElementById("bcPrinterStatusTxt");
   if (!txt) return;
   const label = (cfg.name || "الطابعة الافتراضية").trim();
-  const sz = cfg.size === "40x25" ? "40×25 ملم" : (cfg.size === "60x40" ? "60×40 ملم" : (cfg.size === "58" ? "رول 58 ملم" : (cfg.size === "80" ? "رول 80 ملم" : "50×30 ملم")));
+  const sz = cfg.size === "40x25" ? "40×25 ملم" : (cfg.size === "50x30" ? "50×30 ملم" : (cfg.size === "60x40" ? "60×40 ملم" : (cfg.size === "58" ? "رول 58 ملم" : (cfg.size === "80" ? "رول 80 ملم" : "38×28 ملم"))));
   const ipTxt = (cfg.mode === "network_http" && cfg.ip) ? ` • IP: ${cfg.ip}` : "";
   txt.textContent = `الطابعة: ${label} • ${sz}${ipTxt}`;
 }
@@ -3864,7 +3924,7 @@ function saveBcPrinterCfg() {
     name: (document.getElementById("bcPrinterName")?.value || "طابعة الحاسوب الافتراضية").trim(),
     mode: document.getElementById("bcPrinterMode")?.value || "system",
     ip: (document.getElementById("bcPrinterIp")?.value || "").trim(),
-    size: document.getElementById("bcPrinterSizeDefault")?.value || "50x30",
+    size: document.getElementById("bcPrinterSizeDefault")?.value || "38x28",
     showPrice: document.getElementById("bcShowPriceChk")?.checked !== false
   };
   try { localStorage.setItem(bcPrinterStorageKey(), JSON.stringify(cfg)); } catch (_) {}
@@ -4168,21 +4228,55 @@ function buildCode128BSvg(text, heightPx) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${heightPx}" viewBox="0 0 ${totalW} ${heightPx}" style="max-width:100%; height:auto; display:block; margin:0 auto;">${rects}</svg>`;
 }
 function getBcDims(sizeKey) {
-  if (sizeKey === "40x25") return { w: "40mm", h: "25mm", barH: 30, nameFs: "8.5px", codeFs: "8.5px", priceFs: "10.5px" };
-  if (sizeKey === "60x40") return { w: "60mm", h: "40mm", barH: 48, nameFs: "10.5px", codeFs: "10.5px", priceFs: "13px" };
-  if (sizeKey === "58") return { w: "54mm", h: "32mm", barH: 40, nameFs: "9.5px", codeFs: "9.5px", priceFs: "12px" };
-  if (sizeKey === "80") return { w: "74mm", h: "42mm", barH: 52, nameFs: "11px", codeFs: "11px", priceFs: "14px" };
-  return { w: "50mm", h: "30mm", barH: 36, nameFs: "9.5px", codeFs: "9.5px", priceFs: "12px" };
+  if (sizeKey === "40x25") return { w: "40mm", h: "25mm", barH: 26, nameFs: "8px", modelFs: "7px", codeFs: "7px", priceFs: "10.5px", logoArFs: "5.8px", logoEnFs: "3.8px", sarSz: 10 };
+  if (sizeKey === "50x30") return { w: "50mm", h: "30mm", barH: 34, nameFs: "9.5px", modelFs: "8.2px", codeFs: "8px", priceFs: "12.5px", logoArFs: "7px", logoEnFs: "4.6px", sarSz: 12 };
+  if (sizeKey === "60x40") return { w: "60mm", h: "40mm", barH: 46, nameFs: "11px", modelFs: "9.5px", codeFs: "9.5px", priceFs: "15px", logoArFs: "8.5px", logoEnFs: "5.5px", sarSz: 14 };
+  if (sizeKey === "58") return { w: "54mm", h: "32mm", barH: 36, nameFs: "10px", modelFs: "8.5px", codeFs: "8.5px", priceFs: "13px", logoArFs: "7.2px", logoEnFs: "4.8px", sarSz: 12 };
+  if (sizeKey === "80") return { w: "74mm", h: "42mm", barH: 50, nameFs: "12px", modelFs: "10.5px", codeFs: "10px", priceFs: "16px", logoArFs: "9px", logoEnFs: "6px", sarSz: 15 };
+  // Default: EXACT Android sticker size 38x28mm (ClassicExtras.kt)
+  return { w: "38mm", h: "28mm", barH: 30, nameFs: "8.5px", modelFs: "7.6px", codeFs: "7.4px", priceFs: "11.5px", logoArFs: "6.2px", logoEnFs: "4px", sarSz: 11 };
 }
-function buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice) {
+function bcSaudiRiyalSvg(sz) {
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+    <line x1="8" y1="3" x2="8" y2="20"/><line x1="14" y1="4" x2="14" y2="19"/>
+    <line x1="3" y1="12" x2="20" y2="8"/><line x1="3" y1="16" x2="20" y2="12"/>
+    <line x1="8" y1="20" x2="4" y2="21.5"/><line x1="14" y1="19" x2="20" y2="17.5"/>
+  </svg>`;
+}
+function bcBrandLogoSvg(sz) {
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 28 20" fill="none" style="flex-shrink:0;">
+    <path d="M12.5 3 A7 7 0 1 0 12.5 17" stroke="#e11d48" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M15.5 17 A7 7 0 1 0 15.5 3" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round"/>
+  </svg>`;
+}
+function buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice, modelNo, showLogo) {
   const d = getBcDims(sizeKey);
   const svg = buildCode128BSvg(code, d.barH);
-  const priceLine = (showPrice && price) ? `<div style="font-size:${d.priceFs}; font-weight:900; margin-top:1px; line-height:1.1;">${esc(price)} ر.س</div>` : "";
-  return `<div class="bc-sticker-page" style="width:${d.w}; height:${d.h}; padding:1.5mm 2mm; box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; background:#fff; color:#000; font-family:Tahoma,Arial,sans-serif; margin:0 auto; overflow:hidden; page-break-after:always;">
-    <div style="width:100%; font-size:${d.nameFs}; font-weight:800; line-height:1.15; margin-bottom:1.5px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;">${esc(name || "")}</div>
-    ${svg}
-    <div style="font-size:${d.codeFs}; font-family:monospace; font-weight:800; letter-spacing:0.8px; margin-top:1px; line-height:1;">${esc(code || "")}</div>
-    ${priceLine}
+  const itemNo = (modelNo || (typeof bcLastPickedItem !== "undefined" && bcLastPickedItem && bcLastPickedItem.itemNumber) || code || "").trim();
+  const logoHtml = (showLogo !== false) ? `<div style="display:flex; align-items:center; gap:2px; direction:ltr;">
+      ${bcBrandLogoSvg(d.sarSz + 4)}
+      <div style="text-align:right; line-height:1.02;">
+        <div style="font-size:${d.logoArFs}; font-weight:900; color:#0f172a;">السعر المنافس</div>
+        <div style="font-size:${d.logoEnFs}; font-weight:900; color:#e11d48; letter-spacing:0.2px;">COMPETITIVE PRICE</div>
+      </div>
+    </div>` : `<span></span>`;
+  const priceHtml = (showPrice && price) ? `<div style="display:flex; align-items:center; gap:2px; direction:ltr;">
+      ${bcSaudiRiyalSvg(d.sarSz)}
+      <span style="font-size:${d.priceFs}; font-weight:900; color:#0f172a; line-height:1;">${esc(price)}</span>
+    </div>` : `<span></span>`;
+  return `<div class="bc-sticker-page" style="width:${d.w}; height:${d.h}; padding:1.2mm 1.6mm; box-sizing:border-box; display:flex; flex-direction:column; justify-content:space-between; align-items:center; text-align:center; background:#fff; color:#0f172a; font-family:Tahoma,Arial,sans-serif; margin:0 auto; overflow:hidden; page-break-after:always; direction:ltr;">
+    <div style="width:100%;">
+      <div style="font-size:${d.nameFs}; font-weight:900; line-height:1.12; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; direction:rtl;">${esc((name || "").slice(0, 32))}</div>
+      <div style="font-size:${d.modelFs}; font-weight:900; line-height:1.1; margin-top:0.5px;">${esc(itemNo)}</div>
+    </div>
+    <div style="width:92%; display:flex; flex-direction:column; align-items:center;">
+      ${svg}
+      <div style="font-size:${d.codeFs}; font-family:monospace; font-weight:900; letter-spacing:0.5px; line-height:1; margin-top:0.5px;">${esc(code || "")}</div>
+    </div>
+    <div style="width:100%; display:flex; justify-content:space-between; align-items:center; padding-top:0.5px;">
+      ${priceHtml}
+      ${logoHtml}
+    </div>
   </div>`;
 }
 function renderBarcodePreview() {
@@ -4191,9 +4285,12 @@ function renderBarcodePreview() {
   const code = (document.getElementById("bcCodeInput")?.value || "100001").trim();
   const name = (document.getElementById("bcNameInput")?.value || "اسم الصنف").trim();
   const price = (document.getElementById("bcPriceInput")?.value || "").trim();
-  const sizeKey = document.getElementById("bcSizeSelect")?.value || "50x30";
+  const sizeKey = document.getElementById("bcSizeSelect")?.value || "38x28";
   const showPrice = document.getElementById("bcShowPriceChk")?.checked !== false;
-  box.innerHTML = buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice).replace("page-break-after:always;", "");
+  const showLogo = document.getElementById("bcShowLogoChk")?.checked !== false;
+  const modelNo = (bcLastPickedItem && bcLastPickedItem.itemNumber) ? bcLastPickedItem.itemNumber : code;
+  const html = buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice, modelNo, showLogo).replace("page-break-after:always;", "");
+  box.innerHTML = `<div style="display:inline-block; border:1px solid #cbd5e1; border-radius:4px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,0.08);">${html}</div>`;
 }
 function injectBcPrintStyle(sizeKey) {
   let st = document.getElementById("bcDynamicPrintStyle");
@@ -4210,10 +4307,10 @@ function clearBcPrintStyle() {
   if (st) st.textContent = "";
 }
 function testBcPrint() {
-  const sizeKey = document.getElementById("bcPrinterSizeDefault")?.value || document.getElementById("bcSizeSelect")?.value || "50x30";
+  const sizeKey = document.getElementById("bcPrinterSizeDefault")?.value || document.getElementById("bcSizeSelect")?.value || "38x28";
   const showPrice = document.getElementById("bcShowPriceChk")?.checked !== false;
   injectBcPrintStyle(sizeKey);
-  document.getElementById("printArea").innerHTML = buildBarcodeStickerHtml("1234567890", "اختبار طابعة الباركود", "10.00", sizeKey, showPrice);
+  document.getElementById("printArea").innerHTML = buildBarcodeStickerHtml("1234567890", "اختبار طابعة الباركود", "10.00", sizeKey, showPrice, "8001", document.getElementById("bcShowLogoChk")?.checked !== false);
   setTimeout(() => {
     window.print();
     setTimeout(clearBcPrintStyle, 1500);
@@ -4225,10 +4322,12 @@ function printBarcodeStickers() {
   const name = (document.getElementById("bcNameInput")?.value || "").trim();
   const price = (document.getElementById("bcPriceInput")?.value || "").trim();
   const copies = Math.max(1, Math.min(200, parseInt(document.getElementById("bcCopiesInput")?.value || "1", 10) || 1));
-  const sizeKey = document.getElementById("bcSizeSelect")?.value || "50x30";
+  const sizeKey = document.getElementById("bcSizeSelect")?.value || "38x28";
   const showPrice = document.getElementById("bcShowPriceChk")?.checked !== false;
   injectBcPrintStyle(sizeKey);
-  const one = buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice);
+  const showLogo = document.getElementById("bcShowLogoChk")?.checked !== false;
+  const modelNo = (bcLastPickedItem && bcLastPickedItem.itemNumber) ? bcLastPickedItem.itemNumber : code;
+  const one = buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice, modelNo, showLogo);
   document.getElementById("printArea").innerHTML = one.repeat(copies);
   setTimeout(() => {
     window.print();
@@ -4243,6 +4342,11 @@ function syncInfosoftDockVisibility() {
   if (!dock) return;
   const visible = main && main.style.display !== "none" && window.getComputedStyle(main).display !== "none";
   dock.classList.toggle("is-visible", Boolean(visible));
+  const dockDaily = document.getElementById("dockDailySummaryBtn");
+  if (dockDaily) {
+    const isAdm = (typeof isVouchAdminUser === "function") && isVouchAdminUser();
+    dockDaily.style.display = isAdm ? "inline-flex" : "none";
+  }
 }
 function syncInfosoftDockActive(tab) {
   document.querySelectorAll("#infosoftBottomDock .is-dock-btn").forEach(btn => {
@@ -4292,49 +4396,62 @@ setInterval(syncInfosoftDockVisibility, 1200);
 </div>
 
 
-<!-- === INFOSOFT CLASSIC BOTTOM ICON DOCK (v250) === -->
+<!-- === INFOSOFT MODERN COMPACT BOTTOM ICON DOCK (v251) === -->
 <div id="infosoftBottomDock" aria-label="شريط الأيقونات السريع">
   <button type="button" class="is-dock-btn" data-dock="add" onclick="openAddVoucherModal()" title="إضافة سند جديد (F2)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="#dbeafe"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="#dbeafe"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
     <span>إضافة سند</span>
   </button>
+  <button type="button" id="dockDailySummaryBtn" class="is-dock-btn" data-dock="daily" style="display:none;" onclick="openDailySummaryModal()" title="الملخص اليومي (مشرف فقط)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#7c2d12" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2" fill="#ffedd5"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><path d="M8 14h2M14 14h2M8 17h8"/></svg>
+    <span>الملخص</span>
+  </button>
+  <div class="is-dock-sep"></div>
   <button type="button" class="is-dock-btn active" data-dock="active" onclick="setTab('active')" title="السندات الحالية">
     <svg viewBox="0 0 24 24" fill="none" stroke="#0f2942" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5" fill="#fff"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>
-    <span>السندات</span>
+    <span>الحالي</span>
   </button>
   <button type="button" class="is-dock-btn" data-dock="archive" onclick="setTab('archive')" title="الأرشيف">
     <svg viewBox="0 0 24 24" fill="none" stroke="#92400e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" fill="#fef3c7"/><path d="M2 5h20v3H2z" fill="#fde68a"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
     <span>الأرشيف</span>
   </button>
   <button type="button" class="is-dock-btn" data-dock="search" onclick="setTab('search')" title="بحث">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#0369a1" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" fill="#e0f2fe"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="#0369a1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" fill="#e0f2fe"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
     <span>بحث</span>
   </button>
-  <div class="is-dock-sep"></div>
-  <button type="button" class="is-dock-btn" data-dock="priceDiff" onclick="setTab('priceDiff')" title="فارق سعر للتاجر">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#991b1b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" fill="#fee2e2"/><circle cx="7" cy="7" r="1.5" fill="#991b1b"/></svg>
-    <span>فارق سعر</span>
-  </button>
-  <button type="button" class="is-dock-btn" data-dock="barcode" onclick="openBarcodeModal()" title="طباعة باركود">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="1" fill="#ffffff" stroke="#334155"/><line x1="5" y1="7" x2="5" y2="17" stroke-width="2"/><line x1="8" y1="7" x2="8" y2="17" stroke-width="1"/><line x1="10.5" y1="7" x2="10.5" y2="17" stroke-width="2.2"/><line x1="14" y1="7" x2="14" y2="17" stroke-width="1"/><line x1="16.5" y1="7" x2="16.5" y2="17" stroke-width="1.8"/><line x1="19" y1="7" x2="19" y2="17" stroke-width="1.2"/></svg>
-    <span>باركود</span>
+  <button type="button" class="is-dock-btn" data-dock="quick" onclick="setTab('quick')" title="أوراق وفواتير">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#4338ca" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.5" fill="#e0e7ff"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>
+    <span>فواتير</span>
   </button>
   <button type="button" class="is-dock-btn" data-dock="sheets" onclick="setTab('sheets')" title="أوراق التحويل">
     <svg viewBox="0 0 24 24" fill="none" stroke="#1e40af" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
     <span>التحويل</span>
   </button>
   <button type="button" class="is-dock-btn" data-dock="priceReview" onclick="setTab('priceReview')" title="مراجعة الأسعار">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="1.5" fill="#dcfce7"/><path d="M8 15v-3M12 15V9M16 15v-5"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" fill="#dcfce7"/><path d="M8 15v-3M12 15V8M16 15v-5"/></svg>
     <span>الأسعار</span>
   </button>
   <div class="is-dock-sep"></div>
+  <button type="button" class="is-dock-btn" data-dock="priceDiff" onclick="setTab('priceDiff')" title="فارق سعر للتاجر">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#991b1b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" fill="#fee2e2"/><circle cx="7" cy="7" r="1.5" fill="#991b1b"/></svg>
+    <span>فارق سعر</span>
+  </button>
+  <button type="button" class="is-dock-btn" data-dock="barcode" onclick="openBarcodeModal()" title="طباعة باركود / استيكر">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="1.5" fill="#ffffff" stroke="#334155"/><line x1="5" y1="7" x2="5" y2="17" stroke-width="2"/><line x1="8" y1="7" x2="8" y2="17" stroke-width="1"/><line x1="10.5" y1="7" x2="10.5" y2="17" stroke-width="2.2"/><line x1="14" y1="7" x2="14" y2="17" stroke-width="1"/><line x1="16.5" y1="7" x2="16.5" y2="17" stroke-width="1.8"/><line x1="19" y1="7" x2="19" y2="17" stroke-width="1.2"/></svg>
+    <span>باركود</span>
+  </button>
   <button type="button" class="is-dock-btn" data-dock="sendMobile" onclick="setTab('sendMobile')" title="إرسال PDF للجوال">
     <svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2" fill="#ccfbf1"/><line x1="11" y1="18" x2="13" y2="18"/></svg>
     <span>للجوال</span>
   </button>
+  <div class="is-dock-sep"></div>
   <button type="button" class="is-dock-btn" data-dock="report" onclick="printFinalReport()" title="التقرير النهائي">
     <svg viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="#f1f5f9"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
     <span>التقرير</span>
+  </button>
+  <button type="button" class="is-dock-btn" data-dock="excel" onclick="exportVouchersExcel()" title="تصدير Excel">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" fill="#dcfce7"/><path d="M8 8l8 8M16 8l-8 8"/></svg>
+    <span>Excel</span>
   </button>
   <button type="button" class="is-dock-btn" data-dock="print" onclick="printAll()" title="طباعة الكل A4">
     <svg viewBox="0 0 24 24" fill="none" stroke="#1e293b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" fill="#e2e8f0"/><rect x="6" y="14" width="12" height="8" fill="#ffffff"/></svg>
