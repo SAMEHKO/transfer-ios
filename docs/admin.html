@@ -725,7 +725,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v275)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v276)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -2189,7 +2189,7 @@ async function idbPutInv(payload) {
   } catch (_) {}
 }
 function applyBranchOptionsFromInv(bSet) {
-  branchNames = Array.from(bSet);
+  branchNames = Array.from(bSet).filter(n => !isWarehouseBranch(n));
   const bOpts = branchNames.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
   document.getElementById("tbBranch1").innerHTML = bOpts;
   document.getElementById("tbBranch2").innerHTML = bOpts;
@@ -2648,6 +2648,7 @@ function runSmartTransfer() {
     if (!p.branches || p.branches.length < 2) continue;
     let maxB = null, minB = null;
     for (const b of p.branches) {
+      if (!b || !b[0] || isWarehouseBranch(b[0])) continue;
       const q = parseFloat(b[1]) || 0;
       if (!maxB || q > maxB.q) maxB = { n: b[0], q };
       if (!minB || q < minB.q) minB = { n: b[0], q };
@@ -3759,7 +3760,7 @@ document.addEventListener("DOMContentLoaded", syncAdmInfosoftDock);
 setInterval(syncAdmInfosoftDock, 1200);
 
 
-// === SMART REPORTS & ARCHIVE SUITE (v275) ===
+// === SMART REPORTS & ARCHIVE SUITE (v276) ===
 let ccExportRows = [], brExportRows = [], srExportRows = [], idExportRows = [], mdExportRows = [], ssExportRows = [];
 let _idLastTab = "added";
 
@@ -3775,6 +3776,21 @@ function saExportCsv(filename, rows) {
 function saNormAr(s) {
   return String(s || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).trim();
 }
+function isWarehouseBranch(name) {
+  const n = saNormAr(name);
+  if (!n) return false;
+  return n.includes("الاداره") || n.includes("اداره") || n.includes("مستودع");
+}
+function retailOnlyBalance(it) {
+  if (Array.isArray(it && it.branches) && it.branches.length) {
+    let sum = 0;
+    for (const b of it.branches) {
+      if (b && b[0] && !isWarehouseBranch(b[0])) sum += parseFloat(b[1]) || 0;
+    }
+    return sum;
+  }
+  return parseFloat(it && it.balance) || 0;
+}
 function saBranchMap(it) {
   const m = {};
   if (Array.isArray(it && it.branches)) {
@@ -3788,7 +3804,7 @@ function saAllBranches() {
   const s = new Set();
   for (let i = 0; i < inventory.length; i++) {
     const bs = inventory[i].branches;
-    if (Array.isArray(bs)) for (const b of bs) if (b && b[0]) s.add(String(b[0]).trim());
+    if (Array.isArray(bs)) for (const b of bs) if (b && b[0] && !isWarehouseBranch(b[0])) s.add(String(b[0]).trim());
   }
   return Array.from(s);
 }
@@ -3813,7 +3829,7 @@ function runCmdCenter() {
     for (const b of bs) {
       const bn = String(b[0] || "").trim();
       const q = parseFloat(b[1]) || 0;
-      if (!bn) continue;
+      if (!bn || isWarehouseBranch(bn)) continue;
       if (!stats[bn]) stats[bn] = { items: 0, pos: 0, zero: 0, units: 0, val: 0 };
       stats[bn].items++;
       if (q > 0) { stats[bn].pos++; stats[bn].units += q; stats[bn].val += q * (it.price || 0); }
@@ -3835,7 +3851,7 @@ function runCmdCenter() {
     </div>`).join("") || "<div style='color:#64748b'>لا توجد بيانات فروع بعد — حدّث المخزون</div>";
 
   plans.forEach(p => ccExportRows.push([p.no, p.name, p.from, p.to, p.fQty, p.tQty, p.move]));
-  if (noteEl) noteEl.textContent = `عدد مقترحات التوازن: ${plans.length} صنف (عرض أول 120)`;
+  if (noteEl) noteEl.textContent = `عدد مقترحات التوازن: ${plans.length} صنف (عرض أول 120 — مستودع الإدارة مستبعد)`;
   bodyEl.innerHTML = plans.slice(0, 120).map(p => `<tr>
     <td><strong>${esc(p.no)}</strong></td><td>${esc(p.name)}</td><td>${esc(p.from)}</td><td>${esc(p.to)}</td>
     <td>${p.fQty}</td><td>${p.tQty}</td><td><strong>${p.move}</strong></td>
@@ -3858,7 +3874,7 @@ function runBrokenRuns() {
   for (let i = 0; i < inventory.length; i++) {
     const it = inventory[i];
     if (!Array.isArray(it.branches)) continue;
-    const active = it.branches.filter(b => b && (parseFloat(b[1]) || 0) > 0);
+    const active = it.branches.filter(b => b && b[0] && !isWarehouseBranch(b[0]) && (parseFloat(b[1]) || 0) > 0);
     if (active.length >= 2 && active.every(b => (parseFloat(b[1]) || 0) <= maxB)) {
       const total = active.reduce((s, b) => s + (parseFloat(b[1]) || 0), 0);
       const fromOthers = active.filter(b => String(b[0]).trim() !== targetB).reduce((s, b) => s + (parseFloat(b[1]) || 0), 0);
@@ -4003,7 +4019,7 @@ function runMarkdownSim() {
   const rows = [];
   for (let i = 0; i < inventory.length; i++) {
     const it = inventory[i];
-    const bal = parseFloat(it.balance) || 0;
+    const bal = retailOnlyBalance(it);
     if (bal < minBal) continue;
     if (q && !saNormAr(it.name + " " + it.supplier + " " + it.itemNumber).includes(q)) continue;
     const oldP = parseFloat(it.price) || 0;
@@ -4062,7 +4078,7 @@ function runSmartNaturalSearch() {
     if (needNoCost && (it.cost || 0) > 0) continue;
     if (needStagnant && it.lastSale) continue;
     if (stripped && !saNormAr(it.name + " " + it.supplier + " " + it.itemNumber + " " + it.barcode).includes(stripped)) continue;
-    const bs = Array.isArray(it.branches) ? it.branches : [];
+    const bs = Array.isArray(it.branches) ? it.branches.filter(b => b && b[0] && !isWarehouseBranch(b[0])) : [];
     if (zeroBr && !bs.some(b => saNormAr(b[0]).includes(zeroBr) && (parseFloat(b[1]) || 0) <= 0)) continue;
     if (posBr && !bs.some(b => saNormAr(b[0]).includes(posBr) && (parseFloat(b[1]) || 0) > 0)) continue;
     const bTxt = bs.map(b => `${b[0]}:${b[1]}`).join(" | ");
