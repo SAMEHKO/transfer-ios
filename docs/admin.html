@@ -1177,6 +1177,16 @@ body.adm-has-dock { padding-bottom: 62px !important; }
           </div>
           <div id="devsStatus" class="msg hidden"></div>
           <div id="devicesContainer"></div>
+        <div class="card" style="margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0; color:#1e293b; font-size:15px;">إحصاء الأجهزة المرتبطة لكل حساب</h3>
+              <div id="linkedSessionsSummary" style="font-size:12px; color:#475569; margin-top:2px;">جاري التحميل...</div>
+            </div>
+            <button type="button" class="btn btn-ghost" style="padding:6px 12px; font-size:12px;" onclick="loadLinkedSessionsStats()">تحديث</button>
+          </div>
+          <div id="linkedSessionsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
         </div>
       </section>
 
@@ -1193,16 +1203,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
 
       <!-- 18. VIEW: REPORTS & HELP -->
       <section id="viewReports" class="view-pane hidden">
-        <div class="card" style="margin-bottom:12px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-            <div>
-              <h3 style="margin:0; color:#1e293b; font-size:15px;">إحصاء الأجهزة المرتبطة لكل حساب</h3>
-              <div id="linkedSessionsSummary" style="font-size:12px; color:#475569; margin-top:2px;">جاري التحميل...</div>
-            </div>
-            <button type="button" class="btn btn-ghost" style="padding:6px 12px; font-size:12px;" onclick="loadLinkedSessionsStats()">تحديث</button>
-          </div>
-          <div id="linkedSessionsList" style="display:flex; flex-direction:column; gap:8px;"></div>
-        </div>
+
         <div class="grid-2">
           <div class="card">
             <h3 style="color:var(--navy); margin-bottom:8px;">📊 التقارير المحفوظة</h3>
@@ -1337,6 +1338,15 @@ function collapseAllSbGroups() {
     if (bx) bx.innerHTML = TV_SVG_PLUS;
   });
 }
+
+function formatInvPillText(extra) {
+  if (typeof pcRole !== "undefined" && pcRole !== "admin") {
+    const t = new Date().toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" });
+    return `آخر تحديث: ${t}`;
+  }
+  return `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف${extra ? " " + extra : ""}`;
+}
+
 let vaultUnlocked = false;
 let pendingVaultView = "";
 let _cloudVaultHasPass = null;
@@ -1437,7 +1447,7 @@ async function submitVaultGate() {
   pendingVaultView = "";
   openView(dest);
   if (dest === "viewInvUpload") loadBatches();
-  if (dest === "viewDevices") loadDevices();
+  if (dest === "viewDevices") { loadDevices(); if (typeof loadLinkedSessionsStats === "function") loadLinkedSessionsStats(); }
 }
 
 async function saveVaultPasswordFromSec() {
@@ -1974,7 +1984,7 @@ async function loadInventoryFromR2(force) {
       cachedDeltaSeq = Number(cached.deltaSeq || 0);
       cachedBranches = Array.isArray(cached.branches) ? cached.branches : [];
       applyBranchOptionsFromInv(new Set(cachedBranches));
-      pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡`;
+      pill.textContent = formatInvPillText("⚡");
     } else {
       pill.textContent = "⏳ جاري تحميل المخزون...";
     }
@@ -2030,7 +2040,7 @@ async function loadInventoryFromR2(force) {
             if (applyDeletedListToInv(pendingDeletedItems)) {
               idbPutInv({ etag: cachedEtag, deltaSeq: latestDeltaSeqFromCheck, items: inventory, branches: cachedBranches, savedAt: Date.now() });
             }
-            pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡`;
+            pill.textContent = formatInvPillText("⚡");
             return;
           }
           if (!dData.fullSyncRequired && Array.isArray(dData.items)) {
@@ -2076,7 +2086,7 @@ async function loadInventoryFromR2(force) {
               branches: Array.from(bSet),
               savedAt: Date.now()
             });
-            pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡ (+${dData.items.length})`;
+            pill.textContent = formatInvPillText("⚡");
             return;
           }
         }
@@ -2097,7 +2107,7 @@ async function loadInventoryFromR2(force) {
       if (delApplied || nextSeq304 !== cachedDeltaSeq) {
         idbPutInv({ etag: cachedEtag, deltaSeq: nextSeq304, items: inventory, branches: cachedBranches, savedAt: Date.now() });
       }
-      pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡`;
+      pill.textContent = formatInvPillText("⚡");
       return;
     }
     if (res.status === 403) return lockNow("انتهت الجلسة");
@@ -2114,7 +2124,7 @@ async function loadInventoryFromR2(force) {
     } catch (_) {}
     applyBranchOptionsFromInv(bSet);
     idbPutInv({ etag: newEtag, deltaSeq: Math.max(newSeq, latestDeltaSeqFromCheck || 0), items: inventory, branches: Array.from(bSet), savedAt: Date.now() });
-    pill.textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف`;
+    pill.textContent = formatInvPillText("");
   } catch (_) {
     pill.textContent = "⚠️ لا يوجد مخزون مرفوع";
   }
@@ -2265,7 +2275,7 @@ async function deleteCheckItemPrompt(key) {
       branches: branchNames,
       savedAt: Date.now()
     });
-    document.getElementById("invStatusPill").textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡`;
+    document.getElementById("invStatusPill").textContent = formatInvPillText("⚡");
     alert(deleteMode === "barcode" ? `✅ تم حذف الباركود ${targetBarcode} بنجاح` : `✅ تم حذف الصنف «${p.name}» من المخزون`);
   } catch (e) {
     alert("❌ خطأ: " + (e.message || e));
@@ -2912,7 +2922,7 @@ async function handleSingleExcel(file) {
         branches: Array.from(bSet),
         savedAt: Date.now()
       });
-      document.getElementById("invStatusPill").textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡ (+${changed.length})`;
+      document.getElementById("invStatusPill").textContent = formatInvPillText("⚡");
       const totalAfter = inventory.length;
       if (fileSha) localStorage.setItem("cpc_last_xlsx_sha", fileSha);
       setMsg("singleStatus", `⚡ تم تحديث ${changed.length} صنف متغير فقط عبر التحديث التفاضلي (الإجمالي: ${totalAfter})`, "ok");
@@ -3009,7 +3019,7 @@ async function handleTwoFileMerge() {
         branches: Array.from(bSet),
         savedAt: Date.now()
       });
-      document.getElementById("invStatusPill").textContent = `📦 المخزون: ${inventory.length.toLocaleString("en-US")} صنف ⚡ (+${changed.length})`;
+      document.getElementById("invStatusPill").textContent = formatInvPillText("⚡");
       const totalAfter = inventory.length;
       setMsg("mergeStatus", `⚡ تم دمج وتحديث ${changed.length} صنف متغير فقط عبر التحديث التفاضلي (الإجمالي: ${totalAfter})`, "ok");
       return;
@@ -3125,7 +3135,10 @@ function openPermModal(idx) {
       <span>${esc(label)}</span>
       <input type="checkbox" ${val ? "checked" : ""} onchange="setDevFlag(${idx}, '${key}', this.checked)" style="width:17px;height:17px;cursor:pointer;" />
     </label>`;
-  }).join("");
+  }).join("") + `<div style="background:#f8fafc;border:1px solid #94a3b8;border-radius:4px;padding:8px 10px;margin-top:8px;">
+    <label style="display:block;font-size:12px;font-weight:800;color:#0f2942;margin-bottom:4px;">رمز المشرف الخاص بهذا الحساب (منفصل لكل شخص)</label>
+    <input id="permModalDevPassInput" type="password" value="${esc(d.invAdminPassword || "")}" placeholder="4 أحرف/أرقام على الأقل — إجباري لصلاحية المخزون أو الحذف أو الأجهزة" oninput="allDevices[${idx}].invAdminPassword=this.value.trim()" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #64748b;border-radius:3px;font-size:13px;" />
+  </div>`;
   document.getElementById("adminPermModal").style.display = "flex";
 }
 
@@ -3142,6 +3155,16 @@ function setDevFlag(idx, key, checked) {
 }
 
 async function savePermModalAndClose() {
+  if (editingPermDevIdx >= 0 && allDevices[editingPermDevIdx]) {
+    const dev = allDevices[editingPermDevIdx];
+    const passEl = document.getElementById("permModalDevPassInput");
+    if (passEl) dev.invAdminPassword = (passEl.value || "").trim();
+    const needsPass = !String(dev.deviceId || "").startsWith("ADM-") && (dev.allowInventoryUpload || dev.allowInventoryDelete || dev.allowDevicesManage);
+    if (needsPass && String(dev.invAdminPassword || "").trim().length < 4) {
+      alert("يجب تعيين رمز منفرد (4 أحرف/أرقام على الأقل) لهذا الحساب قبل حفظ صلاحية المخزون أو الحذف أو الأجهزة");
+      return;
+    }
+  }
   closePermModal();
   await saveDevicesToCloud();
   renderDevices();
@@ -3437,8 +3460,9 @@ async function changeAdminPassword() {
         try { savedPerms = JSON.parse(localStorage.getItem("adm_session_perms") || "{}"); } catch (_) {}
         const hasLock = Boolean(localStorage.getItem("adm_session_lock_hash"));
         completePcLogin(savedTok, savedRole, savedOwner, savedPerms, hasLock, true);
-        if (localStorage.getItem("adm_temp_locked") === "1" && hasLock) {
-          lockNow("🔒 البرنامج مقفل مؤقتاً", false);
+        if (hasLock && !window._admLoggingOut) {
+          localStorage.setItem("adm_temp_locked", "1");
+          lockNow("🔒 البرنامج مقفل مؤقتاً — أدخل الرمز المؤقت للمتابعة", false);
         }
         return;
       } else {
