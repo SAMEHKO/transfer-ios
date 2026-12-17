@@ -725,7 +725,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v276)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v277)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -794,6 +794,8 @@ body.adm-has-dock { padding-bottom: 62px !important; }
           <button class="sb-item" data-view="viewSmartSearch" onclick="openView('viewSmartSearch', this); runSmartNaturalSearch()">البحث الذكي بالعربي الطبيعي</button>
           <button class="sb-item" data-view="viewDocVault" onclick="openView('viewDocVault', this); renderDocVault()">أرشيف المستندات الموحّد</button>
           <button id="btnBranchVoucherReports" class="sb-item" data-view="viewBranchVoucherReports" data-admin-only="1" onclick="openView('viewBranchVoucherReports', this); loadBranchVoucherReports()">تقارير سندات تحويلات الفروع</button>
+          <button id="btnWarehouseSupply" class="sb-item" data-view="viewWarehouseSupply" data-admin-only="1" onclick="openView('viewWarehouseSupply', this); runWarehouseSupply()">خطة التموين من مستودع الإدارة</button>
+          <button id="btnAutoInvAudit" class="sb-item" data-view="viewAutoInvAudit" data-admin-only="1" onclick="openView('viewAutoInvAudit', this); runAutoInvAudit()">فحص تلقائي للمخزون</button>
         </div>
       </div>
     </aside>
@@ -1457,6 +1459,118 @@ body.adm-has-dock { padding-bottom: 62px !important; }
         </div>
       </div>
 
+      <section id="viewWarehouseSupply" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0; color:var(--navy);">خطة التموين من مستودع الإدارة</h3>
+              <div style="font-size:12px; color:#94a3b8; margin-top:2px;">يعرض الأصناف المتوفرة في مستودع الإدارة (أو أي مستودع) والمخلّصة في فروع البيع، مع كشف توزيع جاهز للطباعة (للمشرف فقط)</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary" onclick="runWarehouseSupply()">تحديث الخطة</button>
+              <button type="button" class="btn" onclick="printWarehouseSupplySheet()">طباعة كشف التوزيع</button>
+              <button type="button" class="btn" onclick="exportWarehouseSupplyCsv()">تصدير CSV</button>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:8px; margin-bottom:12px;">
+            <div>
+              <label style="font-size:11px; color:#94a3b8;">الفرع المستهدف</label>
+              <select id="wsTargetBranch" onchange="runWarehouseSupply()"><option value="">كل فروع البيع</option></select>
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8;">أقل رصيد في المستودع</label>
+              <input id="wsMinWhQty" type="number" min="1" value="4" onchange="runWarehouseSupply()">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8;">حد النقص في الفرع (أقل أو يساوي)</label>
+              <input id="wsMaxBrQty" type="number" min="0" value="1" onchange="runWarehouseSupply()">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8;">كمية التموين لكل فرع</label>
+              <input id="wsPushQty" type="number" min="1" value="4" onchange="runWarehouseSupply()">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8;">بحث</label>
+              <input id="wsSearchInput" type="text" placeholder="اسم / رقم / مورد..." oninput="runWarehouseSupply()">
+            </div>
+          </div>
+
+          <div id="wsKpiStrip" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(125px, 1fr)); gap:8px; margin-bottom:10px;"></div>
+          <div id="wsSummaryNote" style="font-size:12px; color:#94a3b8; margin-bottom:8px;"></div>
+          <div style="overflow:auto; max-height:60vh;">
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th>رقم الصنف</th>
+                  <th>اسم الصنف</th>
+                  <th>المستودع</th>
+                  <th>رصيد المستودع</th>
+                  <th>إلى فرع البيع</th>
+                  <th>رصيد الفرع</th>
+                  <th>الكمية المقترحة</th>
+                </tr>
+              </thead>
+              <tbody id="wsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="viewAutoInvAudit" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0; color:var(--navy);">فحص تلقائي للمخزون</h3>
+              <div style="font-size:12px; color:#94a3b8; margin-top:2px;">كشف فوري للأخطاء السعرية، الهوامش الضعيفة، الباركودات المكررة، والراكد برصيد عالي (للمشرف فقط)</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary" onclick="runAutoInvAudit()">تشغيل الفحص الآن</button>
+              <button type="button" class="btn" onclick="printAutoInvAudit()">طباعة التقرير</button>
+              <button type="button" class="btn" onclick="exportAutoInvAuditCsv()">تصدير CSV</button>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:8px; margin-bottom:12px;">
+            <div>
+              <label style="font-size:11px; color:#94a3b8;">حد الهامش الضعيف (%)</label>
+              <input id="aiaLowMarginPct" type="number" min="1" max="90" value="10" onchange="runAutoInvAudit()">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8;">أقل رصيد للراكد</label>
+              <input id="aiaDeadMinQty" type="number" min="1" value="10" onchange="runAutoInvAudit()">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8;">أيام بدون بيع للراكد</label>
+              <input id="aiaDeadDays" type="number" min="7" value="90" onchange="runAutoInvAudit()">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8;">بحث</label>
+              <input id="aiaSearchInput" type="text" placeholder="اسم / رقم / باركود..." oninput="renderAutoInvAuditTable()">
+            </div>
+          </div>
+
+          <div id="aiaKpiTabs" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px; margin-bottom:10px;"></div>
+          <div id="aiaSummaryNote" style="font-size:12px; color:#94a3b8; margin-bottom:8px;"></div>
+          <div style="overflow:auto; max-height:60vh;">
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th>نوع الملاحظة</th>
+                  <th>رقم الصنف / الباركود</th>
+                  <th>اسم الصنف</th>
+                  <th>التكلفة</th>
+                  <th>السعر</th>
+                  <th>الرصيد</th>
+                  <th>التفاصيل</th>
+                </tr>
+              </thead>
+              <tbody id="aiaTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- 19. VIEW: BROADCAST -->
       <section id="viewBroadcast" class="view-pane hidden">
         <div class="card" style="max-width:600px;">
@@ -1852,6 +1966,7 @@ function applyRolePermissions(role, ownerId, perms) {
   const grpSAWrap = document.getElementById("grpSmartArchiveWrap");
   if (grpSAWrap) grpSAWrap.classList.toggle("hidden", !canSmartSuite);
   document.querySelectorAll('.sb-item[data-view="viewBranchVoucherReports"]').forEach(b => b.classList.toggle("hidden", !isAdm));
+  document.querySelectorAll('.sb-item[data-view="viewWarehouseSupply"], .sb-item[data-view="viewAutoInvAudit"]').forEach(b => b.classList.toggle("hidden", !isAdm));
   const canReplaceInv = isAdm || perms.allowInventoryDelete === true;
   ["singleMergeMode", "mergePublishMode"].forEach(selId => {
     const sel = document.getElementById(selId);
@@ -3760,7 +3875,7 @@ document.addEventListener("DOMContentLoaded", syncAdmInfosoftDock);
 setInterval(syncAdmInfosoftDock, 1200);
 
 
-// === SMART REPORTS & ARCHIVE SUITE (v276) ===
+// === SMART REPORTS & ARCHIVE SUITE (v277) ===
 let ccExportRows = [], brExportRows = [], srExportRows = [], idExportRows = [], mdExportRows = [], ssExportRows = [];
 let _idLastTab = "added";
 
@@ -4391,6 +4506,285 @@ function exportBranchVoucherReportsCsv() {
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
   a.download = `branch_voucher_reports_${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
+}
+
+
+// === 1. Warehouse Supply Plan (خطة التموين من مستودع الإدارة) ===
+let _wsExportRows = [];
+let _wsLastRows = [];
+
+function runWarehouseSupply() {
+  const bodyEl = document.getElementById("wsTableBody");
+  const kpiEl = document.getElementById("wsKpiStrip");
+  const noteEl = document.getElementById("wsSummaryNote");
+  const selBr = document.getElementById("wsTargetBranch");
+  if (!bodyEl) return;
+
+  const retailBranches = saAllBranches();
+  if (selBr && selBr.options.length <= 1 && retailBranches.length) {
+    const prev = selBr.value;
+    selBr.innerHTML = `<option value="">كل فروع البيع (${retailBranches.length})</option>` + retailBranches.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join("");
+    if (prev && retailBranches.includes(prev)) selBr.value = prev;
+  }
+
+  const targetBr = (selBr?.value || "").trim();
+  const minWh = Math.max(1, parseFloat(document.getElementById("wsMinWhQty")?.value || "4") || 4);
+  const maxBr = Math.max(0, parseFloat(document.getElementById("wsMaxBrQty")?.value || "1") || 1);
+  const pushQty = Math.max(1, parseFloat(document.getElementById("wsPushQty")?.value || "4") || 4);
+  const q = saNormAr(document.getElementById("wsSearchInput")?.value || "");
+
+  _wsLastRows = [];
+  _wsExportRows = [["رقم الصنف", "اسم الصنف", "المورد", "المستودع", "رصيد المستودع", "إلى فرع البيع", "رصيد الفرع", "الكمية المقترحة"]];
+  const needBranches = new Set();
+  const itemSet = new Set();
+  let totalSuggestedUnits = 0;
+
+  for (let i = 0; i < inventory.length; i++) {
+    const it = inventory[i];
+    if (!Array.isArray(it.branches) || !it.branches.length) continue;
+    if (q && !saNormAr(`${it.name || ""} ${it.itemNumber || ""} ${it.barcode || ""} ${it.supplier || ""}`).includes(q)) continue;
+
+    let bestWh = null;
+    const deficits = [];
+    for (const b of it.branches) {
+      if (!b || !b[0]) continue;
+      const bn = String(b[0]).trim();
+      const qty = parseFloat(b[1]) || 0;
+      if (isWarehouseBranch(bn)) {
+        if (qty >= minWh && (!bestWh || qty > bestWh.qty)) bestWh = { bn, qty };
+      } else {
+        if (targetBr && bn !== targetBr) continue;
+        if (qty <= maxBr) deficits.push({ bn, qty });
+      }
+    }
+    if (!bestWh || !deficits.length) continue;
+
+    let remainWh = Math.floor(bestWh.qty);
+    // Prioritize zero-stock branches first
+    deficits.sort((a, b) => a.qty - b.qty);
+    for (const d of deficits) {
+      if (remainWh <= 0) break;
+      const give = Math.max(1, Math.min(Math.floor(pushQty), remainWh));
+      remainWh -= give;
+      const no = String(it.itemNumber || it.barcode || "");
+      _wsLastRows.push({
+        no, name: String(it.name || ""), sup: String(it.supplier || ""),
+        whName: bestWh.bn, whQty: bestWh.qty,
+        brName: d.bn, brQty: d.qty, move: give
+      });
+      needBranches.add(d.bn);
+      itemSet.add(no);
+      totalSuggestedUnits += give;
+      if (_wsLastRows.length >= 600) break;
+    }
+    if (_wsLastRows.length >= 600) break;
+  }
+
+  _wsLastRows.forEach(r => _wsExportRows.push([r.no, r.name, r.sup, r.whName, r.whQty, r.brName, r.brQty, r.move]));
+
+  if (kpiEl) {
+    kpiEl.innerHTML = [
+      ["أصناف جاهزة للتموين", itemSet.size],
+      ["سطور التوزيع", _wsLastRows.length],
+      ["إجمالي القطع المقترحة", Math.round(totalSuggestedUnits)],
+      ["فروع محتاجة", needBranches.size]
+    ].map(([lbl, val]) => `<div style="background:rgba(30,41,59,0.7); border:1px solid #334155; border-radius:8px; padding:8px 10px; text-align:center;"><div style="font-size:18px; font-weight:800; color:#f8fafc;">${Number(val).toLocaleString("en-US")}</div><div style="font-size:11px; color:#94a3b8;">${lbl}</div></div>`).join("");
+  }
+  if (noteEl) noteEl.textContent = `إجمالي سطور خطة التموين: ${_wsLastRows.length} (عرض أول 200)`;
+  bodyEl.innerHTML = _wsLastRows.slice(0, 200).map(r => `<tr>
+    <td><strong>${esc(r.no)}</strong></td>
+    <td>${esc(r.name)}</td>
+    <td>${esc(r.whName)}</td>
+    <td><strong>${r.whQty}</strong></td>
+    <td>${esc(r.brName)}</td>
+    <td style="color:${r.brQty <= 0 ? '#f87171' : '#fbbf24'}; font-weight:700;">${r.brQty}</td>
+    <td><strong style="color:#34d399;">${r.move}</strong></td>
+  </tr>`).join("") || `<tr><td colspan="7" style="text-align:center; color:#94a3b8; padding:18px;">لا توجد أصناف مطابقة حالياً (تأكد من توفر رصيد في مستودع الإدارة ونقص في فروع البيع)</td></tr>`;
+}
+
+function exportWarehouseSupplyCsv() {
+  saExportCsv("خطة_التموين_من_مستودع_الادارة.csv", _wsExportRows);
+}
+
+function printWarehouseSupplySheet() {
+  if (!_wsLastRows.length) { alert("لا توجد أصناف في خطة التموين حالياً"); return; }
+  const targetBr = (document.getElementById("wsTargetBranch")?.value || "").trim() || "كل فروع البيع";
+  const win = window.open("", "_blank", "width=950,height=700");
+  if (!win) { alert("يرجى السماح بالنوافذ المنبثقة للطباعة"); return; }
+  const rowsHtml = _wsLastRows.slice(0, 400).map(r => `<tr>
+    <td>${esc(r.no)}</td><td>${esc(r.name)}</td><td>${esc(r.whName)}</td><td>${r.whQty}</td>
+    <td>${esc(r.brName)}</td><td>${r.brQty}</td><td><strong>${r.move}</strong></td>
+  </tr>`).join("");
+  win.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف التموين من مستودع الإدارة</title>
+    <style>body{font-family:Tajawal,Arial,sans-serif;direction:rtl;padding:20px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #475569;padding:5px 7px;text-align:right;font-size:12px}th{background:#e2e8f0}</style>
+    </head><body>
+    <h2 style="margin:0 0 4px;">كشف التموين من مستودع الإدارة — ${esc(targetBr)}</h2>
+    <div style="font-size:12px;margin-bottom:8px;">التاريخ: ${new Date().toLocaleDateString("ar-SA")} • عدد السطور: ${_wsLastRows.length}</div>
+    <table><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>المستودع</th><th>رصيد المستودع</th><th>إلى فرع البيع</th><th>رصيد الفرع</th><th>الكمية المقترحة</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+    <script>window.onload=()=>window.print();<\/script></body></html>`);
+  win.document.close();
+}
+
+// === 2. Auto Inventory Audit (فحص تلقائي للمخزون) ===
+let _aiaFindings = [];
+let _aiaActiveCat = "all";
+let _aiaExportRows = [];
+
+function _aiaDaysSince(dateStr) {
+  if (!dateStr) return null;
+  if (typeof parseDaysAgo === "function") {
+    const d = parseDaysAgo(dateStr);
+    if (isFinite(d) && d >= 0 && d < 99999) return d;
+  }
+  const dt = new Date(dateStr);
+  if (isNaN(dt.getTime())) return null;
+  return Math.max(0, Math.floor((Date.now() - dt.getTime()) / 86400000));
+}
+
+function runAutoInvAudit() {
+  const lowPct = Math.max(1, parseFloat(document.getElementById("aiaLowMarginPct")?.value || "10") || 10);
+  const deadMin = Math.max(1, parseFloat(document.getElementById("aiaDeadMinQty")?.value || "10") || 10);
+  const deadDays = Math.max(7, parseInt(document.getElementById("aiaDeadDays")?.value || "90", 10) || 90);
+
+  _aiaFindings = [];
+  const bcMap = new Map();
+
+  for (let i = 0; i < inventory.length; i++) {
+    const it = inventory[i];
+    const no = String(it.itemNumber || it.barcode || "");
+    const bc = String(it.barcode || "").trim();
+    const name = String(it.name || "").trim();
+    const cost = parseFloat(it.cost) || 0;
+    const price = parseFloat(it.price) || 0;
+    const bal = parseFloat(it.balance) || 0;
+
+    if (bc) {
+      if (!bcMap.has(bc)) bcMap.set(bc, []);
+      bcMap.get(bc).push({ no, name, cost, price, bal });
+    }
+
+    if (bal > 0 && (price <= 0 || cost <= 0)) {
+      _aiaFindings.push({
+        cat: "zero", label: "سعر/تكلفة صفرية", no, name, cost, price, bal,
+        detail: price <= 0 && cost <= 0 ? "السعر والتكلفة صفر" : (price <= 0 ? "سعر البيع صفر" : "التكلفة صفر")
+      });
+    } else if (price > 0 && cost > 0 && price <= cost) {
+      const diff = (price - cost).toFixed(2);
+      _aiaFindings.push({
+        cat: "loss", label: "أقل/يساوي التكلفة", no, name, cost, price, bal,
+        detail: price < cost ? `خسارة ${Math.abs(price - cost).toFixed(2)} ر.س/حبة` : "سعر البيع = التكلفة (هامش 0%)"
+      });
+    } else if (price > 0 && cost > 0) {
+      const marginPct = ((price - cost) / price) * 100;
+      if (marginPct < lowPct && bal > 0) {
+        _aiaFindings.push({
+          cat: "margin", label: "هامش ربح ضعيف", no, name, cost, price, bal,
+          detail: `الهامش ${marginPct.toFixed(1)}% (أقل من ${lowPct}%)`
+        });
+      }
+    }
+
+    if (bal >= deadMin) {
+      const days = _aiaDaysSince(it.lastSale);
+      if (days !== null && days >= deadDays) {
+        _aiaFindings.push({
+          cat: "dead", label: "راكد برصيد عالي", no, name, cost, price, bal,
+          detail: `آخر بيع قبل ${days} يوم (${it.lastSale || "—"})`
+        });
+      }
+    }
+  }
+
+  for (const [bc, arr] of bcMap.entries()) {
+    if (arr.length < 2) continue;
+    const prices = new Set(arr.map(x => Number(x.price).toFixed(2)));
+    const names = new Set(arr.map(x => saNormAr(x.name)));
+    if (prices.size > 1 || names.size > 1) {
+      const sample = arr[0];
+      _aiaFindings.push({
+        cat: "dup", label: "باركود مكرر/مختلف", no: bc, name: sample.name, cost: sample.cost, price: sample.price, bal: arr.reduce((s, x) => s + x.bal, 0),
+        detail: `${arr.length} سجلات — أسعار: ${[...prices].slice(0, 4).join(" / ")}`
+      });
+    }
+  }
+
+  renderAutoInvAuditTabs();
+  renderAutoInvAuditTable();
+}
+
+function setAiaCategory(cat) {
+  _aiaActiveCat = cat;
+  renderAutoInvAuditTabs();
+  renderAutoInvAuditTable();
+}
+
+function renderAutoInvAuditTabs() {
+  const el = document.getElementById("aiaKpiTabs");
+  if (!el) return;
+  const counts = { all: _aiaFindings.length, loss: 0, margin: 0, dup: 0, zero: 0, dead: 0 };
+  for (const f of _aiaFindings) counts[f.cat] = (counts[f.cat] || 0) + 1;
+  const defs = [
+    ["all", "الكل", "#38bdf8"],
+    ["loss", "أقل/يساوي التكلفة", "#f87171"],
+    ["dup", "باركود مكرر/مختلف", "#fbbf24"],
+    ["zero", "سعر/تكلفة صفرية", "#fb923c"],
+    ["margin", "هامش ربح ضعيف", "#c084fc"],
+    ["dead", "راكد برصيد عالي", "#94a3b8"]
+  ];
+  el.innerHTML = defs.map(([k, lbl, col]) => {
+    const active = _aiaActiveCat === k;
+    return `<button type="button" onclick="setAiaCategory('${k}')" style="cursor:pointer; background:${active ? 'rgba(56,189,248,0.18)' : 'rgba(30,41,59,0.7)'}; border:1px solid ${active ? col : '#334155'}; border-right:4px solid ${col}; border-radius:8px; padding:8px 10px; text-align:right; color:#f8fafc;">
+      <div style="font-size:18px; font-weight:800;">${(counts[k] || 0).toLocaleString("en-US")}</div>
+      <div style="font-size:11px; color:#cbd5e1;">${lbl}</div>
+    </button>`;
+  }).join("");
+}
+
+function renderAutoInvAuditTable() {
+  const bodyEl = document.getElementById("aiaTableBody");
+  const noteEl = document.getElementById("aiaSummaryNote");
+  if (!bodyEl) return;
+  const q = saNormAr(document.getElementById("aiaSearchInput")?.value || "");
+  const list = _aiaFindings.filter(f => {
+    if (_aiaActiveCat !== "all" && f.cat !== _aiaActiveCat) return false;
+    if (q && !saNormAr(`${f.no} ${f.name} ${f.label} ${f.detail}`).includes(q)) return false;
+    return true;
+  });
+  _aiaExportRows = [["نوع الملاحظة", "رقم الصنف / الباركود", "اسم الصنف", "التكلفة", "السعر", "الرصيد", "التفاصيل"]];
+  list.slice(0, 2000).forEach(f => _aiaExportRows.push([f.label, f.no, f.name, f.cost, f.price, f.bal, f.detail]));
+  if (noteEl) noteEl.textContent = `إجمالي الملاحظات المطابقة: ${list.length.toLocaleString("en-US")} (عرض أول 200)`;
+  bodyEl.innerHTML = list.slice(0, 200).map(f => {
+    const col = f.cat === "loss" ? "#f87171" : f.cat === "dup" ? "#fbbf24" : f.cat === "zero" ? "#fb923c" : f.cat === "margin" ? "#c084fc" : "#94a3b8";
+    return `<tr>
+      <td><span style="color:${col}; font-weight:800;">${esc(f.label)}</span></td>
+      <td><strong>${esc(f.no)}</strong></td>
+      <td>${esc(f.name)}</td>
+      <td>${Number(f.cost || 0).toFixed(2)}</td>
+      <td>${Number(f.price || 0).toFixed(2)}</td>
+      <td>${f.bal}</td>
+      <td style="font-size:12px;">${esc(f.detail)}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="7" style="text-align:center; color:#34d399; padding:18px;">ممتاز! لا توجد ملاحظات ضمن هذا الفلتر</td></tr>`;
+}
+
+function exportAutoInvAuditCsv() {
+  saExportCsv("فحص_تلقائي_للمخزون.csv", _aiaExportRows);
+}
+
+function printAutoInvAudit() {
+  const list = _aiaFindings.filter(f => _aiaActiveCat === "all" || f.cat === _aiaActiveCat).slice(0, 300);
+  if (!list.length) { alert("لا توجد ملاحظات للطباعة"); return; }
+  const win = window.open("", "_blank", "width=950,height=700");
+  if (!win) { alert("يرجى السماح بالنوافذ المنبثقة للطباعة"); return; }
+  const rowsHtml = list.map(f => `<tr><td>${esc(f.label)}</td><td>${esc(f.no)}</td><td>${esc(f.name)}</td><td>${Number(f.cost||0).toFixed(2)}</td><td>${Number(f.price||0).toFixed(2)}</td><td>${f.bal}</td><td>${esc(f.detail)}</td></tr>`).join("");
+  win.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>فحص تلقائي للمخزون</title>
+    <style>body{font-family:Tajawal,Arial,sans-serif;direction:rtl;padding:20px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #475569;padding:5px 7px;text-align:right;font-size:12px}th{background:#e2e8f0}</style>
+    </head><body>
+    <h2 style="margin:0 0 4px;">تقرير فحص تلقائي للمخزون</h2>
+    <div style="font-size:12px;margin-bottom:8px;">التاريخ: ${new Date().toLocaleDateString("ar-SA")} • عدد الملاحظات المعروضة: ${list.length}</div>
+    <table><thead><tr><th>نوع الملاحظة</th><th>رقم الصنف</th><th>اسم الصنف</th><th>التكلفة</th><th>السعر</th><th>الرصيد</th><th>التفاصيل</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+    <script>window.onload=()=>window.print();<\/script></body></html>`);
+  win.document.close();
 }
 
 </script>
