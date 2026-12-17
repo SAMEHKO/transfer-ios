@@ -530,7 +530,6 @@ body::before {
   min-height: calc(100vh - 82px) !important;
   margin: 12px auto 72px auto !important;
   padding: 14px 16px 24px 16px !important;
-  overflow: hidden !important;
 }
 .screen-only::before {
   content: "" !important;
@@ -547,11 +546,23 @@ body::before {
   position: relative;
   z-index: 1;
 }
-/* Move top action-bar & tabs into the bottom InfoSoft icon dock */
-#mainSection > .action-bar,
-#mainSection > .tabs {
-  display: none !important;
+/* Keep top action-bar & tabs ALWAYS visible with live counters + mirror in bottom InfoSoft dock */
+.dock-badge {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  background: #b91c1c;
+  color: #fff;
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 999px;
+  min-width: 14px;
+  text-align: center;
+  display: none;
 }
+.dock-badge.has-num { display: inline-block; }
 #infosoftBottomDock {
   position: fixed;
   bottom: 0;
@@ -571,6 +582,7 @@ body::before {
 }
 #infosoftBottomDock.is-visible { display: flex; }
 .is-dock-btn {
+  position: relative;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -4347,6 +4359,22 @@ function syncInfosoftDockVisibility() {
     const isAdm = (typeof isVouchAdminUser === "function") && isVouchAdminUser();
     dockDaily.style.display = isAdm ? "inline-flex" : "none";
   }
+  const pairs = [
+    ["cntActive", "dockCntActive"],
+    ["cntArchive", "dockCntArchive"],
+    ["cntQuick", "dockCntQuick"],
+    ["cntSheets", "dockCntSheets"],
+    ["cntPcPdfs", "dockCntPcPdfs"]
+  ];
+  pairs.forEach(([srcId, dstId]) => {
+    const s = document.getElementById(srcId);
+    const d = document.getElementById(dstId);
+    if (!s || !d) return;
+    const val = (s.textContent || "0").trim();
+    const num = parseInt(val.replace(/[^0-9]/g, ""), 10) || 0;
+    d.textContent = val;
+    d.classList.toggle("has-num", num > 0);
+  });
 }
 function syncInfosoftDockActive(tab) {
   document.querySelectorAll("#infosoftBottomDock .is-dock-btn").forEach(btn => {
@@ -4407,11 +4435,11 @@ setInterval(syncInfosoftDockVisibility, 1200);
     <span>الملخص</span>
   </button>
   <div class="is-dock-sep"></div>
-  <button type="button" class="is-dock-btn active" data-dock="active" onclick="setTab('active')" title="السندات الحالية">
+  <button type="button" class="is-dock-btn active" data-dock="active" onclick="setTab('active')" title="السندات الحالية"><span class="dock-badge" id="dockCntActive">0</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="#0f2942" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5" fill="#fff"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>
     <span>الحالي</span>
   </button>
-  <button type="button" class="is-dock-btn" data-dock="archive" onclick="setTab('archive')" title="الأرشيف">
+  <button type="button" class="is-dock-btn" data-dock="archive" onclick="setTab('archive')" title="الأرشيف"><span class="dock-badge" id="dockCntArchive">0</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="#92400e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" fill="#fef3c7"/><path d="M2 5h20v3H2z" fill="#fde68a"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
     <span>الأرشيف</span>
   </button>
@@ -4419,11 +4447,11 @@ setInterval(syncInfosoftDockVisibility, 1200);
     <svg viewBox="0 0 24 24" fill="none" stroke="#0369a1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" fill="#e0f2fe"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
     <span>بحث</span>
   </button>
-  <button type="button" class="is-dock-btn" data-dock="quick" onclick="setTab('quick')" title="أوراق وفواتير">
+  <button type="button" class="is-dock-btn" data-dock="quick" onclick="setTab('quick')" title="أوراق وفواتير"><span class="dock-badge" id="dockCntQuick">0</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="#4338ca" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.5" fill="#e0e7ff"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>
     <span>فواتير</span>
   </button>
-  <button type="button" class="is-dock-btn" data-dock="sheets" onclick="setTab('sheets')" title="أوراق التحويل">
+  <button type="button" class="is-dock-btn" data-dock="sheets" onclick="setTab('sheets')" title="أوراق التحويل"><span class="dock-badge" id="dockCntSheets">0</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="#1e40af" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
     <span>التحويل</span>
   </button>
@@ -4440,7 +4468,7 @@ setInterval(syncInfosoftDockVisibility, 1200);
     <svg viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="1.5" fill="#ffffff" stroke="#334155"/><line x1="5" y1="7" x2="5" y2="17" stroke-width="2"/><line x1="8" y1="7" x2="8" y2="17" stroke-width="1"/><line x1="10.5" y1="7" x2="10.5" y2="17" stroke-width="2.2"/><line x1="14" y1="7" x2="14" y2="17" stroke-width="1"/><line x1="16.5" y1="7" x2="16.5" y2="17" stroke-width="1.8"/><line x1="19" y1="7" x2="19" y2="17" stroke-width="1.2"/></svg>
     <span>باركود</span>
   </button>
-  <button type="button" class="is-dock-btn" data-dock="sendMobile" onclick="setTab('sendMobile')" title="إرسال PDF للجوال">
+  <button type="button" class="is-dock-btn" data-dock="sendMobile" onclick="setTab('sendMobile')" title="إرسال PDF للجوال"><span class="dock-badge" id="dockCntPcPdfs">0</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2" fill="#ccfbf1"/><line x1="11" y1="18" x2="13" y2="18"/></svg>
     <span>للجوال</span>
   </button>
