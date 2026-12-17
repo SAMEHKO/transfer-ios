@@ -1,3 +1,9 @@
+
+// Hoisted globals (prevents TDZ ReferenceError before initialization)
+var bcInventoryCache = window.bcInventoryCache || [];
+var bcInventoryLoading = false;
+var bcLastPickedItem = null;
+var priceDiffRows = window.priceDiffRows || [];
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -810,7 +816,7 @@ body::before {
       <button onclick="exportVouchersExcel()">تصدير Excel</button>
       <button onclick="printAll()">طباعة الكل A4</button>
       <button onclick="refreshAll()">تحديث</button>
-      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v259)</button>
+      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v260)</button>
     </div>
 
     <div class="tabs">
@@ -2064,7 +2070,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v259`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v260`;
 }
 
 async function loadQuickPrints() {
@@ -3425,7 +3431,7 @@ function hardRefreshVouchPage() {
 }
 
 // === PRICE DIFFERENCE FOR MERCHANT (EXACT REPORT + 15% VAT + TAFQEET + ENTER MODAL) (v248) ===
-let priceDiffRows = [];
+var priceDiffRows = window.priceDiffRows || [];
 function pdDraftKey() {
   const id = (localStorage.getItem("vouch_device_id") || deviceId || "DEFAULT").trim().toUpperCase();
   return "cpc_price_diff_draft_" + id;
@@ -3923,9 +3929,9 @@ async function sendPriceDiffPdfToMobile() {
 }
 
 // === BARCODE POPUP, REAL /inventory LOOKUP & PRINTER LINKING (v249) ===
-let bcInventoryCache = [];
-let bcInventoryLoading = false;
-let bcLastPickedItem = null;
+var bcInventoryCache = window.bcInventoryCache || [];
+var bcInventoryLoading = false;
+var bcLastPickedItem = null;
 
 function bcPrinterStorageKey() {
   return "cpc_bc_printer_" + (typeof deviceId !== "undefined" && deviceId ? deviceId : "default");
@@ -4295,20 +4301,44 @@ function bcFindByField(q, field, limit = 15) {
 function renderBcMatchesForField(matches, q, field) {
   const box = document.getElementById("bcSearchResults");
   if (!box) return;
-  if (!matches.length) { box.innerHTML = ""; return; }
+  if (!matches.length) {
+    if (q && bcInventoryCache.length > 0) {
+      box.innerHTML = `<div style="padding:6px 10px; background:#fff; border:1px solid #d6d3c4; font-size:11.5px; color:#64748b;">لا توجد نتائج مطابقة لـ "${esc(q)}"</div>`;
+    } else {
+      box.innerHTML = "";
+    }
+    return;
+  }
   window._bcLastMatches = matches;
-  box.innerHTML = matches.map((m, idx) => `
-    <div onclick="applyBcPickedItem(window._bcLastMatches[${idx}], true)" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 8px; background:#fff; border:1px solid #c5c0ae; cursor:pointer; font-size:11.5px;">
-      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><b>${esc(m.name || m.itemNumber)}</b> — <span style="color:#0a246a; font-family:monospace;">${esc(String(m.barcode||"").split(/[,;\s]+/)[0] || "-")}</span> / <span style="color:#166534; font-family:monospace;">${esc(m.itemNumber || "-")}</span></span>
-      <span style="font-weight:800; color:#8b0000; white-space:nowrap;">${m.price ? Number(m.price).toFixed(2) + " ر.س" : ""}</span>
-    </div>
-  `).join("");
+  box.innerHTML = matches.map((m, idx) => {
+    const firstBc = String(m.barcode || "").split(/[,;\s]+/)[0] || "-";
+    const itemNo = m.itemNumber || "-";
+    const bal = Number(m.balance || 0);
+    const pr = m.price ? Number(m.price).toFixed(0).replace(/\.00$/, "") : "0";
+    const prStr = (Number(m.price || 0) % 1 === 0) ? pr : Number(m.price).toFixed(2);
+    return `<div onclick="applyBcPickedItem(window._bcLastMatches[${idx}], true)" style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:6px 10px; background:#f7f5eb; border:1px solid #d4cfbe; cursor:pointer; font-size:12px;" onmouseover="this.style.background='#eef6ff'" onmouseout="this.style.background='#f7f5eb'">
+      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#0f172a;">
+        <b>${esc(m.name || itemNo)}</b>
+        <span style="color:#64748b; font-size:11px; font-family:monospace;" dir="ltr">(${esc(firstBc)} | ${esc(itemNo)})</span>
+      </span>
+      <span style="font-weight:800; color:#166534; white-space:nowrap; font-size:11.5px;">${prStr} ر.س • رصيد: ${bal}</span>
+    </div>`;
+  }).join("");
 }
 function onBcBarcodeOnlyInput() {
   const q = (document.getElementById("bcCodeInput")?.value || "").trim();
   renderBarcodePreview();
-  if (!q || q.length < 2) { const b = document.getElementById("bcSearchResults"); if (b) b.innerHTML = ""; return; }
-  const matches = bcFindByField(q, "barcode", 12);
+  if (!q) { const b = document.getElementById("bcSearchResults"); if (b) b.innerHTML = ""; return; }
+  if (!bcInventoryCache.length) {
+    loadBarcodeInventory(false).then(() => {
+      if (bcInventoryCache.length) {
+        const cur = (document.getElementById("bcCodeInput")?.value || "").trim();
+        if (cur) renderBcMatchesForField(bcFindByField(cur, "barcode", 15), cur, "barcode");
+      }
+    });
+    return;
+  }
+  const matches = bcFindByField(q, "barcode", 15);
   const exact = matches.find(m => bcBarcodeTokens(m.barcode).includes(bcCleanCode(q)));
   if (exact && matches.length === 1) {
     applyBcPickedItem(exact, false);
@@ -4318,8 +4348,17 @@ function onBcBarcodeOnlyInput() {
 }
 function onBcItemNoOnlyInput() {
   const q = (document.getElementById("bcItemNoInput")?.value || "").trim();
-  if (!q || q.length < 2) { const b = document.getElementById("bcSearchResults"); if (b) b.innerHTML = ""; return; }
-  const matches = bcFindByField(q, "itemNo", 12);
+  if (!q) { const b = document.getElementById("bcSearchResults"); if (b) b.innerHTML = ""; return; }
+  if (!bcInventoryCache.length) {
+    loadBarcodeInventory(false).then(() => {
+      if (bcInventoryCache.length) {
+        const cur = (document.getElementById("bcItemNoInput")?.value || "").trim();
+        if (cur) renderBcMatchesForField(bcFindByField(cur, "itemNo", 15), cur, "itemNo");
+      }
+    });
+    return;
+  }
+  const matches = bcFindByField(q, "itemNo", 15);
   const exact = matches.find(m => bcCleanCode(m.itemNumber) === bcCleanCode(q));
   if (exact && matches.length === 1) {
     applyBcPickedItem(exact, false);
@@ -4335,7 +4374,7 @@ async function pullBcByField(field, focusCopies) {
     if (stInfo) { stInfo.style.display = "block"; stInfo.textContent = field === "barcode" ? "أدخل رقم الباركود أولاً ثم اضغط سحب." : "أدخل رقم الصنف أولاً ثم اضغط سحب."; }
     return;
   }
-  if (stInfo) { stInfo.style.display = "block"; stInfo.textContent = `⏳ جاري البحث عن "${q}"...`; }
+  if (stInfo && !bcInventoryCache.length) { stInfo.style.display = "block"; stInfo.textContent = "⏳ يتم تجهيز المخزون..."; }
   if (!bcInventoryCache.length) {
     const stInfo = document.getElementById("bcItemInfoStrip");
     if (stInfo) { stInfo.style.display = "block"; stInfo.textContent = "⏳ جاري سحب المخزون أولاً... لحظات"; }
