@@ -435,9 +435,12 @@
       margin: 2px 10px 4px 0 !important;
       padding: 2px 12px 2px 0 !important;
       border-right: 1px dotted #555555 !important;
-      display: flex !important;
+      display: flex;
       flex-direction: column !important;
       gap: 1px !important;
+    }
+    .sb-items.hidden, .hidden {
+      display: none !important;
     }
     .sb-item {
       position: relative !important;
@@ -652,11 +655,11 @@
   <div class="layout">
     <aside id="sidebar" class="sidebar">
       <div class="tv-toolbar">
-        <button type="button" class="tv-top-btn" onclick="expandAllSbGroups()" title="فتح الكل">+</button>
-        <button type="button" class="tv-top-btn" onclick="collapseAllSbGroups()" title="طي الكل">−</button>
+        <button type="button" class="tv-top-btn" onclick="expandAllSbGroups()" title="فتح الكل"><svg width="9" height="9" viewBox="0 0 9 9" style="display:block"><path d="M4.5 1v7M1 4.5h7" stroke="#000000" stroke-width="1.6" stroke-linecap="square"/></svg></button>
+        <button type="button" class="tv-top-btn" onclick="collapseAllSbGroups()" title="طي الكل"><svg width="9" height="9" viewBox="0 0 9 9" style="display:block"><path d="M1 4.5h7" stroke="#000000" stroke-width="1.6" stroke-linecap="square"/></svg></button>
       </div>
       <div class="sb-group">
-        <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpMain')"><span id="box_grpMain" class="tv-box">−</span><span class="tv-label">العمليات الأساسية</span></button>
+        <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpMain')"><span id="box_grpMain" class="tv-box"><svg width="9" height="9" viewBox="0 0 9 9" style="display:block"><path d="M1 4.5h7" stroke="#000000" stroke-width="1.6" stroke-linecap="square"/></svg></span><span class="tv-label">العمليات الأساسية</span></button>
         <div id="grpMain" class="sb-items">
           <button class="sb-item active" data-view="viewCheck" onclick="openView('viewCheck', this)">🔍 التشييك وفحص الفروع</button>
           <button class="sb-item" data-view="viewTransfer" onclick="openView('viewTransfer', this)">📋 ورقة التحويل (<span id="sbTrCount">0</span>)</button>
@@ -665,7 +668,7 @@
       </div>
 
       <div class="sb-group">
-        <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpSmart')"><span id="box_grpSmart" class="tv-box">+</span><span class="tv-label">الأدوات الذكية المتقدمة</span></button>
+        <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpSmart')"><span id="box_grpSmart" class="tv-box"><svg width="9" height="9" viewBox="0 0 9 9" style="display:block"><path d="M4.5 1v7M1 4.5h7" stroke="#000000" stroke-width="1.6" stroke-linecap="square"/></svg></span><span class="tv-label">الأدوات الذكية المتقدمة</span></button>
         <div id="grpSmart" class="sb-items hidden">
           <button class="sb-item" data-view="viewToolsHub" onclick="openView('viewToolsHub', this)">🧰 كل الأدوات (واجهة الأندرويد)</button>
           <button class="sb-item" data-view="viewCritical" onclick="openView('viewCritical', this); runCriticalErrors()">🚨 أخطاء حرجة</button>
@@ -685,7 +688,7 @@
       </div>
 
       <div class="sb-group">
-        <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpAdmin')"><span id="box_grpAdmin" class="tv-box">+</span><span class="tv-label">الإدارة والصلاحيات والتقارير</span></button>
+        <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpAdmin')"><span id="box_grpAdmin" class="tv-box"><svg width="9" height="9" viewBox="0 0 9 9" style="display:block"><path d="M4.5 1v7M1 4.5h7" stroke="#000000" stroke-width="1.6" stroke-linecap="square"/></svg></span><span class="tv-label">الإدارة والصلاحيات والتقارير</span></button>
         <div id="grpAdmin" class="sb-items hidden">
           <button class="sb-item" data-view="viewInvUpload" onclick="openView('viewInvUpload', this); if(vaultUnlocked) loadBatches()">☁️ رفع / دمج ونشر المخزون</button>
           <button class="sb-item" data-view="viewDevices" onclick="openView('viewDevices', this); if(vaultUnlocked) loadDevices()">👥 الأجهزة والصلاحيات</button>
@@ -1225,19 +1228,21 @@ async function installWindowsApp() {
 }
 
 function toggleSidebar() { document.getElementById("sidebar").classList.toggle("collapsed"); }
+const TV_SVG_PLUS = '<svg width="9" height="9" viewBox="0 0 9 9" style="display:block"><path d="M4.5 1v7M1 4.5h7" stroke="#000000" stroke-width="1.6" stroke-linecap="square"/></svg>';
+const TV_SVG_MINUS = '<svg width="9" height="9" viewBox="0 0 9 9" style="display:block"><path d="M1 4.5h7" stroke="#000000" stroke-width="1.6" stroke-linecap="square"/></svg>';
 function toggleSbGroup(id) {
   const el = document.getElementById(id);
   const bx = document.getElementById("box_" + id);
   if (!el) return;
   const isNowHidden = el.classList.toggle("hidden");
-  if (bx) bx.textContent = isNowHidden ? "+" : "−";
+  if (bx) bx.innerHTML = isNowHidden ? TV_SVG_PLUS : TV_SVG_MINUS;
 }
 function expandAllSbGroups() {
   ["grpMain", "grpSmart", "grpAdmin"].forEach(id => {
     const el = document.getElementById(id);
     const bx = document.getElementById("box_" + id);
     if (el) el.classList.remove("hidden");
-    if (bx) bx.textContent = "−";
+    if (bx) bx.innerHTML = TV_SVG_MINUS;
   });
 }
 function collapseAllSbGroups() {
@@ -1245,7 +1250,7 @@ function collapseAllSbGroups() {
     const el = document.getElementById(id);
     const bx = document.getElementById("box_" + id);
     if (el) el.classList.add("hidden");
-    if (bx) bx.textContent = "+";
+    if (bx) bx.innerHTML = TV_SVG_PLUS;
   });
 }
 let vaultUnlocked = false;
