@@ -1339,47 +1339,98 @@ function collapseAllSbGroups() {
 }
 let vaultUnlocked = false;
 let pendingVaultView = "";
+let _cloudVaultHasPass = null;
 
 async function sha256Text(str) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
-function showVaultGate(targetView) {
+async function fetchCloudVaultStatus() {
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-vault-status?t=${Date.now()}`, {
+      headers: { "X-Admin-Session": adminSessionToken }
+    });
+    if (res.ok) {
+      const d = await res.json().catch(() => ({}));
+      _cloudVaultHasPass = Boolean(d.hasPassword);
+      return _cloudVaultHasPass;
+    }
+  } catch (_) {}
+  return _cloudVaultHasPass === true;
+}
+
+async function showVaultGate(targetView) {
   pendingVaultView = targetView;
-  const hasHash = Boolean(localStorage.getItem("adm_vault_hash"));
-  document.getElementById("vaultGateInput").value = "";
-  document.getElementById("vaultGateConfirmInput").value = "";
+  const inp = document.getElementById("vaultGateInput");
+  const conf = document.getElementById("vaultGateConfirmInput");
+  const confWrap = document.getElementById("vaultGateConfirmWrap");
+  const btn = document.getElementById("vaultGateBtn");
+  const titleEl = document.getElementById("vaultGateTitle");
+  const subEl = document.getElementById("vaultGateSub");
+  if (inp) { inp.value = ""; inp.disabled = false; }
+  if (conf) conf.value = "";
+  if (btn) btn.disabled = false;
   document.getElementById("vaultGateMsg").classList.add("hidden");
-  if (!hasHash) {
-    document.getElementById("vaultGateTitle").textContent = "🔐 تعيين كلمة سر المخزون والموظفين";
-    document.getElementById("vaultGateSub").textContent = "أنشئ كلمة سر خاصة لحماية قسم المخزون وأسماء الموظفين والصلاحيات";
-    document.getElementById("vaultGateConfirmWrap").classList.remove("hidden");
-    document.getElementById("vaultGateBtn").textContent = "💾 حفظ كلمة السر والدخول";
-  } else {
-    document.getElementById("vaultGateTitle").textContent = "🔒 قسم محمي بكلمة سر";
-    document.getElementById("vaultGateSub").textContent = "أدخل كلمة سر المخزون والموظفين والصلاحيات للمتابعة";
-    document.getElementById("vaultGateConfirmWrap").classList.add("hidden");
-    document.getElementById("vaultGateBtn").textContent = "🔓 فتح القسم";
-  }
   document.getElementById("viewVaultGate").classList.remove("hidden");
-  setTimeout(() => document.getElementById("vaultGateInput").focus(), 50);
+  if (titleEl) titleEl.textContent = "جاري التحقق من أمان القسم...";
+  const hasPass = await fetchCloudVaultStatus();
+
+  if (!hasPass) {
+    if (pcRole === "admin") {
+      if (titleEl) titleEl.textContent = "تعيين كلمة سر المخزون والموظفين (للمشرف)";
+      if (subEl) subEl.textContent = "يجب تعيين كلمة سر من المشرف لحماية قسم المخزون وأسماء الموظفين والصلاحيات على كل الأجهزة";
+      if (confWrap) confWrap.classList.remove("hidden");
+      if (btn) { btn.textContent = "حفظ كلمة السر والدخول"; btn.classList.remove("hidden"); }
+    } else {
+      if (titleEl) titleEl.textContent = "القسم مغلق — بانتظار المشرف";
+      if (subEl) subEl.textContent = "لم يقم المشرف بتعيين كلمة سر صلاحيات المخزون والموظفين بعد — تواصل مع المشرف أولاً";
+      if (confWrap) confWrap.classList.add("hidden");
+      if (inp) inp.disabled = true;
+      if (btn) { btn.textContent = "مغلق من المشرف"; btn.disabled = true; }
+    }
+  } else {
+    if (titleEl) titleEl.textContent = "قسم محمي بكلمة سر المشرف";
+    if (subEl) subEl.textContent = "أدخل كلمة سر المخزون والموظفين والصلاحيات التي حددها المشرف للمتابعة";
+    if (confWrap) confWrap.classList.add("hidden");
+    if (btn) { btn.textContent = "فتح القسم"; btn.classList.remove("hidden"); }
+  }
+  setTimeout(() => { if (inp && !inp.disabled) inp.focus(); }, 60);
 }
 
 async function submitVaultGate() {
   const pass = (document.getElementById("vaultGateInput").value || "").trim();
-  const savedHash = localStorage.getItem("adm_vault_hash") || "";
-  if (pass.length < 4) return setMsg("vaultGateMsg", "❌ كلمة السر يجب أن تكون 4 أحرف/أرقام على الأقل", "err");
+  const hasPass = (_cloudVaultHasPass === null) ? await fetchCloudVaultStatus() : _cloudVaultHasPass;
+  if (!hasPass && pcRole !== "admin") {
+    return setMsg("vaultGateMsg", "لم يقم المشرف بتعيين كلمة سر الصلاحيات بعد", "err");
+  }
+  if (pass.length < 4) return setMsg("vaultGateMsg", "كلمة السر يجب أن تكون 4 أحرف/أرقام على الأقل", "err");
 
-  if (!savedHash) {
+  if (!hasPass) {
     const conf = (document.getElementById("vaultGateConfirmInput").value || "").trim();
-    if (pass !== conf) return setMsg("vaultGateMsg", "❌ كلمتا السر غير متطابقتين", "err");
-    const h = await sha256Text("cpc_vault:" + pass);
-    localStorage.setItem("adm_vault_hash", h);
+    if (pass !== conf) return setMsg("vaultGateMsg", "كلمتا السر غير متطابقتين", "err");
+    setMsg("vaultGateMsg", "جاري حفظ كلمة السر في السيرفر...", "info");
+    const res = await fetch(`${WORKER_URL}/admin-vault-set`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+      body: JSON.stringify({ password: pass })
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return setMsg("vaultGateMsg", d.error || "تعذر حفظ كلمة السر", "err");
+    _cloudVaultHasPass = true;
     vaultUnlocked = true;
   } else {
-    const h = await sha256Text("cpc_vault:" + pass);
-    if (h !== savedHash) return setMsg("vaultGateMsg", "❌ كلمة السر غير صحيحة", "err");
+    setMsg("vaultGateMsg", "جاري التحقق...", "info");
+    const res = await fetch(`${WORKER_URL}/admin-vault-verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+      body: JSON.stringify({ password: pass })
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (d.needsAdminSetup) _cloudVaultHasPass = false;
+      return setMsg("vaultGateMsg", d.error || "كلمة السر غير صحيحة", "err");
+    }
     vaultUnlocked = true;
   }
   const dest = pendingVaultView || "viewInvUpload";
@@ -1390,30 +1441,34 @@ async function submitVaultGate() {
 }
 
 async function saveVaultPasswordFromSec() {
-  const existingHash = localStorage.getItem("adm_vault_hash") || "";
+  if (pcRole !== "admin") {
+    return setMsg("vaultSecMsg", "تعيين أو تغيير كلمة سر الصلاحيات للمشرف فقط", "err");
+  }
   const oldEl = document.getElementById("vaultOldPassInput");
   const newEl = document.getElementById("vaultNewPassInput");
   const oldPass = (oldEl ? oldEl.value : "").trim();
   const pass = (newEl ? newEl.value : "").trim();
-  if (existingHash) {
-    if (!oldPass) return setMsg("vaultSecMsg", "❌ أدخل كلمة سر القسم الحالية أولاً", "err");
-    const oldH = await sha256Text("cpc_vault:" + oldPass);
-    if (oldH !== existingHash) return setMsg("vaultSecMsg", "❌ كلمة سر القسم الحالية غير صحيحة", "err");
-  }
-  if (pass.length < 4) return setMsg("vaultSecMsg", "❌ كلمة السر الجديدة يجب أن تكون 4 أحرف/أرقام على الأقل", "err");
-  const h = await sha256Text("cpc_vault:" + pass);
-  localStorage.setItem("adm_vault_hash", h);
+  if (pass.length < 4) return setMsg("vaultSecMsg", "كلمة السر الجديدة يجب أن تكون 4 أحرف/أرقام على الأقل", "err");
+  setMsg("vaultSecMsg", "جاري حفظ كلمة السر في السيرفر...", "info");
+  const res = await fetch(`${WORKER_URL}/admin-vault-set`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ password: pass, oldPassword: oldPass })
+  });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) return setMsg("vaultSecMsg", d.error || "تعذر حفظ كلمة السر", "err");
+  _cloudVaultHasPass = true;
   vaultUnlocked = true;
   if (oldEl) oldEl.value = "";
   if (newEl) newEl.value = "";
-  setMsg("vaultSecMsg", "✅ تم حفظ كلمة سر قسم المخزون والموظفين والصلاحيات", "ok");
+  setMsg("vaultSecMsg", "تم حفظ كلمة سر صلاحيات المخزون والموظفين بنجاح على كل الأجهزة", "ok");
 }
 
 async function saveLockMinutesWithPass() {
   const passEl = document.getElementById("lockOldPassInput");
   const selEl = document.getElementById("secLockSelect");
   const password = (passEl ? passEl.value : "").trim();
-  if (!password) return setMsg("lockTimerStatus", "❌ أدخل كلمة مرور المشرف الحالية أولاً", "err");
+  if (!password) return setMsg("lockTimerStatus", "أدخل كلمة مرور المشرف الحالية أولاً", "err");
   const res = await fetch(`${WORKER_URL}/admin-verify-pass`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
@@ -1421,11 +1476,11 @@ async function saveLockMinutesWithPass() {
   });
   if (!res.ok) {
     const d = await res.json().catch(() => ({}));
-    return setMsg("lockTimerStatus", d.error || "❌ كلمة المرور الحالية غير صحيحة", "err");
+    return setMsg("lockTimerStatus", d.error || "كلمة المرور الحالية غير صحيحة", "err");
   }
   saveLockMinutes(selEl ? selEl.value : 15);
   if (passEl) passEl.value = "";
-  setMsg("lockTimerStatus", "✅ تم تحديث مؤقت الخروج المؤقت بنجاح", "ok");
+  setMsg("lockTimerStatus", "تم تحديث مؤقت الخروج المؤقت بنجاح", "ok");
 }
 
 function lockVaultNow() {
@@ -1443,7 +1498,7 @@ function openView(id, btn) {
     showVaultGate(id);
     return;
   }
-  if (id === "viewInvUpload" && pcRole === "admin" && !vaultUnlocked) {
+  if (id === "viewInvUpload" && !vaultUnlocked) {
     showVaultGate(id);
     return;
   }
@@ -3010,6 +3065,7 @@ const PERM_FLAGS = [
   ["allowInventory", "عرض المخزون", false],
   ["allowInventoryUpload", "رفع المخزون", false],
   ["allowInventoryDelete", "حذف الموديلات والأصناف", false],
+  ["allowDevicesManage", "صلاحيات الموظفين والأجهزة (محمي بكلمة سر)", true],
   ["allowBranchVouchers", "سندات الفروع", false],
   ["allowTransferTab", "ورقة التحويل", false],
   ["allowWhatsAppShare", "فواتير الواتساب والطباعة", false],
@@ -3137,9 +3193,18 @@ async function addNewDevice() {
   renderDevices(); await saveDevicesToCloud();
 }
 async function saveDevicesToCloud() {
-  setMsg("devsStatus", "⏳ جاري الحفظ...", "info");
+  setMsg("devsStatus", "جاري الحفظ...", "info");
   const res = await fetch(`${WORKER_URL}/admin-devices`, { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken }, body: JSON.stringify({ devices: allDevices }) });
-  setMsg("devsStatus", res.ok ? "✅ تم حفظ الصلاحيات" : "❌ فشل الحفظ", res.ok ? "ok" : "err");
+  const d = await res.json().catch(() => ({}));
+  if (res.ok) {
+    setMsg("devsStatus", "تم حفظ الصلاحيات", "ok");
+  } else if (res.status === 423 && d.needsVaultSetup) {
+    setMsg("devsStatus", d.error || "يجب تعيين كلمة سر الصلاحيات من قسم الأمان أولاً", "err");
+    alert(d.error || "يجب تعيين كلمة سر صلاحيات المخزون والموظفين من قسم الأمان أولاً قبل منح هذه الصلاحية");
+    openView("viewSecurity");
+  } else {
+    setMsg("devsStatus", d.error || "فشل الحفظ", "err");
+  }
 }
 
 async function loadInboxSheets() {

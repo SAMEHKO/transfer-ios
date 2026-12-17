@@ -1943,6 +1943,84 @@ export default {
       });
     }
 
+    // === ADMIN PERMISSION VAULT PASSWORD (Inventory & Employees/Devices Lock) (v271) ===
+    const vaultSha256 = async (plain) => {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("cpc_vault_v1:" + String(plain || "")));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    };
+    const readVaultLock = async () => {
+      const vr = await ghFetch(env, "vault_lock.json");
+      if (!vr.ok) return { hash: "", updatedAt: 0 };
+      const vj = await vr.json().catch(() => ({}));
+      return { hash: String(vj.hash || ""), updatedAt: Number(vj.updatedAt || 0) };
+    };
+
+    if (url.pathname === "/admin-vault-status" && request.method === "GET") {
+      if (!isAnyPcSessionValid) {
+        return new Response(JSON.stringify({ error: "انتهت الجلسة — أعد تسجيل الدخول" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const vLock = await readVaultLock();
+      return new Response(JSON.stringify({ ok: true, hasPassword: Boolean(vLock.hash), updatedAt: vLock.updatedAt }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/admin-vault-set" && request.method === "POST") {
+      if (!isAdminSessionValid) {
+        return new Response(JSON.stringify({ error: "تعيين أو تغيير كلمة سر الصلاحيات للمشرف فقط" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const body = await request.json().catch(() => ({}));
+      const newPass = String(body.password || "").trim();
+      const oldPass = String(body.oldPassword || "").trim();
+      if (newPass.length < 4) {
+        return new Response(JSON.stringify({ error: "كلمة سر الصلاحيات يجب أن تكون 4 أحرف/أرقام على الأقل" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const vLock = await readVaultLock();
+      if (vLock.hash) {
+        if (!oldPass) {
+          return new Response(JSON.stringify({ error: "أدخل كلمة سر الصلاحيات الحالية أولاً" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        }
+        const oldHash = await vaultSha256(oldPass);
+        if (oldHash !== vLock.hash) {
+          return new Response(JSON.stringify({ error: "كلمة سر الصلاحيات الحالية غير صحيحة" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        }
+      }
+      const newHash = await vaultSha256(newPass);
+      const savedObj = { hash: newHash, updatedAt: Date.now() };
+      const putV = await ghPutFile(env, "vault_lock.json", toBase64Utf8(JSON.stringify(savedObj, null, 2)), "Update admin permission vault password");
+      return new Response(JSON.stringify({ ok: putV.ok, hasPassword: putV.ok, updatedAt: savedObj.updatedAt }), {
+        status: putV.ok ? 200 : 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/admin-vault-verify" && request.method === "POST") {
+      if (!isAnyPcSessionValid) {
+        return new Response(JSON.stringify({ error: "انتهت الجلسة — أعد تسجيل الدخول" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+      }
+      const body = await request.json().catch(() => ({}));
+      const pass = String(body.password || "").trim();
+      const vLock = await readVaultLock();
+      if (!vLock.hash) {
+        return new Response(JSON.stringify({ ok: false, needsAdminSetup: true, error: "لم يقم المشرف بتعيين كلمة سر صلاحيات المخزون والموظفين بعد" }), {
+          status: 423,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      const h = await vaultSha256(pass);
+      if (h !== vLock.hash) {
+        return new Response(JSON.stringify({ ok: false, error: "كلمة سر الصلاحيات غير صحيحة" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      return new Response(JSON.stringify({ ok: true, verified: true }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
     if (url.pathname === "/admin-devices") {
       if (!isAdminSessionValid) {
         return new Response(JSON.stringify({ error: "انتهت جلسة المشرف — أعد تسجيل الدخول" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
@@ -1960,6 +2038,17 @@ export default {
         const body = await request.json().catch(() => ({}));
         const devices = Array.isArray(body.devices) ? body.devices : null;
         if (!devices) return new Response(JSON.stringify({ error: "بيانات الأجهزة غير صالحة" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
+        const hasSensitivePerm = devices.some(d => d && !String(d.deviceId || "").startsWith("ADM-") && (Boolean(d.allowInventoryUpload) || Boolean(d.allowInventoryDelete) || Boolean(d.allowDevicesManage)));
+        if (hasSensitivePerm) {
+          const vLock = await readVaultLock();
+          if (!vLock.hash) {
+            return new Response(JSON.stringify({
+              ok: false,
+              needsVaultSetup: true,
+              error: "لا يمكن منح صلاحية المخزون أو الموظفين قبل تعيين كلمة سر الصلاحيات من المشرف (قسم الأمان)"
+            }), { status: 423, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+          }
+        }
         const putRes = await ghPutFile(env, "devices.json", toBase64Utf8(JSON.stringify(devices, null, 2)), "Update devices & permissions from Windows Admin");
         return new Response(JSON.stringify({ ok: putRes.ok }), {
           status: putRes.ok ? 200 : 500,
