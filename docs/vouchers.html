@@ -1042,7 +1042,7 @@ body::before {
           </div>
         </div>
         <div style="font-size:10.5px; color:#475569; margin-bottom:6px; line-height:1.4;">
-          نصيحة للطباعة بدون أي عرقلة: اجعل طابعة الباركود هي <b>الطابعة الافتراضية</b> في ويندوز واختر مقاس الملصق المطابق أعلاه، وعند الضغط على «طباعة» ستخرج كل لصقة بمقاسها الصحيح فوراً.
+          ملاحظة مهمة: المتصفح (Chrome/Edge) لا يسمح بإرسال أوامر TCP خام مباشرة إلى عنوان IP مثل <code>9100</code>. للطباعة المباشرة عبر الشبكة/الواي فاي بدون أي عرقلة: أضف الطابعة مرة واحدة في <b>إعدادات ويندوز ← الطابعات</b> برقم الـ IP الخاص بها، ثم اخترها من نافذة الطباعة (مقاس <b>38×28 ملم</b>) وستطبع فوراً.
         </div>
         <div style="display:flex; gap:6px;">
           <button type="button" class="btn-navy" style="padding:5px 12px; font-size:11.5px; font-weight:800;" onclick="saveBcPrinterCfg()">حفظ ربط الطابعة</button>
@@ -3987,27 +3987,34 @@ function clearBcModalFields() {
 function bcOpenInvDb() {
   return new Promise((resolve) => {
     if (!window.indexedDB) return resolve(null);
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    const t = setTimeout(() => finish(null), 3000);
     try {
       const req = indexedDB.open("cpc_inv_cache_v1", 1);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains("store")) db.createObjectStore("store");
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-    } catch (_) { resolve(null); }
+      req.onsuccess = () => { clearTimeout(t); finish(req.result); };
+      req.onerror = () => { clearTimeout(t); finish(null); };
+      req.onblocked = () => { clearTimeout(t); finish(null); };
+    } catch (_) { clearTimeout(t); finish(null); }
   });
 }
 async function bcIdbGetInv() {
   const db = await bcOpenInvDb();
   if (!db) return null;
   return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    const t = setTimeout(() => finish(null), 3500);
     try {
       const tx = db.transaction("store", "readonly");
       const req = tx.objectStore("store").get("main");
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
-    } catch (_) { resolve(null); }
+      req.onsuccess = () => { clearTimeout(t); finish(req.result || null); };
+      req.onerror = () => { clearTimeout(t); finish(null); };
+    } catch (_) { clearTimeout(t); finish(null); }
   });
 }
 async function bcIdbPutInv(payload) {
@@ -4098,18 +4105,54 @@ async function loadBarcodeInventory(force) {
     if (typeof deviceId !== "undefined" && deviceId) hdrs["X-Device-Id"] = deviceId;
     if (typeof vouchSessionToken !== "undefined" && vouchSessionToken) hdrs["X-Admin-Session"] = vouchSessionToken;
 
-    const res = await fetch(`${WORKER_URL}/inventory${force ? "?t=" + Date.now() : ""}`, { headers: hdrs });
+    const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    const abortTimer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 30000) : null;
+    let res;
+    try {
+      res = await fetch(`${WORKER_URL}/inventory${force ? "?t=" + Date.now() : ""}`, { headers: hdrs, signal: ctrl ? ctrl.signal : undefined });
+    } catch (fe) {
+      if (abortTimer) clearTimeout(abortTimer);
+      if (st) st.textContent = "⚠️ انتهت مهلة الاتصال بالسيرفر — اضغط «تحديث المخزون» للمحاولة مجدداً";
+      return;
+    }
     if (res.status === 403) {
+      if (abortTimer) clearTimeout(abortTimer);
       if (st) st.textContent = "⚠️ صلاحية المخزون موقوفة لهذا الحساب";
       return;
     }
     if (!res.ok) {
+      if (abortTimer) clearTimeout(abortTimer);
       if (st) st.textContent = `⚠️ تعذر تحميل المخزون (${res.status})`;
       return;
     }
 
-    // Safe single-read ArrayBuffer decode (handles both raw gzip & auto-decompressed JSON!)
-    const ab = await res.arrayBuffer();
+    // Stream read with live MB progress so user knows it is NOT stuck
+    let ab;
+    if (res.body && res.body.getReader) {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let received = 0;
+      let lastUi = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.byteLength;
+        const now = Date.now();
+        if (st && now - lastUi > 350) {
+          lastUi = now;
+          st.textContent = `⏳ جاري سحب المخزون... (${(received / 1048576).toFixed(1)} MB)`;
+        }
+      }
+      const merged = new Uint8Array(received);
+      let off = 0;
+      for (const ch of chunks) { merged.set(ch, off); off += ch.byteLength; }
+      ab = merged.buffer;
+    } else {
+      ab = await res.arrayBuffer();
+    }
+    if (abortTimer) clearTimeout(abortTimer);
+    if (st) st.textContent = "⏳ جاري تجهيز فهرس الأصناف...";
     const u8 = new Uint8Array(ab);
     const isGzip = u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b;
     let jsonText = "";
@@ -4376,15 +4419,26 @@ function clearBcPrintStyle() {
   const st = document.getElementById("bcDynamicPrintStyle");
   if (st) st.textContent = "";
 }
+function executeBcDirectPrint(stickersHtml, sizeKey) {
+  const d = getBcDims(sizeKey);
+  // Method 1: Synchronous isolated print via #printArea with exact @page size (zero popup blocker!)
+  injectBcPrintStyle(sizeKey);
+  const pa = document.getElementById("printArea");
+  if (pa) pa.innerHTML = stickersHtml;
+  // Call window.print() SYNCHRONOUSLY inside user click gesture!
+  try {
+    window.print();
+  } catch (e) {
+    showVouchAlert("تعذر فتح نافذة الطباعة من المتصفح: " + (e && e.message ? e.message : ""));
+  }
+  setTimeout(clearBcPrintStyle, 2000);
+}
 function testBcPrint() {
   const sizeKey = document.getElementById("bcPrinterSizeDefault")?.value || document.getElementById("bcSizeSelect")?.value || "38x28";
   const showPrice = document.getElementById("bcShowPriceChk")?.checked !== false;
-  injectBcPrintStyle(sizeKey);
-  document.getElementById("printArea").innerHTML = buildBarcodeStickerHtml("1234567890", "اختبار طابعة الباركود", "10.00", sizeKey, showPrice, "8001", document.getElementById("bcShowLogoChk")?.checked !== false);
-  setTimeout(() => {
-    window.print();
-    setTimeout(clearBcPrintStyle, 1500);
-  }, 80);
+  const showLogo = document.getElementById("bcShowLogoChk")?.checked !== false;
+  const html = buildBarcodeStickerHtml("1234567890", "اختبار طابعة الباركود", "10.00", sizeKey, showPrice, "8001", showLogo);
+  executeBcDirectPrint(html, sizeKey);
 }
 function printBarcodeStickers() {
   const code = (document.getElementById("bcCodeInput")?.value || "").trim();
@@ -4394,15 +4448,10 @@ function printBarcodeStickers() {
   const copies = Math.max(1, Math.min(200, parseInt(document.getElementById("bcCopiesInput")?.value || "1", 10) || 1));
   const sizeKey = document.getElementById("bcSizeSelect")?.value || "38x28";
   const showPrice = document.getElementById("bcShowPriceChk")?.checked !== false;
-  injectBcPrintStyle(sizeKey);
   const showLogo = document.getElementById("bcShowLogoChk")?.checked !== false;
   const modelNo = (bcLastPickedItem && bcLastPickedItem.itemNumber) ? bcLastPickedItem.itemNumber : code;
   const one = buildBarcodeStickerHtml(code, name, price, sizeKey, showPrice, modelNo, showLogo);
-  document.getElementById("printArea").innerHTML = one.repeat(copies);
-  setTimeout(() => {
-    window.print();
-    setTimeout(clearBcPrintStyle, 1500);
-  }, 80);
+  executeBcDirectPrint(one.repeat(copies), sizeKey);
 }
 
 // === INFOSOFT BOTTOM DOCK SYNC (v250) ===
