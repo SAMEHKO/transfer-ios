@@ -1603,7 +1603,7 @@ async function logoutAndUnlink() {
   }
   lockNow("🚪 تم تسجيل الخروج وإلغاء الارتباط — للعودة أدخل رمز الجهاز أو امسح باركود QR", true);
 }
-function lockNow(reason, isLogout) {
+function lockNow(reason, isLogout) { if (isLogout) window._admLoggingOut = true;
   // Temporary lock: keep session alive and show temp lock password overlay!
   if (!isLogout && adminSessionToken && localStorage.getItem("adm_session_lock_hash")) {
     if (idleInterval) clearInterval(idleInterval);
@@ -3300,6 +3300,20 @@ async function changeAdminPassword() {
   }
   initLoginStatus();
   startQrLogin();
+})();
+
+// === v266: Auto-lock on last temp password when closing tab/window (X) without logging out ===
+(function() {
+  function markAdmTempLockOnClose() {
+    try {
+      if (window._admLoggingOut) return;
+      if (localStorage.getItem("adm_session_token") && localStorage.getItem("adm_session_lock_hash")) {
+        localStorage.setItem("adm_temp_locked", "1");
+      }
+    } catch (_) {}
+  }
+  window.addEventListener("pagehide", markAdmTempLockOnClose);
+  window.addEventListener("beforeunload", markAdmTempLockOnClose);
 })();
 </script>
 

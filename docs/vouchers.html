@@ -1,5 +1,11 @@
-
-</script>
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="color-scheme" content="light only">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>الطباعة السريعة للسندات والتقرير النهائي — السعر المنافس</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
   @page { margin: 10mm; }
   @page landscape_page { size: A4 landscape; margin: 10mm; }
@@ -508,6 +514,7 @@ input:focus, select:focus, textarea:focus {
 }
 /* === v251: CLEAN WHITE WORKSPACE + LOGO-ONLY WATERMARK + COMPACT INFOSOFT BOTTOM DOCK === */
 html, body {
+  direction: rtl !important;
   background: #dbe3ec !important;
   color: #000000 !important;
   min-height: 100vh !important;
@@ -627,7 +634,6 @@ body::before {
   #infosoftBottomDock { display: none !important; }
 }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
 
@@ -805,7 +811,7 @@ body::before {
       <button onclick="exportVouchersExcel()">تصدير Excel</button>
       <button onclick="printAll()">طباعة الكل A4</button>
       <button onclick="refreshAll()">تحديث</button>
-      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v264)</button>
+      <button onclick="hardRefreshVouchPage()">تحديث الصفحة (v266)</button>
     </div>
 
     <div class="tabs">
@@ -1635,7 +1641,8 @@ async function init() {
   saveVouchLockMinutes(vouchLockMinutes);
   if (!vouchSessionToken || !deviceId) {
     vouchSessionToken = "";
-    localStorage.removeItem("vouch_session_token");
+    window._vouchLoggingOut = true;
+  localStorage.removeItem("vouch_session_token");
     document.getElementById("authSection").style.display = "block";
     document.getElementById("mainSection").style.display = "none";
     startVouchQrLogin();
@@ -2078,7 +2085,7 @@ function updateStatusSummary() {
   const nowStr = new Date().toLocaleTimeString("ar-SA");
   const namePart = deviceLabel ? ` (${deviceLabel})` : "";
   document.getElementById("statusText").textContent =
-    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v264`;
+    `✅ متصل${namePart} • النشطة: ${activeList.length} (مطبوعة: ${printedActive} • متبقية: ${remainingActive}) • أوراق: ${quickPrintItems.length} • ${nowStr} • v266`;
 }
 
 async function loadQuickPrints() {
@@ -4701,6 +4708,20 @@ if (typeof refreshAll === "function" && !window._v254WrappedRefreshAll) {
   refreshAll = window.refreshAll;
   window._v254WrappedRefreshAll = true;
 }
+
+// === v266: Auto-lock on last temp password when closing tab/window (X) without logging out ===
+(function() {
+  function markVouchTempLockOnClose() {
+    try {
+      if (window._vouchLoggingOut) return;
+      if (localStorage.getItem("vouch_session_token") && localStorage.getItem("vouch_session_lock_hash")) {
+        localStorage.setItem("vouch_temp_locked", "1");
+      }
+    } catch (_) {}
+  }
+  window.addEventListener("pagehide", markVouchTempLockOnClose);
+  window.addEventListener("beforeunload", markVouchTempLockOnClose);
+})();
 </script>
 
 <div id="vouchAlertModal" class="lock-overlay" style="display:none;z-index:99999;" onclick="if(event.target===this) closeVouchAlert()">
