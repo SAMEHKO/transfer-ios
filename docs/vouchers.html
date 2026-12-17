@@ -3171,6 +3171,64 @@ function printFinalReport() {
     </div>
   `;
   window.print();
+
+  // Auto-sync final printed report sheet to Admin (smart dedup/update on reprint)
+  try {
+    const _now = new Date();
+    const _pad = n => String(n).padStart(2, "0");
+    const _dateKey = `${_now.getFullYear()}-${_pad(_now.getMonth() + 1)}-${_pad(_now.getDate())}`;
+    let _rangeLabel = "";
+    if (activeTab === "archive") {
+      const _f = document.getElementById("fromDate")?.value || "";
+      const _t = document.getElementById("toDate")?.value || "";
+      if (_f || _t) _rangeLabel = `${_f || "البداية"} إلى ${_t || "الآن"}`;
+    }
+    const _payload = {
+      branch: firstBranch || "غير محدد",
+      dateKey: _dateKey,
+      dateLabel: todayStr,
+      rangeLabel: _rangeLabel,
+      printedBy: String((typeof userLabel !== "undefined" && userLabel) ? userLabel : (deviceId || "فرع")),
+      rows: list.map(v => ({
+        voucherNo: String(v.voucherNo || ""),
+        merchantName: String(v.merchantName || "—"),
+        qty: String(formatQty(v) || ""),
+        cartons: Number(v.cartons || 0),
+        bags: Number(v.bags || 0),
+        parcels: Number(v.parcels || 0),
+        reason: String(formatShortReason(v) || ""),
+        notes: String((v.notes && String(v.notes).trim()) ? String(v.notes).trim() : ""),
+        fromBranch: String(formatBranch(v.fromBranch || "") || ""),
+        toDestination: String(v.toDestination || ""),
+        createdBy: String(v.createdBy || "")
+      }))
+    };
+    sendFinalVoucherReportToAdmin(_payload);
+  } catch (_) {}
+}
+
+async function sendFinalVoucherReportToAdmin(payload) {
+  if (!deviceId || !clientKey || !payload || !Array.isArray(payload.rows) || !payload.rows.length) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/branch-voucher-reports`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": deviceId, "X-Client-Key": clientKey },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    if (data && data.ok) {
+      if (data.action === "created") {
+        console.log("Final branch voucher report sent to Admin:", data.id);
+      } else if (data.action === "updated") {
+        console.log("Final branch voucher report updated on Admin (rev " + data.revision + "):", data.id);
+      } else if (data.action === "unchanged") {
+        console.log("Final branch voucher report unchanged on Admin:", data.id);
+      }
+    }
+  } catch (err) {
+    console.warn("Could not sync final report to Admin:", err);
+  }
 }
 
 function isVouchLockedScreen() {

@@ -725,7 +725,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v195)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v275)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -780,6 +780,20 @@ body.adm-has-dock { padding-bottom: 62px !important; }
           <button class="sb-item" data-view="viewReports" onclick="openView('viewReports', this); loadReportsAndHelp()">التقارير والإحصاء (الأجهزة المرتبطة)</button>
           <button class="sb-item" data-view="viewBroadcast" onclick="openView('viewBroadcast', this); loadBroadcast()">📢 إرسال تعميم للأجهزة</button>
           <button class="sb-item" data-view="viewSecurity" onclick="openView('viewSecurity', this)">🛡️ الأمان والقفل التلقائي</button>
+        </div>
+      </div>
+
+      <div id="grpSmartArchiveWrap" class="sb-group">
+        <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpSmartArchive')"><span id="box_grpSmartArchive" class="tv-box"><svg width="9" height="9" viewBox="0 0 9 9" style="display:block"><path d="M4.5 1v7M1 4.5h7" stroke="#000000" stroke-width="1.6" stroke-linecap="square"/></svg></span><span class="tv-label">تقارير وبحث ذكي للارشيف</span></button>
+        <div id="grpSmartArchive" class="sb-items hidden">
+          <button class="sb-item" data-view="viewCmdCenter" onclick="openView('viewCmdCenter', this); runCmdCenter()">غرفة قيادة الفروع والتوازن</button>
+          <button class="sb-item" data-view="viewBrokenRuns" onclick="openView('viewBrokenRuns', this); runBrokenRuns()">كاشف المقاسات المكسورة</button>
+          <button class="sb-item" data-view="viewSmartReorder" onclick="openView('viewSmartReorder', this); initSmartReorder()">مُنشئ طلبية التاجر الذكي</button>
+          <button class="sb-item" data-view="viewInvDiff" onclick="openView('viewInvDiff', this); runInvDiff('added')">مقارنة تحديثات المخزون</button>
+          <button class="sb-item" data-view="viewMarkdown" onclick="openView('viewMarkdown', this); runMarkdownSim()">مُصمم عروض التصفية</button>
+          <button class="sb-item" data-view="viewSmartSearch" onclick="openView('viewSmartSearch', this); runSmartNaturalSearch()">البحث الذكي بالعربي الطبيعي</button>
+          <button class="sb-item" data-view="viewDocVault" onclick="openView('viewDocVault', this); renderDocVault()">أرشيف المستندات الموحّد</button>
+          <button id="btnBranchVoucherReports" class="sb-item" data-view="viewBranchVoucherReports" data-admin-only="1" onclick="openView('viewBranchVoucherReports', this); loadBranchVoucherReports()">تقارير سندات تحويلات الفروع</button>
         </div>
       </div>
     </aside>
@@ -1216,6 +1230,233 @@ body.adm-has-dock { padding-bottom: 62px !important; }
         </div>
       </section>
 
+      <!-- 20. VIEW: BRANCH COMMAND CENTER -->
+      <section id="viewCmdCenter" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;color:var(--navy);">غرفة قيادة الفروع والتوازن الذكي</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <label style="font-size:12px;">حد الفائض:</label>
+              <input id="ccExcessInput" type="number" min="2" value="10" style="width:68px;padding:5px;" />
+              <label style="font-size:12px;">حد العجز:</label>
+              <input id="ccDeficitInput" type="number" min="0" value="2" style="width:68px;padding:5px;" />
+              <button class="btn btn-primary" style="padding:6px 12px;font-size:12px;" onclick="runCmdCenter()">تحليل الفروع</button>
+              <button class="btn btn-green" style="padding:6px 12px;font-size:12px;" onclick="exportCmdCenterCsv()">تصدير Excel</button>
+            </div>
+          </div>
+          <div id="ccBranchCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-bottom:12px;"></div>
+          <div id="ccSummaryNote" style="font-size:12.5px;color:#334155;font-weight:700;margin-bottom:8px;"></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>من فرع (فائض)</th><th>إلى فرع (عجز)</th><th>رصيد المصدر</th><th>رصيد الوجهة</th><th>المقترح</th><th>إجراء</th></tr></thead>
+              <tbody id="ccPlanBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 21. VIEW: BROKEN RUNS COLLECTOR -->
+      <section id="viewBrokenRuns" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;color:var(--navy);">كاشف المقاسات المكسورة والتجميع</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <label style="font-size:12px;">فرع التجميع:</label>
+              <select id="brTargetBranch" style="padding:5px;min-width:140px;"></select>
+              <label style="font-size:12px;">الحد الأقصى للفرع:</label>
+              <input id="brMaxPerBranch" type="number" min="1" max="10" value="2" style="width:62px;padding:5px;" />
+              <button class="btn btn-primary" style="padding:6px 12px;font-size:12px;" onclick="runBrokenRuns()">فحص</button>
+              <button class="btn btn-green" style="padding:6px 12px;font-size:12px;" onclick="exportBrokenRunsCsv()">تصدير Excel</button>
+            </div>
+          </div>
+          <div id="brSummary" style="font-size:12.5px;color:#334155;font-weight:700;margin-bottom:8px;"></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>المورد</th><th>الفروع المبعثرة</th><th>إجمالي الرصيد</th><th>فرع التجميع</th><th>الكمية المنقولة</th></tr></thead>
+              <tbody id="brTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 22. VIEW: SMART REORDER BUILDER -->
+      <section id="viewSmartReorder" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;color:var(--navy);">مُنشئ طلبية التاجر الذكي</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-primary" style="padding:6px 12px;font-size:12px;" onclick="runSmartReorder()">تجهيز الطلبية</button>
+              <button class="btn btn-green" style="padding:6px 12px;font-size:12px;" onclick="exportSmartReorderCsv()">تصدير Excel</button>
+              <button class="btn btn-ghost" style="padding:6px 12px;font-size:12px;" onclick="saveReportToDocVault('طلبية تاجر', srExportRows, document.getElementById('srSupplierInput').value)">حفظ بالأرشيف</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+            <div style="flex:1;min-width:200px;">
+              <label>اسم المورد / التاجر</label>
+              <input id="srSupplierInput" list="srSupplierList" placeholder="اكتب أو اختر المورد..." />
+              <datalist id="srSupplierList"></datalist>
+            </div>
+            <div style="width:120px;">
+              <label>حد الطلب (الرصيد &lt;=)</label>
+              <input id="srMaxBalInput" type="number" min="0" value="5" />
+            </div>
+            <div style="width:120px;">
+              <label>كمية مقترحة لكل صنف</label>
+              <input id="srTargetQtyInput" type="number" min="1" value="12" />
+            </div>
+          </div>
+          <div id="srSummary" style="font-size:12.5px;color:#334155;font-weight:700;margin-bottom:8px;"></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الباركود</th><th>الرصيد الحالي</th><th>سعر البيع</th><th>التكلفة</th><th>الكمية المطلوبة</th><th>الإجمالي التقديري</th></tr></thead>
+              <tbody id="srTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 23. VIEW: INVENTORY DIFF TIMELINE -->
+      <section id="viewInvDiff" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;color:var(--navy);">مقارنة تحديثات المخزون</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-primary" style="padding:6px 12px;font-size:12px;" onclick="saveInvDiffSnapshot()">حفظ لقطة جديدة الآن</button>
+              <button class="btn btn-green" style="padding:6px 12px;font-size:12px;" onclick="exportInvDiffCsv()">تصدير Excel</button>
+            </div>
+          </div>
+          <div id="idMeta" style="font-size:12px;color:#475569;margin-bottom:8px;"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+            <button class="chip id-tab active" data-tab="added" onclick="runInvDiff('added')">جديدة (<span id="idCntAdded">0</span>)</button>
+            <button class="chip id-tab" data-tab="price" onclick="runInvDiff('price')">تغيّر سعرها (<span id="idCntPrice">0</span>)</button>
+            <button class="chip id-tab" data-tab="removed" onclick="runInvDiff('removed')">محذوفة (<span id="idCntRemoved">0</span>)</button>
+            <button class="chip id-tab" data-tab="qty" onclick="runInvDiff('qty')">تحركت كميتها (<span id="idCntQty">0</span>)</button>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>المورد</th><th>القيمة السابقة</th><th>القيمة الحالية</th><th>الفرق</th></tr></thead>
+              <tbody id="idTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 24. VIEW: SMART MARKDOWN SIMULATOR -->
+      <section id="viewMarkdown" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;color:var(--navy);">مُصمم عروض التصفية بالربح الصافي</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-primary" style="padding:6px 12px;font-size:12px;" onclick="runMarkdownSim()">احسب المحاكاة</button>
+              <button class="btn btn-green" style="padding:6px 12px;font-size:12px;" onclick="exportMarkdownCsv()">تصدير ملف الأسعار</button>
+              <button class="btn btn-ghost" style="padding:6px 12px;font-size:12px;" onclick="saveReportToDocVault('عرض تصفية', mdExportRows, document.getElementById('mdQueryInput').value)">حفظ بالأرشيف</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:10px;">
+            <div><label>مورد أو كلمة بحث</label><input id="mdQueryInput" placeholder="اتركه فارغاً أو اسم مورد" /></div>
+            <div><label>أقل رصيد</label><input id="mdMinBal" type="number" min="1" value="3" /></div>
+            <div><label>نوع التسعير</label>
+              <select id="mdModeSel">
+                <option value="discount">خصم % على البيع</option>
+                <option value="fixed">سعر كسر ثابت (ر.س)</option>
+                <option value="margin">هامش ربح % فوق التكلفة</option>
+              </select>
+            </div>
+            <div><label>القيمة</label><input id="mdValInput" type="number" step="0.5" value="20" /></div>
+          </div>
+          <div id="mdKpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:10px;"></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الرصيد</th><th>التكلفة</th><th>السعر السابق</th><th>السعر المقترح</th><th>الفرق للوحدة</th><th>إجمالي التخفيض</th></tr></thead>
+              <tbody id="mdTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 25. VIEW: NATURAL ARABIC SMART SEARCH -->
+      <section id="viewSmartSearch" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <h3 style="margin:0;color:var(--navy);">البحث الذكي بالعربي الطبيعي</h3>
+            <button class="btn btn-green" style="padding:6px 12px;font-size:12px;" onclick="exportSmartSearchCsv()">تصدير Excel</button>
+          </div>
+          <div style="display:flex;gap:8px;margin-bottom:8px;">
+            <input id="ssQueryInput" placeholder="مثال: فستان أقل من 50  أو  صفر في الشوقية موجود في جدة" onkeydown="if(event.key==='Enter') runSmartNaturalSearch()" />
+            <button class="btn btn-primary" onclick="runSmartNaturalSearch()">بحث</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+            <button class="chip" onclick="document.getElementById('ssQueryInput').value='أقل من 20'; runSmartNaturalSearch()">أقل من 20</button>
+            <button class="chip" onclick="document.getElementById('ssQueryInput').value='فوق 100'; runSmartNaturalSearch()">فوق 100</button>
+            <button class="chip" onclick="document.getElementById('ssQueryInput').value='صفر في الشوقية موجود في جدة'; runSmartNaturalSearch()">صفر بالشوقية وموجود بجدة</button>
+            <button class="chip" onclick="document.getElementById('ssQueryInput').value='بدون تكلفة'; runSmartNaturalSearch()">بدون تكلفة</button>
+            <button class="chip" onclick="document.getElementById('ssQueryInput').value='راكد'; runSmartNaturalSearch()">راكد</button>
+          </div>
+          <div id="ssSummary" style="font-size:12.5px;color:#334155;font-weight:700;margin-bottom:8px;"></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>المورد</th><th>السعر</th><th>الرصيد الكلي</th><th>الفروع</th></tr></thead>
+              <tbody id="ssTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 26. VIEW: UNIFIED DOCUMENT VAULT -->
+      <section id="viewDocVault" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;color:var(--navy);">أرشيف المستندات الموحّد</h3>
+            <button class="btn btn-primary" style="padding:6px 12px;font-size:12px;" onclick="addManualDocVaultNote()">+ حفظ ملاحظة/مستند</button>
+          </div>
+          <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+            <input id="dvSearchInput" placeholder="ابحث باسم التاجر أو النوع أو التاريخ..." oninput="renderDocVault()" style="flex:1;min-width:200px;" />
+            <input id="dvNoteTitle" placeholder="عنوان مستند/ملاحظة سريعة" style="flex:1;min-width:180px;" />
+          </div>
+          <div id="dvList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </section>
+
+      <section id="viewBranchVoucherReports" class="view-pane hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0; color:var(--navy);">تقارير سندات تحويلات الفروع</h3>
+              <div style="font-size:12px; color:#94a3b8; margin-top:2px;">تصل ورقة التقرير النهائي تلقائياً فور طباعتها من أي فرع — مرتبة حسب التاريخ والفرع والوقت (المشرف الرئيسي فقط)</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn" onclick="loadBranchVoucherReports()">تحديث</button>
+              <button type="button" class="btn btn-primary" onclick="exportBranchVoucherReportsCsv()">تصدير CSV</button>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin-bottom:12px;">
+            <select id="bvrBranchFilter" onchange="renderBranchVoucherReports()">
+              <option value="">كل الفروع</option>
+            </select>
+            <input type="date" id="bvrDateFilter" onchange="renderBranchVoucherReports()" title="تصفية حسب التاريخ">
+            <input type="text" id="bvrSearchInput" placeholder="بحث باسم التاجر أو رقم السند أو الموظف..." oninput="renderBranchVoucherReports()">
+          </div>
+
+          <div id="bvrKpiStrip" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(115px, 1fr)); gap:8px; margin-bottom:12px;"></div>
+          <div id="bvrStatusLine" style="font-size:12px; color:#94a3b8; margin-bottom:8px;"></div>
+          <div id="bvrListBox" style="display:flex; flex-direction:column; gap:10px;"></div>
+        </div>
+      </section>
+
+      <div id="bvrPreviewModal" class="hidden" style="position:fixed; inset:0; background:rgba(15,23,42,0.75); z-index:9990; display:flex; align-items:center; justify-content:center; padding:16px;" onclick="if(event.target===this) closeBvrPreview()">
+        <div style="background:#0f172a; color:#f8fafc; border:1px solid #334155; border-radius:12px; width:100%; max-width:920px; max-height:90vh; display:flex; flex-direction:column; overflow:hidden;">
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid #334155;">
+            <strong id="bvrPreviewTitle" style="font-size:15px;">تفاصيل التقرير النهائي</strong>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-primary" onclick="printCurrentBvrPreview()">طباعة الورقة</button>
+              <button type="button" class="btn" onclick="closeBvrPreview()">إغلاق</button>
+            </div>
+          </div>
+          <div id="bvrPreviewBody" style="padding:14px 16px; overflow:auto; flex:1;"></div>
+        </div>
+      </div>
+
       <!-- 19. VIEW: BROADCAST -->
       <section id="viewBroadcast" class="view-pane hidden">
         <div class="card" style="max-width:600px;">
@@ -1323,7 +1564,7 @@ function toggleSbGroup(id) {
   if (bx) bx.innerHTML = isNowHidden ? TV_SVG_PLUS : TV_SVG_MINUS;
 }
 function expandAllSbGroups() {
-  ["grpMain", "grpSmart", "grpAdmin"].forEach(id => {
+  ["grpMain", "grpSmart", "grpAdmin", "grpSmartArchive"].forEach(id => {
     const el = document.getElementById(id);
     const bx = document.getElementById("box_" + id);
     if (el) el.classList.remove("hidden");
@@ -1331,7 +1572,7 @@ function expandAllSbGroups() {
   });
 }
 function collapseAllSbGroups() {
-  ["grpMain", "grpSmart", "grpAdmin"].forEach(id => {
+  ["grpMain", "grpSmart", "grpAdmin", "grpSmartArchive"].forEach(id => {
     const el = document.getElementById(id);
     const bx = document.getElementById("box_" + id);
     if (el) el.classList.add("hidden");
@@ -1604,9 +1845,13 @@ function applyRolePermissions(role, ownerId, perms) {
   // Hide Admin-only views & sidebar buttons for Accountant (allow viewInvUpload if allowInventoryUpload is enabled)
   const allowUpload = isAdm || perms.allowInventoryUpload !== false;
   document.querySelectorAll('.sb-item[data-view="viewInvUpload"]').forEach(b => b.classList.toggle("hidden", !allowUpload));
-  ["viewDevices", "viewBroadcast"].forEach(v => {
-    document.querySelectorAll(`.sb-item[data-view="${v}"]`).forEach(b => b.classList.toggle("hidden", !isAdm));
-  });
+  const canDevices = isAdm || perms.allowDevicesManage === true;
+  document.querySelectorAll('.sb-item[data-view="viewDevices"]').forEach(b => b.classList.toggle("hidden", !canDevices));
+  document.querySelectorAll('.sb-item[data-view="viewBroadcast"]').forEach(b => b.classList.toggle("hidden", !isAdm));
+  const canSmartSuite = isAdm || perms.allowSmartReportsSuite === true;
+  const grpSAWrap = document.getElementById("grpSmartArchiveWrap");
+  if (grpSAWrap) grpSAWrap.classList.toggle("hidden", !canSmartSuite);
+  document.querySelectorAll('.sb-item[data-view="viewBranchVoucherReports"]').forEach(b => b.classList.toggle("hidden", !isAdm));
   const canReplaceInv = isAdm || perms.allowInventoryDelete === true;
   ["singleMergeMode", "mergePublishMode"].forEach(selId => {
     const sel = document.getElementById(selId);
@@ -3076,6 +3321,7 @@ const PERM_FLAGS = [
   ["allowInventoryUpload", "رفع المخزون", false],
   ["allowInventoryDelete", "حذف الموديلات والأصناف", false],
   ["allowDevicesManage", "صلاحيات الموظفين والأجهزة (محمي بكلمة سر)", true],
+  ["allowSmartReportsSuite", "تقارير وبحث ذكي للأرشيف (المشرف افتراضياً)", false],
   ["allowBranchVouchers", "سندات الفروع", false],
   ["allowTransferTab", "ورقة التحويل", false],
   ["allowWhatsAppShare", "فواتير الواتساب والطباعة", false],
@@ -3511,6 +3757,625 @@ function syncAdmInfosoftDock() {
 }
 document.addEventListener("DOMContentLoaded", syncAdmInfosoftDock);
 setInterval(syncAdmInfosoftDock, 1200);
+
+
+// === SMART REPORTS & ARCHIVE SUITE (v275) ===
+let ccExportRows = [], brExportRows = [], srExportRows = [], idExportRows = [], mdExportRows = [], ssExportRows = [];
+let _idLastTab = "added";
+
+function saExportCsv(filename, rows) {
+  if (!rows || rows.length <= 1) { alert("لا توجد بيانات للتصدير"); return; }
+  const csv = rows.map(r => r.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+function saNormAr(s) {
+  return String(s || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).trim();
+}
+function saBranchMap(it) {
+  const m = {};
+  if (Array.isArray(it && it.branches)) {
+    for (const b of it.branches) {
+      if (Array.isArray(b) && b[0]) m[String(b[0]).trim()] = parseFloat(b[1]) || 0;
+    }
+  }
+  return m;
+}
+function saAllBranches() {
+  const s = new Set();
+  for (let i = 0; i < inventory.length; i++) {
+    const bs = inventory[i].branches;
+    if (Array.isArray(bs)) for (const b of bs) if (b && b[0]) s.add(String(b[0]).trim());
+  }
+  return Array.from(s);
+}
+
+// 1. Branch Command Center
+function runCmdCenter() {
+  const cardsEl = document.getElementById("ccBranchCards");
+  const bodyEl = document.getElementById("ccPlanBody");
+  const noteEl = document.getElementById("ccSummaryNote");
+  if (!cardsEl || !bodyEl) return;
+  const excessMin = Math.max(2, parseFloat(document.getElementById("ccExcessInput")?.value || "10") || 10);
+  const deficitMax = Math.max(0, parseFloat(document.getElementById("ccDeficitInput")?.value || "2") || 2);
+  const stats = {};
+  ccExportRows = [["رقم الصنف", "اسم الصنف", "من فرع", "إلى فرع", "رصيد المصدر", "رصيد الوجهة", "الكمية المقترحة"]];
+  const plans = [];
+
+  for (let i = 0; i < inventory.length; i++) {
+    const it = inventory[i];
+    const bs = it.branches;
+    if (!Array.isArray(bs) || !bs.length) continue;
+    let hi = null, lo = null;
+    for (const b of bs) {
+      const bn = String(b[0] || "").trim();
+      const q = parseFloat(b[1]) || 0;
+      if (!bn) continue;
+      if (!stats[bn]) stats[bn] = { items: 0, pos: 0, zero: 0, units: 0, val: 0 };
+      stats[bn].items++;
+      if (q > 0) { stats[bn].pos++; stats[bn].units += q; stats[bn].val += q * (it.price || 0); }
+      else stats[bn].zero++;
+      if (q >= excessMin && (!hi || q > hi.q)) hi = { bn, q };
+      if (q <= deficitMax && (!lo || q < lo.q)) lo = { bn, q };
+    }
+    if (hi && lo && hi.bn !== lo.bn && plans.length < 400) {
+      const move = Math.max(1, Math.min(Math.floor((hi.q - lo.q) / 2), Math.floor(hi.q - deficitMax)));
+      plans.push({ no: it.itemNumber || it.barcode, name: it.name, from: hi.bn, to: lo.bn, fQty: hi.q, tQty: lo.q, move });
+    }
+  }
+
+  cardsEl.innerHTML = Object.entries(stats).map(([bn, st]) => `
+    <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:10px;">
+      <div style="font-weight:800;color:#0f2942;font-size:13px;">${esc(bn)}</div>
+      <div style="font-size:11.5px;color:#334155;margin-top:4px;">متوفر: <strong>${st.pos.toLocaleString("en-US")}</strong> • صفر: <strong style="color:#b91c1c;">${st.zero.toLocaleString("en-US")}</strong></div>
+      <div style="font-size:11.5px;color:#475569;">إجمالي القطع: <strong>${Math.round(st.units).toLocaleString("en-US")}</strong></div>
+    </div>`).join("") || "<div style='color:#64748b'>لا توجد بيانات فروع بعد — حدّث المخزون</div>";
+
+  plans.forEach(p => ccExportRows.push([p.no, p.name, p.from, p.to, p.fQty, p.tQty, p.move]));
+  if (noteEl) noteEl.textContent = `عدد مقترحات التوازن: ${plans.length} صنف (عرض أول 120)`;
+  bodyEl.innerHTML = plans.slice(0, 120).map(p => `<tr>
+    <td><strong>${esc(p.no)}</strong></td><td>${esc(p.name)}</td><td>${esc(p.from)}</td><td>${esc(p.to)}</td>
+    <td>${p.fQty}</td><td>${p.tQty}</td><td><strong>${p.move}</strong></td>
+    <td><button class="chip" onclick="if(typeof addToTransferByCode==='function'){addToTransferByCode('${esc(p.no)}');}else{openView('viewTransfer');}">تحويل</button></td>
+  </tr>`).join("") || "<tr><td colspan='8' style='text-align:center;color:#64748b;'>لا توجد فروق حادة حالياً</td></tr>";
+}
+function exportCmdCenterCsv() { saExportCsv("خطة_توازن_الفروع.csv", ccExportRows); }
+
+// 2. Broken Runs Collector
+function runBrokenRuns() {
+  const sel = document.getElementById("brTargetBranch");
+  const allB = saAllBranches();
+  if (sel && !sel.options.length && allB.length) {
+    sel.innerHTML = allB.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join("");
+  }
+  const targetB = sel ? sel.value : (allB[0] || "");
+  const maxB = Math.max(1, parseInt(document.getElementById("brMaxPerBranch")?.value || "2", 10) || 2);
+  brExportRows = [["رقم الصنف", "اسم الصنف", "المورد", "الفروع المبعثرة", "إجمالي الرصيد", "فرع التجميع", "الكمية المنقولة"]];
+  const rows = [];
+  for (let i = 0; i < inventory.length; i++) {
+    const it = inventory[i];
+    if (!Array.isArray(it.branches)) continue;
+    const active = it.branches.filter(b => b && (parseFloat(b[1]) || 0) > 0);
+    if (active.length >= 2 && active.every(b => (parseFloat(b[1]) || 0) <= maxB)) {
+      const total = active.reduce((s, b) => s + (parseFloat(b[1]) || 0), 0);
+      const fromOthers = active.filter(b => String(b[0]).trim() !== targetB).reduce((s, b) => s + (parseFloat(b[1]) || 0), 0);
+      if (fromOthers <= 0) continue;
+      const dist = active.map(b => `${b[0]}: ${b[1]}`).join(" | ");
+      rows.push({ no: it.itemNumber || it.barcode, name: it.name, sup: it.supplier || "—", dist, total, move: fromOthers });
+      if (rows.length >= 400) break;
+    }
+  }
+  rows.forEach(r => brExportRows.push([r.no, r.name, r.sup, r.dist, r.total, targetB, r.move]));
+  document.getElementById("brSummary").textContent = `تم اكتشاف ${rows.length} صنف مكسور ومبعثر (عرض أول 120)`;
+  document.getElementById("brTableBody").innerHTML = rows.slice(0, 120).map(r => `<tr>
+    <td><strong>${esc(r.no)}</strong></td><td>${esc(r.name)}</td><td>${esc(r.sup)}</td><td>${esc(r.dist)}</td>
+    <td>${r.total}</td><td>${esc(targetB)}</td><td><strong>${r.move}</strong></td>
+  </tr>`).join("") || "<tr><td colspan='7' style='text-align:center;color:#64748b;'>لا توجد مقاسات مكسورة ضمن الحد المحدد</td></tr>";
+}
+function exportBrokenRunsCsv() { saExportCsv("المقاسات_المكسورة_تجميع.csv", brExportRows); }
+
+// 3. Smart Reorder Builder
+function initSmartReorder() {
+  const dl = document.getElementById("srSupplierList");
+  if (!dl || dl.options.length) return;
+  const sups = new Set();
+  for (let i = 0; i < inventory.length; i++) if (inventory[i].supplier) sups.add(inventory[i].supplier);
+  dl.innerHTML = Array.from(sups).slice(0, 500).map(s => `<option value="${esc(s)}">`).join("");
+}
+function runSmartReorder() {
+  const q = saNormAr(document.getElementById("srSupplierInput")?.value || "");
+  const maxBal = parseFloat(document.getElementById("srMaxBalInput")?.value || "5");
+  const targetQty = Math.max(1, parseFloat(document.getElementById("srTargetQtyInput")?.value || "12") || 12);
+  srExportRows = [["رقم الصنف", "اسم الصنف", "الباركود", "الرصيد الحالي", "سعر البيع", "التكلفة", "الكمية المطلوبة", "الإجمالي التقديري"]];
+  if (!q) {
+    document.getElementById("srSummary").textContent = "اكتب أو اختر اسم المورد أولاً";
+    document.getElementById("srTableBody").innerHTML = "";
+    return;
+  }
+  const rows = [];
+  let sumCost = 0;
+  for (let i = 0; i < inventory.length; i++) {
+    const it = inventory[i];
+    if (!saNormAr(it.supplier).includes(q)) continue;
+    const bal = parseFloat(it.balance) || 0;
+    if (bal > maxBal) continue;
+    const orderQty = Math.max(1, Math.round(targetQty - Math.max(0, bal)));
+    const cost = parseFloat(it.cost) || 0;
+    const est = orderQty * cost;
+    sumCost += est;
+    rows.push({ no: it.itemNumber, name: it.name, bc: it.barcode, bal, price: it.price || 0, cost, orderQty, est });
+    if (rows.length >= 400) break;
+  }
+  rows.forEach(r => srExportRows.push([r.no, r.name, r.bc, r.bal, r.price, r.cost, r.orderQty, Number(r.est.toFixed(2))]));
+  document.getElementById("srSummary").textContent = `أصناف الطلبية: ${rows.length} • إجمالي التكلفة التقديرية: ${sumCost.toFixed(2)} ر.س`;
+  document.getElementById("srTableBody").innerHTML = rows.slice(0, 150).map(r => `<tr>
+    <td><strong>${esc(r.no)}</strong></td><td>${esc(r.name)}</td><td>${esc(r.bc)}</td><td>${r.bal}</td>
+    <td>${r.price.toFixed(2)}</td><td>${r.cost.toFixed(2)}</td><td><strong>${r.orderQty}</strong></td><td>${r.est.toFixed(2)}</td>
+  </tr>`).join("") || "<tr><td colspan='8' style='text-align:center;color:#64748b;'>لا توجد أصناف منخفضة لهذا المورد</td></tr>";
+}
+function exportSmartReorderCsv() { saExportCsv("طلبية_التاجر.csv", srExportRows); }
+
+// 4. Inventory Diff Timeline (local IndexedDB snapshot)
+function idbDiffOpen() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open("cpc_inv_diff_snap_v1", 1);
+    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains("snaps")) req.result.createObjectStore("snaps"); };
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+async function saveInvDiffSnapshot() {
+  if (!inventory.length) { alert("المخزون غير محمّل بعد"); return; }
+  const db = await idbDiffOpen();
+  const compact = inventory.map(it => [it.itemNumber || it.barcode, it.name || "", it.supplier || "", Number(it.price || 0), Number(it.balance || 0)]);
+  await new Promise((res, rej) => {
+    const tx = db.transaction("snaps", "readwrite");
+    tx.objectStore("snaps").put({ savedAt: Date.now(), rows: compact }, "last");
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
+  document.getElementById("idMeta").textContent = `تم حفظ لقطة جديدة (${compact.length.toLocaleString("en-US")} صنف) في ${new Date().toLocaleString("ar-SA")}`;
+  runInvDiff(_idLastTab);
+}
+async function runInvDiff(tab) {
+  _idLastTab = tab || _idLastTab || "added";
+  document.querySelectorAll(".id-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === _idLastTab));
+  const meta = document.getElementById("idMeta");
+  const tbody = document.getElementById("idTableBody");
+  if (!inventory.length) { meta.textContent = "المخزون غير محمّل بعد"; return; }
+  const db = await idbDiffOpen();
+  const snap = await new Promise(res => {
+    const tx = db.transaction("snaps", "readonly");
+    const rq = tx.objectStore("snaps").get("last");
+    rq.onsuccess = () => res(rq.result || null);
+    rq.onerror = () => res(null);
+  });
+  if (!snap || !Array.isArray(snap.rows)) {
+    meta.textContent = "لا توجد لقطة سابقة محفوظة بعد — اضغط «حفظ لقطة جديدة الآن» لبدء المقارنة من التحديث القادم";
+    tbody.innerHTML = "";
+    return;
+  }
+  meta.textContent = `مقارنة المخزون الحالي (${inventory.length.toLocaleString("en-US")}) مع لقطة ${new Date(snap.savedAt).toLocaleString("ar-SA")} (${snap.rows.length.toLocaleString("en-US")})`;
+  const prevMap = new Map();
+  for (const r of snap.rows) prevMap.set(String(r[0]), r);
+  const added = [], price = [], qty = [], curSet = new Set();
+  for (const it of inventory) {
+    const k = String(it.itemNumber || it.barcode);
+    if (!k) continue;
+    curSet.add(k);
+    const prev = prevMap.get(k);
+    if (!prev) { if (added.length < 300) added.push({ no: k, name: it.name, sup: it.supplier, oldV: "—", newV: it.price, diff: "جديد" }); continue; }
+    if (Math.abs((it.price || 0) - (prev[3] || 0)) >= 0.01 && price.length < 300) {
+      price.push({ no: k, name: it.name, sup: it.supplier, oldV: prev[3], newV: it.price, diff: Number(((it.price || 0) - (prev[3] || 0)).toFixed(2)) });
+    }
+    if (Math.abs((it.balance || 0) - (prev[4] || 0)) >= 0.01 && qty.length < 300) {
+      qty.push({ no: k, name: it.name, sup: it.supplier, oldV: prev[4], newV: it.balance, diff: Number(((it.balance || 0) - (prev[4] || 0)).toFixed(2)) });
+    }
+  }
+  const removed = [];
+  for (const r of snap.rows) {
+    if (!curSet.has(String(r[0])) && removed.length < 300) removed.push({ no: r[0], name: r[1], sup: r[2], oldV: r[3], newV: "—", diff: "محذوف" });
+  }
+  document.getElementById("idCntAdded").textContent = added.length;
+  document.getElementById("idCntPrice").textContent = price.length;
+  document.getElementById("idCntRemoved").textContent = removed.length;
+  document.getElementById("idCntQty").textContent = qty.length;
+  const pick = _idLastTab === "price" ? price : (_idLastTab === "removed" ? removed : (_idLastTab === "qty" ? qty : added));
+  idExportRows = [["رقم الصنف", "اسم الصنف", "المورد", "السابق", "الحالي", "الفرق"]];
+  pick.forEach(r => idExportRows.push([r.no, r.name, r.sup, r.oldV, r.newV, r.diff]));
+  tbody.innerHTML = pick.slice(0, 150).map(r => `<tr>
+    <td><strong>${esc(r.no)}</strong></td><td>${esc(r.name)}</td><td>${esc(r.sup)}</td>
+    <td>${esc(r.oldV)}</td><td>${esc(r.newV)}</td><td dir="ltr">${esc(r.diff)}</td>
+  </tr>`).join("") || "<tr><td colspan='6' style='text-align:center;color:#64748b;'>لا توجد تغييرات في هذا القسم</td></tr>";
+}
+function exportInvDiffCsv() { saExportCsv("مقارنة_المخزون.csv", idExportRows); }
+
+// 5. Smart Markdown Simulator
+function runMarkdownSim() {
+  const q = saNormAr(document.getElementById("mdQueryInput")?.value || "");
+  const minBal = parseFloat(document.getElementById("mdMinBal")?.value || "1") || 1;
+  const mode = document.getElementById("mdModeSel")?.value || "discount";
+  const val = parseFloat(document.getElementById("mdValInput")?.value || "20") || 0;
+  mdExportRows = [["رقم الصنف", "اسم الصنف", "الرصيد", "التكلفة", "السعر السابق", "السعر المقترح", "الفرق للوحدة", "إجمالي التخفيض"]];
+  let before = 0, after = 0, totalCost = 0;
+  const rows = [];
+  for (let i = 0; i < inventory.length; i++) {
+    const it = inventory[i];
+    const bal = parseFloat(it.balance) || 0;
+    if (bal < minBal) continue;
+    if (q && !saNormAr(it.name + " " + it.supplier + " " + it.itemNumber).includes(q)) continue;
+    const oldP = parseFloat(it.price) || 0;
+    const cost = parseFloat(it.cost) || 0;
+    let newP = oldP;
+    if (mode === "discount") newP = Math.max(0, Math.round(oldP * (1 - val / 100)));
+    else if (mode === "fixed") newP = Math.max(0, val);
+    else if (mode === "margin") newP = Math.max(0, Math.round(cost * (1 + val / 100)));
+    before += oldP * bal; after += newP * bal; totalCost += cost * bal;
+    if (rows.length < 300) rows.push({ no: it.itemNumber || it.barcode, name: it.name, bal, cost, oldP, newP, unitDiff: newP - oldP, totDiff: (newP - oldP) * bal });
+  }
+  rows.forEach(r => mdExportRows.push([r.no, r.name, r.bal, r.cost, r.oldP, r.newP, Number(r.unitDiff.toFixed(2)), Number(r.totDiff.toFixed(2))]));
+  const drop = after - before;
+  const estProfit = after - totalCost;
+  document.getElementById("mdKpis").innerHTML = `
+    <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px;"><div style="font-size:11px;color:#64748b;">القيمة قبل العرض</div><strong style="font-size:15px;">${Math.round(before).toLocaleString("en-US")} ر.س</strong></div>
+    <div style="background:#eff6ff;border:1px solid #93c5fd;border-radius:6px;padding:8px;"><div style="font-size:11px;color:#1e40af;">القيمة بعد العرض</div><strong style="font-size:15px;">${Math.round(after).toLocaleString("en-US")} ر.س</strong></div>
+    <div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;padding:8px;"><div style="font-size:11px;color:#991b1b;">فارق التخفيض</div><strong style="font-size:15px;" dir="ltr">${Math.round(drop).toLocaleString("en-US")} ر.س</strong></div>
+    <div style="background:#f0fdf4;border:1px solid #86efac;border-radius:6px;padding:8px;"><div style="font-size:11px;color:#166534;">الربح التقديري فوق التكلفة</div><strong style="font-size:15px;">${Math.round(estProfit).toLocaleString("en-US")} ر.س</strong></div>`;
+  document.getElementById("mdTableBody").innerHTML = rows.slice(0, 120).map(r => `<tr>
+    <td><strong>${esc(r.no)}</strong></td><td>${esc(r.name)}</td><td>${r.bal}</td><td>${r.cost.toFixed(2)}</td>
+    <td>${r.oldP.toFixed(2)}</td><td><strong>${r.newP.toFixed(2)}</strong></td><td dir="ltr">${r.unitDiff.toFixed(2)}</td><td dir="ltr">${r.totDiff.toFixed(2)}</td>
+  </tr>`).join("") || "<tr><td colspan='8' style='text-align:center;color:#64748b;'>لا توجد أصناف مطابقة</td></tr>";
+}
+function exportMarkdownCsv() { saExportCsv("عرض_التصفية_المقترح.csv", mdExportRows); }
+
+// 6. Natural Arabic Smart Search
+function runSmartNaturalSearch() {
+  const raw = document.getElementById("ssQueryInput")?.value || "";
+  const q = saNormAr(raw);
+  ssExportRows = [["رقم الصنف", "اسم الصنف", "المورد", "السعر", "الرصيد الكلي", "الفروع"]];
+  let maxP = null, minP = null;
+  const mLess = q.match(/(?:اقل من|تحت)\s*(\d+(?:\.\d+)?)/);
+  const mMore = q.match(/(?:فوق|اكثر من|اعلي من)\s*(\d+(?:\.\d+)?)/);
+  if (mLess) maxP = parseFloat(mLess[1]);
+  if (mMore) minP = parseFloat(mMore[1]);
+  const needNoCost = q.includes("بدون تكلفه") || q.includes("بلا تكلفه");
+  const needStagnant = q.includes("راكد");
+  let zeroBr = "", posBr = "";
+  const mZero = q.match(/صفر\s*(?:في|ب|بال)?\s*([^\s]+)/);
+  const mPos = q.match(/موجود\s*(?:في|ب|بال)?\s*([^\s]+)/);
+  if (mZero) zeroBr = mZero[1].replace(/^ال/, "");
+  if (mPos) posBr = mPos[1].replace(/^ال/, "");
+
+  const stripped = q
+    .replace(/(?:اقل من|تحت|فوق|اكثر من|اعلي من)\s*\d+(?:\.\d+)?/g, "")
+    .replace(/صفر\s*(?:في|ب|بال)?\s*[^\s]+/g, "")
+    .replace(/موجود\s*(?:في|ب|بال)?\s*[^\s]+/g, "")
+    .replace(/بدون تكلفه|بلا تكلفه|راكد/g, "").trim();
+
+  const matches = [];
+  for (let i = 0; i < inventory.length; i++) {
+    const it = inventory[i];
+    if (maxP !== null && (it.price || 0) >= maxP) continue;
+    if (minP !== null && (it.price || 0) <= minP) continue;
+    if (needNoCost && (it.cost || 0) > 0) continue;
+    if (needStagnant && it.lastSale) continue;
+    if (stripped && !saNormAr(it.name + " " + it.supplier + " " + it.itemNumber + " " + it.barcode).includes(stripped)) continue;
+    const bs = Array.isArray(it.branches) ? it.branches : [];
+    if (zeroBr && !bs.some(b => saNormAr(b[0]).includes(zeroBr) && (parseFloat(b[1]) || 0) <= 0)) continue;
+    if (posBr && !bs.some(b => saNormAr(b[0]).includes(posBr) && (parseFloat(b[1]) || 0) > 0)) continue;
+    const bTxt = bs.map(b => `${b[0]}:${b[1]}`).join(" | ");
+    matches.push({ no: it.itemNumber || it.barcode, name: it.name, sup: it.supplier || "—", price: it.price || 0, bal: it.balance || 0, bTxt });
+    if (matches.length >= 300) break;
+  }
+  matches.forEach(m => ssExportRows.push([m.no, m.name, m.sup, m.price, m.bal, m.bTxt]));
+  document.getElementById("ssSummary").textContent = `النتائج المطابقة: ${matches.length}${matches.length >= 300 ? "+" : ""} (عرض أول 120)`;
+  document.getElementById("ssTableBody").innerHTML = matches.slice(0, 120).map(m => `<tr>
+    <td><strong>${esc(m.no)}</strong></td><td>${esc(m.name)}</td><td>${esc(m.sup)}</td>
+    <td>${m.price.toFixed(2)}</td><td>${m.bal}</td><td style="font-size:11px;">${esc(m.bTxt)}</td>
+  </tr>`).join("") || "<tr><td colspan='6' style='text-align:center;color:#64748b;'>لا توجد نتائج مطابقة</td></tr>";
+}
+function exportSmartSearchCsv() { saExportCsv("نتائج_البحث_الذكي.csv", ssExportRows); }
+
+// 7. Unified Document Vault
+function getDocVaultList() {
+  try { return JSON.parse(localStorage.getItem("cpc_doc_vault_v1") || "[]"); } catch (_) { return []; }
+}
+function setDocVaultList(arr) {
+  try { localStorage.setItem("cpc_doc_vault_v1", JSON.stringify(arr.slice(0, 80))); } catch (_) {}
+}
+function saveReportToDocVault(type, rows, tag) {
+  if (!rows || rows.length <= 1) { alert("لا توجد بيانات لحفظها بالأرشيف"); return; }
+  const arr = getDocVaultList();
+  arr.unshift({ id: "DV-" + Date.now(), type, title: `${type}${tag ? " — " + tag : ""}`, date: new Date().toLocaleString("ar-SA"), count: rows.length - 1, rows: rows.slice(0, 200) });
+  setDocVaultList(arr);
+  alert("تم الحفظ في أرشيف المستندات الموحّد");
+}
+function addManualDocVaultNote() {
+  const title = (document.getElementById("dvNoteTitle")?.value || "").trim();
+  if (!title) { alert("اكتب عنوان الملاحظة/المستند أولاً"); return; }
+  const arr = getDocVaultList();
+  arr.unshift({ id: "DV-" + Date.now(), type: "ملاحظة", title, date: new Date().toLocaleString("ar-SA"), count: 0, rows: [] });
+  setDocVaultList(arr);
+  document.getElementById("dvNoteTitle").value = "";
+  renderDocVault();
+}
+function deleteDocVaultItem(id) {
+  setDocVaultList(getDocVaultList().filter(x => x.id !== id));
+  renderDocVault();
+}
+function downloadDocVaultItem(id) {
+  const item = getDocVaultList().find(x => x.id === id);
+  if (!item || !item.rows || item.rows.length <= 1) { alert("لا توجد صفوف ملف لهذا العنصر"); return; }
+  saExportCsv(`${item.type}_${item.id}.csv`, item.rows);
+}
+function renderDocVault() {
+  const q = saNormAr(document.getElementById("dvSearchInput")?.value || "");
+  const list = getDocVaultList().filter(it => !q || saNormAr(it.title + " " + it.type + " " + it.date).includes(q));
+  document.getElementById("dvList").innerHTML = list.map(it => `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 12px;">
+      <div>
+        <strong style="color:#0f2942;font-size:13px;">${esc(it.title)}</strong>
+        <div style="font-size:11px;color:#64748b;">${esc(it.type)} • ${esc(it.date)}${it.count ? " • " + it.count + " صف" : ""}</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        ${it.count ? `<button class="chip" onclick="downloadDocVaultItem('${esc(it.id)}')">Excel</button>` : ""}
+        <button class="chip" style="color:#b91c1c;" onclick="deleteDocVaultItem('${esc(it.id)}')">حذف</button>
+      </div>
+    </div>`).join("") || "<div style='text-align:center;color:#64748b;padding:12px;'>الأرشيف فارغ حالياً — احفظ أي تقرير من الطلبية أو عروض التصفية أو أضف ملاحظة</div>";
+}
+
+
+// === Branch Final Voucher Reports (Admin-only) ===
+let _bvrAllReports = [];
+let _bvrCurrentPreviewId = "";
+
+function _bvrEsc(s) {
+  return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function _bvrFormatTime(ms) {
+  if (!ms) return "—";
+  try {
+    return new Date(Number(ms)).toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" });
+  } catch (_) { return "—"; }
+}
+function _bvrFormatDateTime(ms) {
+  if (!ms) return "—";
+  try {
+    return new Date(Number(ms)).toLocaleString("ar-SA", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  } catch (_) { return "—"; }
+}
+
+async function loadBranchVoucherReports() {
+  const box = document.getElementById("bvrListBox");
+  const st = document.getElementById("bvrStatusLine");
+  if (!box) return;
+  if (st) st.textContent = "⏳ جاري جلب تقارير سندات تحويلات الفروع...";
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-branch-voucher-reports?t=${Date.now()}`, {
+      headers: { "X-Admin-Session": adminSessionToken }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (st) st.textContent = "";
+      box.innerHTML = `<div style="padding:18px; text-align:center; color:#f87171; border:1px dashed #475569; border-radius:10px;">${_bvrEsc(data.error || "غير مصرح")}</div>`;
+      return;
+    }
+    _bvrAllReports = Array.isArray(data.reports) ? data.reports : [];
+    const brSel = document.getElementById("bvrBranchFilter");
+    if (brSel) {
+      const prev = brSel.value;
+      const branches = [...new Set(_bvrAllReports.map(r => String(r.branch || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
+      brSel.innerHTML = `<option value="">كل الفروع (${branches.length})</option>` + branches.map(b => `<option value="${_bvrEsc(b)}">${_bvrEsc(b)}</option>`).join("");
+      if (prev && branches.includes(prev)) brSel.value = prev;
+    }
+    if (st) st.textContent = `إجمالي التقارير المحفوظة: ${_bvrAllReports.length}`;
+    renderBranchVoucherReports();
+  } catch (err) {
+    if (st) st.textContent = "";
+    box.innerHTML = `<div style="padding:18px; text-align:center; color:#f87171;">تعذر الاتصال بالسيرفر</div>`;
+  }
+}
+
+function _bvrFilteredReports() {
+  const br = (document.getElementById("bvrBranchFilter")?.value || "").trim();
+  const dt = (document.getElementById("bvrDateFilter")?.value || "").trim();
+  const q = (document.getElementById("bvrSearchInput")?.value || "").trim().toLowerCase();
+  return _bvrAllReports.filter(r => {
+    if (br && String(r.branch || "").trim() !== br) return false;
+    if (dt && String(r.dateKey || "").trim() !== dt) return false;
+    if (q) {
+      const hay = [
+        r.branch, r.printedBy, r.deviceId, r.dateKey, r.rangeLabel,
+        ...(Array.isArray(r.rows) ? r.rows.map(x => `${x.voucherNo} ${x.merchantName} ${x.reason} ${x.notes}`) : [])
+      ].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => {
+    const dCmp = String(b.dateKey || "").localeCompare(String(a.dateKey || ""));
+    if (dCmp !== 0) return dCmp;
+    const brCmp = String(a.branch || "").localeCompare(String(b.branch || ""), "ar");
+    if (brCmp !== 0) return brCmp;
+    return Number(b.updatedAt || 0) - Number(a.updatedAt || 0);
+  });
+}
+
+function renderBranchVoucherReports() {
+  const box = document.getElementById("bvrListBox");
+  const kpi = document.getElementById("bvrKpiStrip");
+  if (!box) return;
+  const list = _bvrFilteredReports();
+  const sumV = list.reduce((s, r) => s + Number(r.totals?.count || (r.rows?.length || 0)), 0);
+  const sumC = list.reduce((s, r) => s + Number(r.totals?.cartons || 0), 0);
+  const sumB = list.reduce((s, r) => s + Number(r.totals?.bags || 0), 0);
+  const sumP = list.reduce((s, r) => s + Number(r.totals?.parcels || 0), 0);
+  if (kpi) {
+    kpi.innerHTML = [
+      ["عدد التقارير", list.length],
+      ["إجمالي السندات", sumV],
+      ["كرتون", sumC],
+      ["كيس", sumB],
+      ["طرد", sumP]
+    ].map(([lbl, val]) => `<div style="background:rgba(30,41,59,0.7); border:1px solid #334155; border-radius:8px; padding:8px 10px; text-align:center;"><div style="font-size:18px; font-weight:800; color:#f8fafc;">${val}</div><div style="font-size:11px; color:#94a3b8;">${lbl}</div></div>`).join("");
+  }
+  if (!list.length) {
+    box.innerHTML = `<div style="padding:24px; text-align:center; color:#94a3b8; border:1px dashed #334155; border-radius:10px;">لا توجد تقارير مطابقة حالياً.<br><span style="font-size:12px;">سيظهر أي تقرير نهائي هنا تلقائياً فور طباعته من صفحة السندات لأي فرع.</span></div>`;
+    return;
+  }
+
+  const byDate = {};
+  for (const r of list) {
+    const dk = r.dateKey || "غير محدد";
+    if (!byDate[dk]) byDate[dk] = [];
+    byDate[dk].push(r);
+  }
+  box.innerHTML = Object.keys(byDate).sort((a, b) => b.localeCompare(a)).map(dk => {
+    const items = byDate[dk];
+    const cards = items.map(r => {
+      const rev = Number(r.revision || 1);
+      const revBadge = rev > 1
+        ? `<span style="background:rgba(245,158,11,0.18); color:#fbbf24; border:1px solid rgba(245,158,11,0.4); padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700;">محدّث (نسخة ${rev})</span>`
+        : `<span style="background:rgba(16,185,129,0.15); color:#34d399; border:1px solid rgba(16,185,129,0.35); padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700;">أصلي</span>`;
+      const tot = r.totals || {};
+      return `
+        <div style="background:rgba(15,23,42,0.6); border:1px solid #334155; border-right:4px solid #38bdf8; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; color:#f8fafc;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong style="font-size:14px;">${_bvrEsc(r.branch || "غير محدد")}</strong>
+              ${revBadge}
+              ${r.rangeLabel ? `<span style="font-size:11px; color:#93c5fd;">(${_bvrEsc(r.rangeLabel)})</span>` : ""}
+            </div>
+            <div style="font-size:12px; color:#94a3b8;">آخر حفظ: ${_bvrEsc(_bvrFormatTime(r.updatedAt))} • ${_bvrEsc(r.printedBy || r.deviceId || "—")}</div>
+          </div>
+          <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:12px;">
+            <span>السندات: <strong>${Number(tot.count || 0)}</strong></span>
+            <span>كرتون: <strong>${Number(tot.cartons || 0)}</strong></span>
+            <span>كيس: <strong>${Number(tot.bags || 0)}</strong></span>
+            <span>طرد: <strong>${Number(tot.parcels || 0)}</strong></span>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
+            <button type="button" class="btn" onclick="openBvrPreview('${_bvrEsc(r.id)}')">عرض الورقة كاملة</button>
+            <button type="button" class="btn" onclick="printBvrReportById('${_bvrEsc(r.id)}')">طباعة</button>
+            <button type="button" class="btn" style="color:#f87171;" onclick="deleteBranchVoucherReport('${_bvrEsc(r.id)}')">حذف</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+    return `
+      <div style="margin-bottom:6px;">
+        <div style="font-size:13px; font-weight:800; color:#93c5fd; padding:4px 2px; border-bottom:1px solid #334155; margin-bottom:8px;">📅 ${_bvrEsc(dk)} (${items.length} ${items.length === 1 ? "تقرير" : "تقارير"})</div>
+        <div style="display:flex; flex-direction:column; gap:8px;">${cards}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function _bvrBuildSheetTableHtml(r) {
+  const rows = Array.isArray(r.rows) ? r.rows : [];
+  const tot = r.totals || {};
+  const trs = rows.map(v => `
+    <tr>
+      <td style="padding:6px 8px; border:1px solid #334155; font-weight:700;">${_bvrEsc(v.voucherNo)}</td>
+      <td style="padding:6px 8px; border:1px solid #334155;">${_bvrEsc(v.merchantName || "—")}</td>
+      <td style="padding:6px 8px; border:1px solid #334155;">${_bvrEsc(v.qty || "")}</td>
+      <td style="padding:6px 8px; border:1px solid #334155;">${_bvrEsc(v.reason || "")}</td>
+      <td style="padding:6px 8px; border:1px solid #334155;">${_bvrEsc(v.notes || "—")}</td>
+    </tr>
+  `).join("");
+  return `
+    <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px; font-size:13px;">
+      <div><strong>الفرع:</strong> ${_bvrEsc(r.branch || "غير محدد")} ${r.rangeLabel ? ` • الفترة: ${_bvrEsc(r.rangeLabel)}` : ""}</div>
+      <div><strong>التاريخ:</strong> ${_bvrEsc(r.dateLabel || r.dateKey)} • <strong>الوقت:</strong> ${_bvrEsc(_bvrFormatDateTime(r.updatedAt))}</div>
+    </div>
+    <table style="width:100%; border-collapse:collapse; font-size:13px;">
+      <thead>
+        <tr style="background:rgba(56,189,248,0.12);">
+          <th style="padding:7px 8px; border:1px solid #334155;">رقم السند</th>
+          <th style="padding:7px 8px; border:1px solid #334155;">اسم التاجر</th>
+          <th style="padding:7px 8px; border:1px solid #334155;">الكمية</th>
+          <th style="padding:7px 8px; border:1px solid #334155;">سبب الإخراج</th>
+          <th style="padding:7px 8px; border:1px solid #334155;">ملاحظة</th>
+        </tr>
+      </thead>
+      <tbody>${trs}</tbody>
+    </table>
+    <div style="margin-top:10px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:13px; font-weight:800;">
+      <span>إجمالي السندات: ${Number(tot.count || rows.length)}</span>
+      <span>كرتون: ${Number(tot.cartons || 0)} • كيس: ${Number(tot.bags || 0)} • طرد: ${Number(tot.parcels || 0)}</span>
+    </div>
+    <div style="margin-top:6px; font-size:11px; color:#94a3b8;">طُبع بواسطة: ${_bvrEsc(r.printedBy || r.deviceId || "—")} • رقم النسخة: ${Number(r.revision || 1)}</div>
+  `;
+}
+
+function openBvrPreview(id) {
+  const r = _bvrAllReports.find(x => x.id === id);
+  if (!r) return;
+  _bvrCurrentPreviewId = id;
+  document.getElementById("bvrPreviewTitle").textContent = `تقرير ${r.branch || ""} — ${r.dateKey || ""}`;
+  document.getElementById("bvrPreviewBody").innerHTML = _bvrBuildSheetTableHtml(r);
+  document.getElementById("bvrPreviewModal").classList.remove("hidden");
+}
+function closeBvrPreview() {
+  document.getElementById("bvrPreviewModal").classList.add("hidden");
+  _bvrCurrentPreviewId = "";
+}
+function printCurrentBvrPreview() {
+  if (_bvrCurrentPreviewId) printBvrReportById(_bvrCurrentPreviewId);
+}
+function printBvrReportById(id) {
+  const r = _bvrAllReports.find(x => x.id === id);
+  if (!r) return;
+  const rows = Array.isArray(r.rows) ? r.rows : [];
+  const tot = r.totals || {};
+  const win = window.open("", "_blank", "width=900,height=700");
+  if (!win) { alert("يرجى السماح بالنوافذ المنبثقة للطباعة"); return; }
+  const trs = rows.map(v => `<tr><td>${_bvrEsc(v.voucherNo)}</td><td>${_bvrEsc(v.merchantName || "—")}</td><td>${_bvrEsc(v.qty || "")}</td><td>${_bvrEsc(v.reason || "")}</td><td>${_bvrEsc(v.notes || "—")}</td></tr>`).join("");
+  win.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير ${_bvrEsc(r.branch)}</title>
+    <style>body{font-family:Tajawal,Arial,sans-serif;direction:rtl;padding:20px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #475569;padding:6px 8px;text-align:right;font-size:13px}th{background:#e2e8f0}.foot{display:flex;justify-content:space-between;margin-top:14px;font-weight:800;font-size:14px}</style>
+    </head><body>
+    <h2 style="margin:0 0 6px;">التقرير النهائي لسندات تحويلات الفروع — ${_bvrEsc(r.branch || "")}</h2>
+    <div style="font-size:13px;">التاريخ: ${_bvrEsc(r.dateLabel || r.dateKey)} • آخر تحديث: ${_bvrEsc(_bvrFormatDateTime(r.updatedAt))} ${r.rangeLabel ? `• الفترة: ${_bvrEsc(r.rangeLabel)}` : ""}</div>
+    <table><thead><tr><th>رقم السند</th><th>اسم التاجر</th><th>الكمية</th><th>سبب الإخراج</th><th>ملاحظة</th></tr></thead><tbody>${trs}</tbody></table>
+    <div class="foot"><span>إجمالي السندات: ${Number(tot.count || rows.length)}</span><span>كرتون: ${Number(tot.cartons || 0)} • كيس: ${Number(tot.bags || 0)} • طرد: ${Number(tot.parcels || 0)}</span></div>
+    <script>window.onload=()=>window.print();<\/script></body></html>`);
+  win.document.close();
+}
+
+async function deleteBranchVoucherReport(id) {
+  if (!confirm("هل تريد حذف هذا التقرير النهائي من سجل المشرف؟")) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-branch-voucher-reports`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+      body: JSON.stringify({ id })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(data.error || "فشل الحذف"); return; }
+    _bvrAllReports = Array.isArray(data.reports) ? data.reports : _bvrAllReports.filter(x => x.id !== id);
+    renderBranchVoucherReports();
+  } catch (_) {
+    alert("تعذر الاتصال بالسيرفر");
+  }
+}
+
+function exportBranchVoucherReportsCsv() {
+  const list = _bvrFilteredReports();
+  if (!list.length) { alert("لا توجد تقارير للتصدير"); return; }
+  const out = [["التاريخ", "الفرع", "رقم النسخة", "آخر تحديث", "طُبع بواسطة", "رقم السند", "اسم التاجر", "الكمية", "كرتون", "كيس", "طرد", "سبب الإخراج", "ملاحظة"]];
+  for (const r of list) {
+    const dt = _bvrFormatDateTime(r.updatedAt);
+    for (const v of (Array.isArray(r.rows) ? r.rows : [])) {
+      out.push([r.dateKey, r.branch, r.revision || 1, dt, r.printedBy || r.deviceId || "", v.voucherNo, v.merchantName, v.qty, v.cartons, v.bags, v.parcels, v.reason, v.notes]);
+    }
+  }
+  const csv = "\uFEFF" + out.map(row => row.map(c => `"${String(c == null ? "" : c).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+  a.download = `branch_voucher_reports_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+}
 
 </script>
 

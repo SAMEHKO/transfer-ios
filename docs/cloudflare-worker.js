@@ -910,6 +910,42 @@ const STATIC_DOCS_ASSETS = {
   "/admin-icon.png": { path: "docs/admin-icon.png", type: "image/png" }
 };
 
+
+// --- Branch Final Voucher Reports (Admin-only view, smart dedup/update on reprint) ---
+const BVR_KEY = "_system/branch_voucher_reports.json";
+async function readBranchVoucherReportsR2(env) {
+  if (!hasR2(env)) return [];
+  try {
+    const obj = await env.R2.get(BVR_KEY);
+    if (!obj) return [];
+    const data = await obj.json().catch(() => []);
+    return Array.isArray(data) ? data : [];
+  } catch (_) {
+    return [];
+  }
+}
+async function writeBranchVoucherReportsR2(env, list) {
+  if (!hasR2(env)) return;
+  const trimmed = (Array.isArray(list) ? list : []).slice(0, 500);
+  await env.R2.put(BVR_KEY, JSON.stringify(trimmed), {
+    httpMetadata: { contentType: "application/json; charset=utf-8" }
+  });
+}
+async function sha256HexBvr(str) {
+  const bytes = new TextEncoder().encode(String(str || ""));
+  const buf = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function sortBvrList(list) {
+  return [...(Array.isArray(list) ? list : [])].sort((a, b) => {
+    const dCmp = String(b.dateKey || "").localeCompare(String(a.dateKey || ""));
+    if (dCmp !== 0) return dCmp;
+    const brCmp = String(a.branch || "").localeCompare(String(b.branch || ""), "ar");
+    if (brCmp !== 0) return brCmp;
+    return Number(b.updatedAt || 0) - Number(a.updatedAt || 0);
+  });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -2060,6 +2096,39 @@ export default {
       });
     }
 
+    if (url.pathname === "/admin-branch-voucher-reports") {
+      if (!isAdminSessionValid) {
+        return new Response(JSON.stringify({ error: "غير مصرح — تقارير سندات تحويلات الفروع للمشرف الرئيسي فقط" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      if (request.method === "GET") {
+        let reports = await readBranchVoucherReportsR2(env);
+        const brFlt = (url.searchParams.get("branch") || "").trim();
+        const dtFlt = (url.searchParams.get("date") || "").trim();
+        if (brFlt) reports = reports.filter(r => String(r.branch || "").trim() === brFlt);
+        if (dtFlt) reports = reports.filter(r => String(r.dateKey || "").trim() === dtFlt);
+        return new Response(JSON.stringify({ ok: true, reports: sortBvrList(reports) }), {
+          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      if (request.method === "DELETE") {
+        const body = await request.json().catch(() => ({}));
+        const id = String(body.id || url.searchParams.get("id") || "").trim();
+        if (!id) {
+          return new Response(JSON.stringify({ error: "معرّف التقرير مفقود" }), {
+            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const list = await readBranchVoucherReportsR2(env);
+        const kept = list.filter(r => String(r.id || "") !== id);
+        await writeBranchVoucherReportsR2(env, kept);
+        return new Response(JSON.stringify({ ok: true, removed: list.length - kept.length, reports: sortBvrList(kept) }), {
+          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+    }
+
     if (url.pathname === "/admin-devices") {
       let allowedDevicesAccess = isAdminSessionValid;
       if (!allowedDevicesAccess && isAnyPcSessionValid) {
@@ -2963,6 +3032,113 @@ export default {
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
+    }
+
+    if (url.pathname === "/branch-voucher-reports" && request.method === "POST") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      const isAdm = devId.startsWith("ADM-") || auth.device.deviceRole === "admin";
+      if (!auth.device.allowBranchVouchers && !isAdm) {
+        return new Response(JSON.stringify({ error: "ليست لديك صلاحية سندات إنفوسوفت" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      if (!hasR2(env)) {
+        return new Response(JSON.stringify({ error: "التخزين السحابي غير متاح" }), {
+          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const body = await request.json().catch(() => ({}));
+      const branch = String(body.branch || "غير محدد").trim().slice(0, 120);
+      const now = Date.now();
+      const fallbackDate = new Date(now + 3 * 3600 * 1000).toISOString().slice(0, 10);
+      const dateKey = String(body.dateKey || fallbackDate).trim().slice(0, 10);
+      const dateLabel = String(body.dateLabel || dateKey).trim().slice(0, 60);
+      const rangeLabel = String(body.rangeLabel || "").trim().slice(0, 120);
+      const printedBy = String(body.printedBy || auth.device.label || devId).trim().slice(0, 100);
+      const rawRows = Array.isArray(body.rows) ? body.rows : [];
+      if (!rawRows.length) {
+        return new Response(JSON.stringify({ error: "التقرير فارغ" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const rows = rawRows.slice(0, 500).map(r => ({
+        voucherNo: String(r.voucherNo || "").trim(),
+        merchantName: String(r.merchantName || "—").trim(),
+        qty: String(r.qty || "").trim(),
+        cartons: Number(r.cartons || 0),
+        bags: Number(r.bags || 0),
+        parcels: Number(r.parcels || 0),
+        reason: String(r.reason || "").trim(),
+        notes: String(r.notes || "").trim(),
+        fromBranch: String(r.fromBranch || "").trim(),
+        toDestination: String(r.toDestination || "").trim(),
+        createdBy: String(r.createdBy || "").trim()
+      }));
+      const totals = {
+        count: rows.length,
+        cartons: rows.reduce((s, r) => s + r.cartons, 0),
+        bags: rows.reduce((s, r) => s + r.bags, 0),
+        parcels: rows.reduce((s, r) => s + r.parcels, 0)
+      };
+      const normKey = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+      const reportKey = `${normKey(branch)}__${dateKey}__${normKey(rangeLabel || "daily")}`;
+      const canonicalRows = [...rows].sort((a, b) =>
+        (a.voucherNo + "|" + a.merchantName + "|" + a.qty + "|" + a.reason + "|" + a.notes)
+          .localeCompare(b.voucherNo + "|" + b.merchantName + "|" + b.qty + "|" + b.reason + "|" + b.notes)
+      );
+      const contentHash = await sha256HexBvr(JSON.stringify({ branch: normKey(branch), dateKey, rangeLabel: normKey(rangeLabel), totals, rows: canonicalRows }));
+
+      const list = await readBranchVoucherReportsR2(env);
+      const existingIdx = list.findIndex(item => item && item.reportKey === reportKey);
+      if (existingIdx >= 0) {
+        const ex = list[existingIdx];
+        if (ex.contentHash === contentHash) {
+          return new Response(JSON.stringify({ ok: true, action: "unchanged", id: ex.id, revision: ex.revision || 1 }), {
+            status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
+        const updated = {
+          ...ex,
+          branch,
+          dateKey,
+          dateLabel,
+          rangeLabel,
+          printedBy,
+          deviceId: devId,
+          rows,
+          totals,
+          contentHash,
+          previousUpdatedAt: ex.updatedAt || ex.firstSavedAt || now,
+          updatedAt: now,
+          revision: Number(ex.revision || 1) + 1
+        };
+        list[existingIdx] = updated;
+        await writeBranchVoucherReportsR2(env, sortBvrList(list));
+        return new Response(JSON.stringify({ ok: true, action: "updated", id: updated.id, revision: updated.revision }), {
+          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      const created = {
+        id: `bvr_${now}_${Math.random().toString(36).slice(2, 7)}`,
+        reportKey,
+        branch,
+        dateKey,
+        dateLabel,
+        rangeLabel,
+        printedBy,
+        deviceId: devId,
+        rows,
+        totals,
+        contentHash,
+        firstSavedAt: now,
+        updatedAt: now,
+        revision: 1
+      };
+      list.unshift(created);
+      await writeBranchVoucherReportsR2(env, sortBvrList(list));
+      return new Response(JSON.stringify({ ok: true, action: "created", id: created.id, revision: 1 }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
     }
 
     if (url.pathname === "/quick-print") {
