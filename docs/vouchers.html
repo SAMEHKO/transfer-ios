@@ -795,6 +795,25 @@ body::before {
 </head>
 <body>
 
+<div id="pcHwGateOverlay" style="display:none; position:fixed; inset:0; z-index:999999; background:radial-gradient(circle at top,#0f2942,#071320); color:#f8fafc; font-family:Tajawal,Arial,sans-serif; align-items:center; justify-content:center; padding:20px; direction:rtl;">
+  <div style="width:100%; max-width:440px; background:rgba(15,23,42,0.96); border:1px solid #334155; border-top:4px solid #ef4444; border-radius:16px; padding:24px 20px; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,0.6);">
+    <div style="font-size:44px; margin-bottom:8px;">🛡️</div>
+    <h2 style="margin:0 0 8px; font-size:19px; color:#f8fafc;">هذا الجهاز غير مصرح له بفتح صفحة الحاسوب</h2>
+    <p style="margin:0 0 16px; font-size:13px; color:#cbd5e1; line-height:1.7;">للحفاظ على خصوصية النظام والمعلومات، تعمل الصفحة على الأجهزة المصرح لها فقط.<br>أرسل كود الجهاز للمشرف لاعتماده من الجوال أو من حاسوب مصرح:</p>
+    <div id="pcHwCodeBox" style="background:#071320; border:2px dashed #38bdf8; border-radius:12px; padding:12px; font-size:24px; font-weight:900; letter-spacing:2px; color:#38bdf8; direction:ltr; margin-bottom:14px;">PC-......</div>
+    <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+      <button type="button" onclick="copyPcHwCode()" style="flex:1; min-width:130px; background:#0ea5e9; color:#fff; border:none; border-radius:10px; padding:10px 14px; font-size:14px; font-weight:800; cursor:pointer;">نسخ الكود</button>
+      <button type="button" onclick="verifyPcHwGate(true)" style="flex:1; min-width:130px; background:#1e293b; color:#f8fafc; border:1px solid #475569; border-radius:10px; padding:10px 14px; font-size:14px; font-weight:800; cursor:pointer;">إعادة التحقق</button>
+    </div>
+    <div id="pcHwGateMsg" style="margin-top:12px; font-size:12px; color:#fbbf24; min-height:18px;"></div>
+  </div>
+</div>
+<div id="pcHwBootstrapBar" style="display:none; position:fixed; top:0; left:0; right:0; z-index:999990; background:#78350f; color:#fef3c7; padding:8px 14px; font-family:Tajawal,Arial,sans-serif; font-size:12.5px; direction:rtl; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:2px solid #f59e0b;">
+  <span>⚠️ لم يتم اعتماد أي جهاز حاسوب بعد — كود هذا الجهاز: <strong id="pcHwBootCode" dir="ltr"></strong></span>
+  <button type="button" onclick="bootstrapFirstPcHw()" style="background:#f59e0b; color:#0f172a; border:none; border-radius:8px; padding:6px 12px; font-weight:800; cursor:pointer;">اعتماد هذا الجهاز كأول حاسوب رئيسي</button>
+</div>
+
+
 <div id="vTempLockOverlay" class="lock-overlay" style="display:none; z-index:9998;">
   <div class="lock-card" style="max-width:360px;">
     <h2 style="margin:0 0 6px; color:#0f2942;">🔒 الطابعة مقفلة مؤقتاً</h2>
@@ -5286,6 +5305,132 @@ if (typeof refreshAll === "function" && !window._v254WrappedRefreshAll) {
   window.addEventListener("pagehide", markVouchTempLockOnClose);
   window.addEventListener("beforeunload", markVouchTempLockOnClose);
 })();
+
+// === PC Hardware Authorization Gate ===
+(function initPcHwIdentity() {
+  const ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  function randStr(len) {
+    const arr = new Uint8Array(len);
+    (window.crypto || window.msCrypto).getRandomValues(arr);
+    let out = "";
+    for (let i = 0; i < len; i++) out += ALPH[arr[i] % ALPH.length];
+    return out;
+  }
+  let code = "";
+  let secret = "";
+  try {
+    code = localStorage.getItem("cpc_pc_hw_code") || "";
+    secret = localStorage.getItem("cpc_pc_hw_secret") || "";
+    if (!code || !/^PC-[A-Z0-9]{4,12}$/.test(code)) {
+      code = "PC-" + randStr(6);
+      localStorage.setItem("cpc_pc_hw_code", code);
+    }
+    if (!secret || secret.length < 16) {
+      secret = randStr(32);
+      localStorage.setItem("cpc_pc_hw_secret", secret);
+    }
+  } catch (_) {}
+  window.__PC_HW_CODE = code;
+  window.__PC_HW_SECRET = secret;
+
+  // Automatically attach X-Pc-Hw-Code / X-Pc-Hw-Secret to Worker requests
+  if (typeof window.fetch === "function" && !window.__pcHwFetchWrapped) {
+    window.__pcHwFetchWrapped = true;
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = function(input, init) {
+      try {
+        const urlStr = typeof input === "string" ? input : (input && input.url ? input.url : "");
+        if (urlStr && (urlStr.includes("workers.dev") || urlStr.includes("transfer-api"))) {
+          init = init ? Object.assign({}, init) : {};
+          const hdrs = new Headers(init.headers || (typeof input !== "string" && input && input.headers ? input.headers : undefined));
+          if (window.__PC_HW_CODE) hdrs.set("X-Pc-Hw-Code", window.__PC_HW_CODE);
+          if (window.__PC_HW_SECRET) hdrs.set("X-Pc-Hw-Secret", window.__PC_HW_SECRET);
+          init.headers = hdrs;
+        }
+      } catch (_) {}
+      return _origFetch(input, init);
+    };
+  }
+})();
+
+function copyPcHwCode() {
+  const c = window.__PC_HW_CODE || "";
+  const msg = document.getElementById("pcHwGateMsg");
+  if (!c) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(c).then(() => { if (msg) msg.textContent = "تم نسخ كود الجهاز: " + c; }).catch(() => { if (msg) msg.textContent = c; });
+  } else if (msg) {
+    msg.textContent = c;
+  }
+}
+
+async function verifyPcHwGate(isManual) {
+  const ov = document.getElementById("pcHwGateOverlay");
+  const codeBox = document.getElementById("pcHwCodeBox");
+  const msg = document.getElementById("pcHwGateMsg");
+  const bootBar = document.getElementById("pcHwBootstrapBar");
+  const bootCode = document.getElementById("pcHwBootCode");
+  if (codeBox) codeBox.textContent = window.__PC_HW_CODE || "PC-ERROR";
+  if (bootCode) bootCode.textContent = window.__PC_HW_CODE || "";
+  if (isManual && msg) msg.textContent = "⏳ جاري التحقق من تصريح الجهاز...";
+  try {
+    const base = (typeof WORKER_URL !== "undefined" && WORKER_URL) ? WORKER_URL : "https://transfer-api.netflix737477.workers.dev";
+    const res = await fetch(`${base}/pc-hw-check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: window.__PC_HW_CODE,
+        secret: window.__PC_HW_SECRET,
+        ua: (navigator.userAgent || "Windows PC").slice(0, 120)
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data && data.approved) {
+      if (ov) ov.style.display = "none";
+      if (bootBar) bootBar.style.display = "none";
+      return true;
+    }
+    if (data && data.bootstrap) {
+      if (ov) ov.style.display = "none";
+      if (bootBar) bootBar.style.display = "flex";
+      return true;
+    }
+    if (bootBar) bootBar.style.display = "none";
+    if (ov) ov.style.display = "flex";
+    if (msg) msg.textContent = (data && data.error) ? data.error : (isManual ? "الجهاز لا يزال بانتظار تصريح المشرف" : "تم إرسال طلب التصريح — بانتظار موافقة المشرف");
+    return false;
+  } catch (_) {
+    if (isManual && msg) msg.textContent = "تعذر الاتصال بالسيرفر — تأكد من الإنترنت";
+    return false;
+  }
+}
+
+async function bootstrapFirstPcHw() {
+  const lbl = prompt("أدخل اسم هذا الحاسوب الرئيسي:", "الحاسوب الرئيسي");
+  if (lbl === null) return;
+  try {
+    const base = (typeof WORKER_URL !== "undefined" && WORKER_URL) ? WORKER_URL : "https://transfer-api.netflix737477.workers.dev";
+    const res = await fetch(`${base}/pc-hw-bootstrap`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: window.__PC_HW_CODE,
+        secret: window.__PC_HW_SECRET,
+        label: (lbl || "الحاسوب الرئيسي").trim(),
+        ua: (navigator.userAgent || "Windows PC").slice(0, 120)
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(data.error || "فشل الاعتماد"); return; }
+    alert("تم اعتماد هذا الجهاز كأول حاسوب رئيسي وتفعيل قفل الأجهزة المصرح لها بنجاح!");
+    verifyPcHwGate(false);
+    if (typeof loadPcHwAdminList === "function") loadPcHwAdminList();
+  } catch (_) {
+    alert("تعذر الاتصال بالسيرفر");
+  }
+}
+document.addEventListener("DOMContentLoaded", () => { setTimeout(() => verifyPcHwGate(false), 120); });
+
 </script>
 
 <div id="vouchAlertModal" class="lock-overlay" style="display:none;z-index:99999;" onclick="if(event.target===this) closeVouchAlert()">

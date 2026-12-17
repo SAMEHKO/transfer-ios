@@ -645,6 +645,25 @@ body.adm-has-dock { padding-bottom: 62px !important; }
 </head>
 <body>
 
+<div id="pcHwGateOverlay" style="display:none; position:fixed; inset:0; z-index:999999; background:radial-gradient(circle at top,#0f2942,#071320); color:#f8fafc; font-family:Tajawal,Arial,sans-serif; align-items:center; justify-content:center; padding:20px; direction:rtl;">
+  <div style="width:100%; max-width:440px; background:rgba(15,23,42,0.96); border:1px solid #334155; border-top:4px solid #ef4444; border-radius:16px; padding:24px 20px; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,0.6);">
+    <div style="font-size:44px; margin-bottom:8px;">🛡️</div>
+    <h2 style="margin:0 0 8px; font-size:19px; color:#f8fafc;">هذا الجهاز غير مصرح له بفتح صفحة الحاسوب</h2>
+    <p style="margin:0 0 16px; font-size:13px; color:#cbd5e1; line-height:1.7;">للحفاظ على خصوصية النظام والمعلومات، تعمل الصفحة على الأجهزة المصرح لها فقط.<br>أرسل كود الجهاز للمشرف لاعتماده من الجوال أو من حاسوب مصرح:</p>
+    <div id="pcHwCodeBox" style="background:#071320; border:2px dashed #38bdf8; border-radius:12px; padding:12px; font-size:24px; font-weight:900; letter-spacing:2px; color:#38bdf8; direction:ltr; margin-bottom:14px;">PC-......</div>
+    <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+      <button type="button" onclick="copyPcHwCode()" style="flex:1; min-width:130px; background:#0ea5e9; color:#fff; border:none; border-radius:10px; padding:10px 14px; font-size:14px; font-weight:800; cursor:pointer;">نسخ الكود</button>
+      <button type="button" onclick="verifyPcHwGate(true)" style="flex:1; min-width:130px; background:#1e293b; color:#f8fafc; border:1px solid #475569; border-radius:10px; padding:10px 14px; font-size:14px; font-weight:800; cursor:pointer;">إعادة التحقق</button>
+    </div>
+    <div id="pcHwGateMsg" style="margin-top:12px; font-size:12px; color:#fbbf24; min-height:18px;"></div>
+  </div>
+</div>
+<div id="pcHwBootstrapBar" style="display:none; position:fixed; top:0; left:0; right:0; z-index:999990; background:#78350f; color:#fef3c7; padding:8px 14px; font-family:Tajawal,Arial,sans-serif; font-size:12.5px; direction:rtl; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:2px solid #f59e0b;">
+  <span>⚠️ لم يتم اعتماد أي جهاز حاسوب بعد — كود هذا الجهاز: <strong id="pcHwBootCode" dir="ltr"></strong></span>
+  <button type="button" onclick="bootstrapFirstPcHw()" style="background:#f59e0b; color:#0f172a; border:none; border-radius:8px; padding:6px 12px; font-weight:800; cursor:pointer;">اعتماد هذا الجهاز كأول حاسوب رئيسي</button>
+</div>
+
+
 <div id="loginScreen" class="login-wrap">
   <div class="login-card" style="max-width:760px; display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:22px; align-items:center;">
     <!-- RIGHT: UNIFIED STEALTH LOGIN -->
@@ -725,7 +744,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v277)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v278)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -1203,6 +1222,24 @@ body.adm-has-dock { padding-bottom: 62px !important; }
           </div>
           <div id="linkedSessionsList" style="display:flex; flex-direction:column; gap:8px;"></div>
         </div>
+        <div class="card" id="pcHwAdminCard" style="margin-top:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0; color:var(--navy); font-size:15px;">تصريح أجهزة الحاسوب المصرح لها (PC)</h3>
+              <div style="font-size:12px; color:#64748b; margin-top:2px;">كود هذا الحاسوب: <strong id="pcHwMyCodeAdmin" dir="ltr">—</strong> • أي جهاز غير مصرح يُحجب تماماً عن شاشة الدخول</div>
+            </div>
+            <button type="button" class="btn btn-ghost" style="padding:6px 12px; font-size:12px;" onclick="loadPcHwAdminList()">تحديث القائمة</button>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <input id="pcHwManualCode" type="text" placeholder="PC-XXXXXX" style="width:150px; direction:ltr;" />
+            <input id="pcHwManualLabel" type="text" placeholder="اسم الجهاز (مثال: كمبيوتر فرع الشوقية)" style="flex:1; min-width:180px;" />
+            <button type="button" class="btn btn-green" onclick="approvePcHwManual()">تصريح الجهاز</button>
+          </div>
+          <div id="pcHwAdminStatus" style="font-size:12px; color:#64748b; margin-bottom:8px;"></div>
+          <div id="pcHwPendingBox" style="margin-bottom:10px;"></div>
+          <div id="pcHwApprovedBox"></div>
+        </div>
+
         </div>
       </section>
 
@@ -3875,7 +3912,7 @@ document.addEventListener("DOMContentLoaded", syncAdmInfosoftDock);
 setInterval(syncAdmInfosoftDock, 1200);
 
 
-// === SMART REPORTS & ARCHIVE SUITE (v277) ===
+// === SMART REPORTS & ARCHIVE SUITE (v278) ===
 let ccExportRows = [], brExportRows = [], srExportRows = [], idExportRows = [], mdExportRows = [], ssExportRows = [];
 let _idLastTab = "added";
 
@@ -4785,6 +4822,221 @@ function printAutoInvAudit() {
     <table><thead><tr><th>نوع الملاحظة</th><th>رقم الصنف</th><th>اسم الصنف</th><th>التكلفة</th><th>السعر</th><th>الرصيد</th><th>التفاصيل</th></tr></thead><tbody>${rowsHtml}</tbody></table>
     <script>window.onload=()=>window.print();<\/script></body></html>`);
   win.document.close();
+}
+
+
+// === PC Hardware Authorization Gate ===
+(function initPcHwIdentity() {
+  const ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  function randStr(len) {
+    const arr = new Uint8Array(len);
+    (window.crypto || window.msCrypto).getRandomValues(arr);
+    let out = "";
+    for (let i = 0; i < len; i++) out += ALPH[arr[i] % ALPH.length];
+    return out;
+  }
+  let code = "";
+  let secret = "";
+  try {
+    code = localStorage.getItem("cpc_pc_hw_code") || "";
+    secret = localStorage.getItem("cpc_pc_hw_secret") || "";
+    if (!code || !/^PC-[A-Z0-9]{4,12}$/.test(code)) {
+      code = "PC-" + randStr(6);
+      localStorage.setItem("cpc_pc_hw_code", code);
+    }
+    if (!secret || secret.length < 16) {
+      secret = randStr(32);
+      localStorage.setItem("cpc_pc_hw_secret", secret);
+    }
+  } catch (_) {}
+  window.__PC_HW_CODE = code;
+  window.__PC_HW_SECRET = secret;
+
+  // Automatically attach X-Pc-Hw-Code / X-Pc-Hw-Secret to Worker requests
+  if (typeof window.fetch === "function" && !window.__pcHwFetchWrapped) {
+    window.__pcHwFetchWrapped = true;
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = function(input, init) {
+      try {
+        const urlStr = typeof input === "string" ? input : (input && input.url ? input.url : "");
+        if (urlStr && (urlStr.includes("workers.dev") || urlStr.includes("transfer-api"))) {
+          init = init ? Object.assign({}, init) : {};
+          const hdrs = new Headers(init.headers || (typeof input !== "string" && input && input.headers ? input.headers : undefined));
+          if (window.__PC_HW_CODE) hdrs.set("X-Pc-Hw-Code", window.__PC_HW_CODE);
+          if (window.__PC_HW_SECRET) hdrs.set("X-Pc-Hw-Secret", window.__PC_HW_SECRET);
+          init.headers = hdrs;
+        }
+      } catch (_) {}
+      return _origFetch(input, init);
+    };
+  }
+})();
+
+function copyPcHwCode() {
+  const c = window.__PC_HW_CODE || "";
+  const msg = document.getElementById("pcHwGateMsg");
+  if (!c) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(c).then(() => { if (msg) msg.textContent = "تم نسخ كود الجهاز: " + c; }).catch(() => { if (msg) msg.textContent = c; });
+  } else if (msg) {
+    msg.textContent = c;
+  }
+}
+
+async function verifyPcHwGate(isManual) {
+  const ov = document.getElementById("pcHwGateOverlay");
+  const codeBox = document.getElementById("pcHwCodeBox");
+  const msg = document.getElementById("pcHwGateMsg");
+  const bootBar = document.getElementById("pcHwBootstrapBar");
+  const bootCode = document.getElementById("pcHwBootCode");
+  if (codeBox) codeBox.textContent = window.__PC_HW_CODE || "PC-ERROR";
+  if (bootCode) bootCode.textContent = window.__PC_HW_CODE || "";
+  if (isManual && msg) msg.textContent = "⏳ جاري التحقق من تصريح الجهاز...";
+  try {
+    const base = (typeof WORKER_URL !== "undefined" && WORKER_URL) ? WORKER_URL : "https://transfer-api.netflix737477.workers.dev";
+    const res = await fetch(`${base}/pc-hw-check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: window.__PC_HW_CODE,
+        secret: window.__PC_HW_SECRET,
+        ua: (navigator.userAgent || "Windows PC").slice(0, 120)
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data && data.approved) {
+      if (ov) ov.style.display = "none";
+      if (bootBar) bootBar.style.display = "none";
+      return true;
+    }
+    if (data && data.bootstrap) {
+      if (ov) ov.style.display = "none";
+      if (bootBar) bootBar.style.display = "flex";
+      return true;
+    }
+    if (bootBar) bootBar.style.display = "none";
+    if (ov) ov.style.display = "flex";
+    if (msg) msg.textContent = (data && data.error) ? data.error : (isManual ? "الجهاز لا يزال بانتظار تصريح المشرف" : "تم إرسال طلب التصريح — بانتظار موافقة المشرف");
+    return false;
+  } catch (_) {
+    if (isManual && msg) msg.textContent = "تعذر الاتصال بالسيرفر — تأكد من الإنترنت";
+    return false;
+  }
+}
+
+async function bootstrapFirstPcHw() {
+  const lbl = prompt("أدخل اسم هذا الحاسوب الرئيسي:", "الحاسوب الرئيسي");
+  if (lbl === null) return;
+  try {
+    const base = (typeof WORKER_URL !== "undefined" && WORKER_URL) ? WORKER_URL : "https://transfer-api.netflix737477.workers.dev";
+    const res = await fetch(`${base}/pc-hw-bootstrap`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: window.__PC_HW_CODE,
+        secret: window.__PC_HW_SECRET,
+        label: (lbl || "الحاسوب الرئيسي").trim(),
+        ua: (navigator.userAgent || "Windows PC").slice(0, 120)
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(data.error || "فشل الاعتماد"); return; }
+    alert("تم اعتماد هذا الجهاز كأول حاسوب رئيسي وتفعيل قفل الأجهزة المصرح لها بنجاح!");
+    verifyPcHwGate(false);
+    if (typeof loadPcHwAdminList === "function") loadPcHwAdminList();
+  } catch (_) {
+    alert("تعذر الاتصال بالسيرفر");
+  }
+}
+document.addEventListener("DOMContentLoaded", () => { setTimeout(() => verifyPcHwGate(false), 120); });
+
+// === Admin PC Hardware Devices Management ===
+async function loadPcHwAdminList() {
+  const myEl = document.getElementById("pcHwMyCodeAdmin");
+  if (myEl) myEl.textContent = window.__PC_HW_CODE || "—";
+  const st = document.getElementById("pcHwAdminStatus");
+  const pBox = document.getElementById("pcHwPendingBox");
+  const aBox = document.getElementById("pcHwApprovedBox");
+  if (!aBox) return;
+  if (st) st.textContent = "⏳ جاري جلب أجهزة الحاسوب...";
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-pc-hw-list?t=${Date.now()}`, {
+      headers: { "X-Admin-Session": adminSessionToken }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (st) st.textContent = data.error || "للمشرف الرئيسي فقط";
+      if (pBox) pBox.innerHTML = "";
+      aBox.innerHTML = "";
+      return;
+    }
+    if (st) st.textContent = data.active ? `الحماية مفعّلة • مصرح: ${(data.approved || []).length} • بانتظار الموافقة: ${(data.pending || []).length}` : "وضع الإعداد الأولي (اعتمد أول جهاز لتفعيل القفل الصارم)";
+    const pend = Array.isArray(data.pending) ? data.pending : [];
+    const appr = Array.isArray(data.approved) ? data.approved : [];
+    if (pBox) {
+      pBox.innerHTML = pend.length ? `<div style="font-size:12px; font-weight:800; color:#d97706; margin-bottom:6px;">طلبات بانتظار التصريح:</div>` + pend.map(p => `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; border:1px solid #f59e0b; border-radius:8px; margin-bottom:6px; background:rgba(245,158,11,0.08);">
+          <div><strong dir="ltr">${esc(p.code)}</strong> <span style="font-size:11px; color:#64748b;">• ${esc(p.ua || "")}</span></div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-green" style="padding:4px 10px; font-size:12px;" onclick="approvePcHwCode('${esc(p.code)}')">اعتماد</button>
+            <button type="button" class="btn btn-ghost" style="padding:4px 10px; font-size:12px;" onclick="dismissPcHwPending('${esc(p.code)}')">تجاهل</button>
+          </div>
+        </div>`).join("") : "";
+    }
+    aBox.innerHTML = appr.length ? `<div style="font-size:12px; font-weight:800; color:#15803d; margin-bottom:6px;">الأجهزة المصرح لها:</div>` + appr.map(a => `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; margin-bottom:6px;">
+        <div><strong>${esc(a.label || a.code)}</strong> <span dir="ltr" style="font-size:12px; color:#0284c7;">(${esc(a.code)})</span>${a.code === window.__PC_HW_CODE ? ' <span style="font-size:11px; color:#15803d; font-weight:700;">• هذا الجهاز</span>' : ''}</div>
+        <button type="button" class="btn btn-red" style="padding:4px 10px; font-size:12px;" onclick="revokePcHwCode('${esc(a.code)}')">سحب التصريح</button>
+      </div>`).join("") : `<div style="font-size:12px; color:#64748b;">لا توجد أجهزة حاسوب معتمدة بعد.</div>`;
+  } catch (_) {
+    if (st) st.textContent = "تعذر الاتصال بالسيرفر";
+  }
+}
+async function approvePcHwCode(code) {
+  const label = prompt(`أدخل اسم وصفي للجهاز (${code}):`, code);
+  if (label === null) return;
+  const res = await fetch(`${WORKER_URL}/admin-pc-hw-manage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ action: "approve", code, label: (label || code).trim() })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { alert(data.error || "فشل الاعتماد"); return; }
+  loadPcHwAdminList();
+}
+async function approvePcHwManual() {
+  const code = (document.getElementById("pcHwManualCode")?.value || "").trim().toUpperCase();
+  const label = (document.getElementById("pcHwManualLabel")?.value || "").trim() || code;
+  if (!code) { alert("أدخل كود الجهاز (مثل PC-XXXXXX)"); return; }
+  const res = await fetch(`${WORKER_URL}/admin-pc-hw-manage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ action: "approve_manual", code, label })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { alert(data.error || "فشل التصريح"); return; }
+  if (document.getElementById("pcHwManualCode")) document.getElementById("pcHwManualCode").value = "";
+  if (document.getElementById("pcHwManualLabel")) document.getElementById("pcHwManualLabel").value = "";
+  loadPcHwAdminList();
+}
+async function revokePcHwCode(code) {
+  if (!confirm(`سحب تصريح الجهاز ${code}؟ سيتم حجبه فوراً عن صفحة الحاسوب.`)) return;
+  const res = await fetch(`${WORKER_URL}/admin-pc-hw-manage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ action: "revoke", code })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { alert(data.error || "فشل سحب التصريح"); return; }
+  loadPcHwAdminList();
+}
+async function dismissPcHwPending(code) {
+  await fetch(`${WORKER_URL}/admin-pc-hw-manage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+    body: JSON.stringify({ action: "dismiss_pending", code })
+  });
+  loadPcHwAdminList();
 }
 
 </script>

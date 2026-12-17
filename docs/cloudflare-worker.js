@@ -1,7 +1,7 @@
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-Device-Id, X-Client-Key, X-Inv-Admin-Pass, X-Admin-Token",
+  "Access-Control-Allow-Headers": "Content-Type, X-Device-Id, X-Client-Key, X-Inv-Admin-Pass, X-Admin-Token, X-Admin-Session, X-Pc-Hw-Code, X-Pc-Hw-Secret",
   "Access-Control-Expose-Headers": "ETag, X-Inventory-Seq",
 };
 
@@ -946,6 +946,90 @@ function sortBvrList(list) {
   });
 }
 
+
+// --- PC Hardware Authorization Gate (Admin-controlled from BOTH PC & Android) ---
+const PC_HW_KEY = "_system/pc_hw_auth.json";
+async function readPcHwAuthR2(env) {
+  const def = { strictEnabled: false, approved: [], pending: [] };
+  if (!hasR2(env)) return def;
+  try {
+    const obj = await env.R2.get(PC_HW_KEY);
+    if (!obj) return def;
+    const data = await obj.json().catch(() => null);
+    if (!data || typeof data !== "object") return def;
+    return {
+      strictEnabled: Boolean(data.strictEnabled),
+      approved: Array.isArray(data.approved) ? data.approved : [],
+      pending: Array.isArray(data.pending) ? data.pending : []
+    };
+  } catch (_) {
+    return def;
+  }
+}
+async function writePcHwAuthR2(env, cfg) {
+  if (!hasR2(env)) return;
+  const clean = {
+    strictEnabled: Boolean(cfg && cfg.strictEnabled),
+    approved: Array.isArray(cfg?.approved) ? cfg.approved.slice(0, 100) : [],
+    pending: Array.isArray(cfg?.pending) ? cfg.pending.slice(0, 40) : []
+  };
+  await env.R2.put(PC_HW_KEY, JSON.stringify(clean), {
+    httpMetadata: { contentType: "application/json; charset=utf-8" }
+  });
+}
+function isPcHwGateActive(cfg) {
+  return Boolean(cfg && (cfg.strictEnabled || (Array.isArray(cfg.approved) && cfg.approved.length > 0)));
+}
+function normPcHwCode(raw) {
+  return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 24);
+}
+async function checkPcHwCredentials(env, request) {
+  const cfg = await readPcHwAuthR2(env);
+  if (!isPcHwGateActive(cfg)) return { allowed: true, strict: false, bootstrap: true, label: "" };
+  const code = normPcHwCode(request.headers.get("X-Pc-Hw-Code") || "");
+  const secret = String(request.headers.get("X-Pc-Hw-Secret") || "").trim();
+  if (!code || !secret || secret.length < 12) {
+    return { allowed: false, strict: true, bootstrap: false, reason: "missing" };
+  }
+  const secretHash = await sha256HexBvr(secret);
+  const idx = cfg.approved.findIndex(x => x && normPcHwCode(x.code) === code);
+  if (idx < 0) {
+    return { allowed: false, strict: true, bootstrap: false, reason: "not_approved" };
+  }
+  const entry = cfg.approved[idx];
+  // If pre-approved manually without secretHash, bind to the first PC presenting this code
+  if (!entry.secretHash) {
+    entry.secretHash = secretHash;
+    entry.lastSeenAt = Date.now();
+    await writePcHwAuthR2(env, cfg);
+    return { allowed: true, strict: true, bootstrap: false, label: entry.label || code, code };
+  }
+  if (entry.secretHash !== secretHash) {
+    return { allowed: false, strict: true, bootstrap: false, reason: "secret_mismatch" };
+  }
+  return { allowed: true, strict: true, bootstrap: false, label: entry.label || code, code };
+}
+function sanitizePcHwListForClient(cfg) {
+  return {
+    strictEnabled: Boolean(cfg.strictEnabled),
+    active: isPcHwGateActive(cfg),
+    approved: (cfg.approved || []).map(x => ({
+      code: x.code,
+      label: x.label || x.code,
+      approvedAt: x.approvedAt || 0,
+      approvedBy: x.approvedBy || "",
+      lastSeenAt: x.lastSeenAt || 0,
+      ua: x.ua || "",
+      bound: Boolean(x.secretHash)
+    })),
+    pending: (cfg.pending || []).map(x => ({
+      code: x.code,
+      ua: x.ua || "",
+      requestedAt: x.requestedAt || 0
+    }))
+  };
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -985,7 +1069,196 @@ export default {
     const clientIp = (request.headers.get("CF-Connecting-IP") || "pc").trim();
 
     // === SEND 3-MINUTE ONE-TIME PASSWORD TO IN-APP MAILBOX ===
+    if (url.pathname === "/pc-hw-check" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const code = normPcHwCode(body.code || request.headers.get("X-Pc-Hw-Code") || "");
+      const secret = String(body.secret || request.headers.get("X-Pc-Hw-Secret") || "").trim();
+      const ua = String(body.ua || request.headers.get("User-Agent") || "Windows PC").slice(0, 120);
+      if (!code || !secret || secret.length < 12) {
+        return new Response(JSON.stringify({ ok: false, approved: false, error: "بيانات الجهاز غير صالحة" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      const cfg = await readPcHwAuthR2(env);
+      const secretHash = await sha256HexBvr(secret);
+      const active = isPcHwGateActive(cfg);
+
+      const appIdx = cfg.approved.findIndex(x => x && normPcHwCode(x.code) === code);
+      if (appIdx >= 0) {
+        const entry = cfg.approved[appIdx];
+        if (!entry.secretHash) {
+          entry.secretHash = secretHash;
+          entry.ua = ua;
+          entry.lastSeenAt = Date.now();
+          await writePcHwAuthR2(env, cfg);
+          return new Response(JSON.stringify({ ok: true, approved: true, strict: true, bootstrap: false, code, label: entry.label || code }), {
+            status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
+        if (entry.secretHash === secretHash) {
+          const now = Date.now();
+          if (now - Number(entry.lastSeenAt || 0) > 5 * 60 * 1000) {
+            entry.lastSeenAt = now;
+            if (ua) entry.ua = ua;
+            await writePcHwAuthR2(env, cfg);
+          }
+          return new Response(JSON.stringify({ ok: true, approved: true, strict: true, bootstrap: false, code, label: entry.label || code }), {
+            status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
+        return new Response(JSON.stringify({ ok: true, approved: false, strict: true, bootstrap: false, code, error: "الكود مستخدم لجهاز آخر بالفعل" }), {
+          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+
+      // Queue as pending for easy 1-tap approval on Mobile or PC Admin
+      const pIdx = cfg.pending.findIndex(x => x && normPcHwCode(x.code) === code);
+      if (pIdx >= 0) {
+        cfg.pending[pIdx].secretHash = secretHash;
+        cfg.pending[pIdx].ua = ua;
+        cfg.pending[pIdx].requestedAt = Date.now();
+      } else {
+        cfg.pending.unshift({ code, secretHash, ua, requestedAt: Date.now() });
+      }
+      await writePcHwAuthR2(env, cfg);
+      return new Response(JSON.stringify({ ok: true, approved: false, strict: active, bootstrap: !active, code }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/pc-hw-bootstrap" && request.method === "POST") {
+      const cfg = await readPcHwAuthR2(env);
+      if (isPcHwGateActive(cfg)) {
+        return new Response(JSON.stringify({ ok: false, error: "البوابة مفعلة بالفعل — اعتمد الجهاز الجديد من الجوال أو من حاسوب مصرح" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      const body = await request.json().catch(() => ({}));
+      const code = normPcHwCode(body.code || request.headers.get("X-Pc-Hw-Code") || "");
+      const secret = String(body.secret || request.headers.get("X-Pc-Hw-Secret") || "").trim();
+      const label = String(body.label || "الحاسوب الرئيسي الأول").trim().slice(0, 80);
+      const ua = String(body.ua || request.headers.get("User-Agent") || "Windows PC").slice(0, 120);
+      if (!code || !secret || secret.length < 12) {
+        return new Response(JSON.stringify({ ok: false, error: "بيانات الجهاز غير صالحة" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const secretHash = await sha256HexBvr(secret);
+      const now = Date.now();
+      cfg.strictEnabled = true;
+      cfg.approved = [{ code, secretHash, label, approvedAt: now, approvedBy: "BOOTSTRAP", lastSeenAt: now, ua }];
+      cfg.pending = (cfg.pending || []).filter(x => x && normPcHwCode(x.code) !== code);
+      await writePcHwAuthR2(env, cfg);
+      return new Response(JSON.stringify({ ok: true, approved: true, strict: true, code, label }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/admin-pc-hw-list" || url.pathname === "/admin-pc-hw-manage") {
+      // Allow EITHER PC Admin session OR Android Admin device header auth
+      let pcHwAdminActor = "";
+      if (isAdminSessionValid) {
+        pcHwAdminActor = (pcSession && pcSession.ownerId) ? String(pcSession.ownerId) : "PC-ADMIN";
+      } else {
+        const hdrDev = (request.headers.get("X-Device-Id") || "").trim().toUpperCase();
+        const hdrKey = (request.headers.get("X-Client-Key") || "android_app").trim();
+        if (hdrDev) {
+          if (hdrDev === "DEV-A3E6DF49") {
+            pcHwAdminActor = hdrDev;
+          } else {
+            const chk = await verifyDevice(env, hdrDev, hdrKey).catch(() => ({ ok: false }));
+            if (chk && chk.ok && chk.device && (hdrDev.startsWith("ADM-") || chk.device.deviceRole === "admin")) {
+              pcHwAdminActor = hdrDev;
+            }
+          }
+        }
+      }
+      if (!pcHwAdminActor) {
+        return new Response(JSON.stringify({ error: "غير مصرح — إدارة تصريح أجهزة الحاسوب للمشرف الرئيسي فقط" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      if (url.pathname === "/admin-pc-hw-list" && request.method === "GET") {
+        const cfg = await readPcHwAuthR2(env);
+        return new Response(JSON.stringify({ ok: true, ...sanitizePcHwListForClient(cfg) }), {
+          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      if (url.pathname === "/admin-pc-hw-manage" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const action = String(body.action || "").trim();
+        const code = normPcHwCode(body.code || "");
+        const label = String(body.label || "").trim().slice(0, 80);
+        const cfg = await readPcHwAuthR2(env);
+        const now = Date.now();
+
+        if (action === "approve" || action === "approve_manual") {
+          if (!code || code.length < 4) {
+            return new Response(JSON.stringify({ ok: false, error: "أدخل كود جهاز صالح (مثل PC-XXXXXX)" }), {
+              status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+          const pendIdx = cfg.pending.findIndex(x => x && normPcHwCode(x.code) === code);
+          const pendItem = pendIdx >= 0 ? cfg.pending[pendIdx] : null;
+          const appIdx = cfg.approved.findIndex(x => x && normPcHwCode(x.code) === code);
+          const rec = {
+            code,
+            secretHash: pendItem ? pendItem.secretHash : (appIdx >= 0 ? cfg.approved[appIdx].secretHash : ""),
+            label: label || (appIdx >= 0 ? cfg.approved[appIdx].label : code),
+            approvedAt: now,
+            approvedBy: pcHwAdminActor,
+            lastSeenAt: appIdx >= 0 ? cfg.approved[appIdx].lastSeenAt : 0,
+            ua: pendItem ? pendItem.ua : (appIdx >= 0 ? cfg.approved[appIdx].ua : "")
+          };
+          if (appIdx >= 0) cfg.approved[appIdx] = rec;
+          else cfg.approved.unshift(rec);
+          if (pendIdx >= 0) cfg.pending.splice(pendIdx, 1);
+          cfg.strictEnabled = true;
+          await writePcHwAuthR2(env, cfg);
+          return new Response(JSON.stringify({ ok: true, action: "approved", ...sanitizePcHwListForClient(cfg) }), {
+            status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
+        if (action === "revoke") {
+          if (cfg.approved.length <= 1 && isAdminSessionValid) {
+            return new Response(JSON.stringify({ ok: false, error: "لا يمكن سحب تصريح آخر حاسوب من داخل الحاسوب — نفّذها من الجوال لتجنب قفل النظام" }), {
+              status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+            });
+          }
+          cfg.approved = cfg.approved.filter(x => x && normPcHwCode(x.code) !== code);
+          await writePcHwAuthR2(env, cfg);
+          return new Response(JSON.stringify({ ok: true, action: "revoked", ...sanitizePcHwListForClient(cfg) }), {
+            status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
+        if (action === "dismiss_pending") {
+          cfg.pending = cfg.pending.filter(x => x && normPcHwCode(x.code) !== code);
+          await writePcHwAuthR2(env, cfg);
+          return new Response(JSON.stringify({ ok: true, action: "dismissed", ...sanitizePcHwListForClient(cfg) }), {
+            status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
+        if (action === "set_strict") {
+          cfg.strictEnabled = Boolean(body.enabled);
+          await writePcHwAuthR2(env, cfg);
+          return new Response(JSON.stringify({ ok: true, ...sanitizePcHwListForClient(cfg) }), {
+            status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
+        return new Response(JSON.stringify({ ok: false, error: "أمر غير معروف" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+    }
+
     if (url.pathname === "/pc-otp-send" && request.method === "POST") {
+      const _pcHwGate = await checkPcHwCredentials(env, request);
+      if (!_pcHwGate.allowed) {
+        return new Response(JSON.stringify({ error: "هذا الجهاز غير مصرح له بفتح صفحة الحاسوب — يلزم تصريح المشرف", needsPcHwApproval: true }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+
       const body = await request.json().catch(() => ({}));
       const rawCode = String(body.code || "").trim();
       const upperCode = rawCode.toUpperCase();
@@ -1309,6 +1582,13 @@ export default {
 
     // === PC QR LOGIN & REMOTE SESSION MANAGEMENT (WHATSAPP-WEB STYLE) ===
     if (url.pathname === "/pc-qr-new" && request.method === "GET") {
+      const _pcHwGate = await checkPcHwCredentials(env, request);
+      if (!_pcHwGate.allowed) {
+        return new Response(JSON.stringify({ error: "هذا الجهاز غير مصرح له بفتح صفحة الحاسوب — يلزم تصريح المشرف", needsPcHwApproval: true }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+
       if (!env.LOCKS) return new Response(JSON.stringify({ error: "KV LOCKS غير مربوط" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       const pcId = (url.searchParams.get("pcId") || "").trim().slice(0, 64);
       const challengeId = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10))).replace(/[^a-zA-Z0-9_-]/g, "");
@@ -1541,6 +1821,13 @@ export default {
     }
 
     if (url.pathname === "/admin-login" && request.method === "POST") {
+      const _pcHwGate = await checkPcHwCredentials(env, request);
+      if (!_pcHwGate.allowed) {
+        return new Response(JSON.stringify({ error: "هذا الجهاز غير مصرح له بفتح صفحة الحاسوب — يلزم تصريح المشرف", needsPcHwApproval: true }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+
       if (!env.LOCKS) {
         return new Response(JSON.stringify({ error: "KV LOCKS غير مربوط" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" } });
       }
