@@ -4055,72 +4055,130 @@ function bcMapCompactRow(r) {
   };
 }
 
+const BC_INV_MAX_AGE_MS = 24 * 60 * 60 * 1000; // Once per day (24h), exact Android policy
+function bcCleanCode(v) {
+  return String(v || "").trim().replace(/\.0+$/, "").toLowerCase();
+}
+function bcBarcodeTokens(rawBc) {
+  return String(rawBc || "").split(/[,\s;]+/).map(bcCleanCode).filter(Boolean);
+}
+
 async function loadBarcodeInventory(force) {
   const st = document.getElementById("bcInvStatus");
   if (bcInventoryLoading) return;
-  if (!force && bcInventoryCache.length > 0) {
-    if (st) st.textContent = `✅ المخزون جاهز للبحث: ${bcInventoryCache.length.toLocaleString("en-US")} صنف`;
-    return;
-  }
+
+  // 1) Try local IndexedDB cache first (instant, zero Cloudflare requests)
   if (!force) {
+    if (bcInventoryCache.length > 0) {
+      const savedTs = Number(localStorage.getItem("cpc_inv_last_sync_at") || 0);
+      if (savedTs && (Date.now() - savedTs) < BC_INV_MAX_AGE_MS) {
+        if (st) st.textContent = `✅ المخزون جاهز (${bcInventoryCache.length.toLocaleString("en-US")} صنف • تحديث يومي)`;
+        return;
+      }
+    }
     const cached = await bcIdbGetInv();
     if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
       bcInventoryCache = cached.items;
-      if (st) st.textContent = `✅ المخزون جاهز من الذاكرة المحلية: ${bcInventoryCache.length.toLocaleString("en-US")} صنف`;
-      return;
+      const savedAt = Number(cached.savedAt || 0);
+      const isFresh = savedAt > 0 && (Date.now() - savedAt) < BC_INV_MAX_AGE_MS;
+      if (st) {
+        const hrs = savedAt ? Math.max(0, Math.round((Date.now() - savedAt) / 3600000)) : 0;
+        st.textContent = `✅ المخزون جاهز: ${bcInventoryCache.length.toLocaleString("en-US")} صنف (محفوظ ${hrs === 0 ? "الآن" : "قبل " + hrs + " س"})`;
+      }
+      if (isFresh) return;
+      // If older than 24h, continue below to auto-refresh once for the day!
     }
   }
+
   bcInventoryLoading = true;
-  if (st) st.textContent = "⏳ جاري تحميل المخزون من السحابة...";
+  if (st) st.textContent = "⏳ جاري سحب المخزون اليومي من السحابة...";
   try {
-    const hdrs = { "X-Admin-Session": vouchSessionToken, "X-Device-Id": deviceId, "X-Client-Key": clientKey };
+    const hdrs = {};
+    if (typeof clientKey !== "undefined" && clientKey) hdrs["X-Client-Key"] = clientKey;
+    if (typeof deviceId !== "undefined" && deviceId) hdrs["X-Device-Id"] = deviceId;
+    if (typeof vouchSessionToken !== "undefined" && vouchSessionToken) hdrs["X-Admin-Session"] = vouchSessionToken;
+
     const res = await fetch(`${WORKER_URL}/inventory${force ? "?t=" + Date.now() : ""}`, { headers: hdrs });
     if (res.status === 403) {
-      if (st) st.textContent = "⚠️ صلاحية المخزون موقوفة لهذا الحساب — يمكنك الكتابة يدوياً";
+      if (st) st.textContent = "⚠️ صلاحية المخزون موقوفة لهذا الحساب";
       return;
     }
     if (!res.ok) {
-      if (st) st.textContent = `⚠️ تعذر تحميل المخزون (${res.status}) — يمكنك الطباعة يدوياً`;
+      if (st) st.textContent = `⚠️ تعذر تحميل المخزون (${res.status})`;
       return;
     }
-    let data = null;
-    try {
+
+    // Safe single-read ArrayBuffer decode (handles both raw gzip & auto-decompressed JSON!)
+    const ab = await res.arrayBuffer();
+    const u8 = new Uint8Array(ab);
+    const isGzip = u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b;
+    let jsonText = "";
+    if (isGzip && typeof DecompressionStream !== "undefined") {
       const ds = new DecompressionStream("gzip");
-      data = await new Response(res.body.pipeThrough(ds)).json();
-    } catch (_) {
-      data = await res.json();
+      const stream = new Response(ab).body.pipeThrough(ds);
+      jsonText = await new Response(stream).text();
+    } else {
+      jsonText = new TextDecoder("utf-8").decode(ab);
     }
-    const rawList = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
-    bcInventoryCache = rawList.map(bcMapCompactRow);
-    if (bcInventoryCache.length > 0) {
+    const data = JSON.parse(jsonText);
+    const rawList = Array.isArray(data)
+      ? data
+      : (Array.isArray(data?.compact) ? data.compact
+        : (Array.isArray(data?.items) ? data.items
+          : (Array.isArray(data?.rows) ? data.rows : [])));
+
+    const mapped = rawList.map(bcMapCompactRow);
+    if (mapped.length > 0) {
+      bcInventoryCache = mapped;
+      const nowTs = Date.now();
       const newEtag = res.headers.get("ETag") || "";
       const newSeq = Number(res.headers.get("X-Inventory-Seq") || 0);
-      bcIdbPutInv({ etag: newEtag, deltaSeq: newSeq, items: bcInventoryCache, branches: [], savedAt: Date.now() });
-      if (st) st.textContent = `✅ المخزون جاهز: ${bcInventoryCache.length.toLocaleString("en-US")} صنف`;
+      bcIdbPutInv({ etag: newEtag, deltaSeq: newSeq, items: bcInventoryCache, branches: [], savedAt: nowTs });
+      try { localStorage.setItem("cpc_inv_last_sync_at", String(nowTs)); } catch (_) {}
+
+      // Also populate cachedSuppliersIndex from this same download (zero extra request!)
+      if (typeof extractSuppliersFromRows === "function" && Array.isArray(rawList)) {
+        try {
+          const supList = extractSuppliersFromRows(rawList);
+          if (supList.length > 0) {
+            cachedSuppliersIndex = supList;
+            localStorage.setItem("cpc_suppliers_index", JSON.stringify(cachedSuppliersIndex));
+            localStorage.setItem("cpc_suppliers_sync_at", String(nowTs));
+          }
+        } catch (_) {}
+      }
+
+      if (st) st.textContent = `✅ تم تحديث المخزون: ${bcInventoryCache.length.toLocaleString("en-US")} صنف`;
     } else {
-      if (st) st.textContent = "⚠️ لا توجد أصناف مرفوعة حالياً";
+      if (st) st.textContent = "⚠️ لا توجد أصناف في ملف المخزون";
     }
   } catch (e) {
-    if (st) st.textContent = "⚠️ تعذر الاتصال بالمخزون — يمكنك الإدخال والطباعة يدوياً";
+    if (bcInventoryCache.length > 0) {
+      if (st) st.textContent = `✅ يعمل من النسخة المحفوظة: ${bcInventoryCache.length.toLocaleString("en-US")} صنف`;
+    } else if (st) {
+      st.textContent = "⚠️ تعذر قراءة المخزون — اضغط «تحديث المخزون» للمحاولة مجدداً";
+    }
   } finally {
     bcInventoryLoading = false;
   }
 }
 
 function bcFindMatches(q, limit = 15) {
-  const k = String(q || "").trim().toLowerCase();
+  const k = bcCleanCode(q);
   if (!k || !bcInventoryCache.length) return [];
   const exact = [];
   const partial = [];
   for (let i = 0; i < bcInventoryCache.length; i++) {
     const it = bcInventoryCache[i];
-    const bc = (it.barcode || "").toLowerCase();
-    const no = (it.itemNumber || "").toLowerCase();
-    const nm = (it.name || "").toLowerCase();
-    if (bc === k || no === k) {
+    const no = bcCleanCode(it.itemNumber);
+    const bcRaw = String(it.barcode || "").toLowerCase();
+    const tokens = bcBarcodeTokens(it.barcode);
+    const nm = String(it.name || "").toLowerCase();
+    const isExact = (no && no === k) || tokens.includes(k);
+    if (isExact) {
       exact.push(it);
       if (exact.length >= limit) break;
-    } else if (partial.length < limit && (bc.includes(k) || no.includes(k) || nm.includes(k))) {
+    } else if (partial.length < limit && ((no && no.includes(k)) || bcRaw.includes(k) || nm.includes(k))) {
       partial.push(it);
     }
   }
@@ -4399,6 +4457,27 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 setInterval(syncInfosoftDockVisibility, 1200);
+
+// Auto daily inventory sync (once per 24h, exact Android behavior)
+let _v254DailyInvStarted = false;
+function maybeStartDailyInventorySync() {
+  if (_v254DailyInvStarted) return;
+  const main = document.getElementById("mainSection");
+  if (!main || main.style.display === "none" || window.getComputedStyle(main).display === "none") return;
+  if (typeof vouchSessionToken === "undefined" || !vouchSessionToken) return;
+  _v254DailyInvStarted = true;
+  if (typeof loadBarcodeInventory === "function") loadBarcodeInventory(false);
+}
+setInterval(maybeStartDailyInventorySync, 2500);
+if (typeof refreshAll === "function" && !window._v254WrappedRefreshAll) {
+  const _origRefreshAll = refreshAll;
+  window.refreshAll = function() {
+    if (typeof loadBarcodeInventory === "function") loadBarcodeInventory(true);
+    return _origRefreshAll.apply(this, arguments);
+  };
+  refreshAll = window.refreshAll;
+  window._v254WrappedRefreshAll = true;
+}
 </script>
 
 <div id="vouchAlertModal" class="lock-overlay" style="display:none;z-index:99999;" onclick="if(event.target===this) closeVouchAlert()">
