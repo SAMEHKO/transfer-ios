@@ -8,292 +8,7 @@
   <link rel="manifest" href="manifest-admin.json" />
   <link rel="icon" type="image/png" href="admin-icon.png" />
   <meta name="theme-color" content="#262b33" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js">
-// === Inventory Sync Status & Last-3 Backups (v286) ===
-function _fmtSyncAge(ts) {
-  const n = Number(ts || 0);
-  if (!n) return { text: "لم يُرفع بعد", stale: true };
-  const diffH = Math.max(0, (Date.now() - n) / 3600000);
-  const dt = new Date(n).toLocaleString("ar-SA", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
-  const ageTxt = diffH < 1 ? "الآن" : (diffH < 24 ? `قبل ${Math.floor(diffH)} ساعة` : `قبل ${Math.floor(diffH / 24)} يوم`);
-  return { text: `${dt} (${ageTxt})`, stale: diffH >= 24 };
-}
-
-async function loadInvSyncAndBackups() {
-  const grid = document.getElementById("invSyncStatusGrid");
-  const list = document.getElementById("invBackupsList");
-  if (!grid || !list) return;
-  if (typeof pcRole !== "undefined" && pcRole !== "admin") {
-    const card = document.getElementById("invSyncAndBackupsCard");
-    if (card) card.classList.add("hidden");
-    return;
-  }
-  try {
-    const res = await fetch(`${WORKER_URL}/admin-inv-backups?t=${Date.now()}`, {
-      headers: { "X-Admin-Session": adminSessionToken || "", "X-Device-Id": pcOwnerId || "" }
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) {
-      grid.innerHTML = `<div style="background:#fff;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;font-size:12px;color:#b91c1c;">${data.error || "تعذر قراءة حالة المزامنة"}</div>`;
-      return;
-    }
-    const st = data.syncStatus || {};
-    const bc = _fmtSyncAge(st.lastBarcodesAt);
-    const it = _fmtSyncAge(st.lastItemsAt);
-    const up = _fmtSyncAge(st.lastUploadAt);
-    grid.innerHTML = `
-      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;">
-        <div style="font-size:11px;color:#64748b;">آخر رفع للباركودات</div>
-        <div style="font-size:12.5px;font-weight:800;color:#0f2942;margin-top:2px;">${bc.text}</div>
-      </div>
-      <div style="background:${it.stale ? "#fef9c3" : "#fff"};border:1px solid ${it.stale ? "#eab308" : "#e2e8f0"};border-radius:8px;padding:8px 10px;">
-        <div style="font-size:11px;color:#64748b;">آخر رفع للحركة اليومية ${it.stale ? "⚠️ تأخر > 24س" : ""}</div>
-        <div style="font-size:12.5px;font-weight:800;color:${it.stale ? "#854d0e" : "#0f2942"};margin-top:2px;">${it.text}</div>
-      </div>
-      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;">
-        <div style="font-size:11px;color:#64748b;">إجمالي الأصناف المنشورة</div>
-        <div style="font-size:14px;font-weight:800;color:#0f766e;margin-top:2px;">${Number(st.totalItems || 0).toLocaleString("en-US")} صنف</div>
-        <div style="font-size:10.5px;color:#64748b;">${up.text}</div>
-      </div>`;
-    const bkps = Array.isArray(data.backups) ? data.backups : [];
-    if (!bkps.length) {
-      list.innerHTML = `<div style="color:#64748b;font-size:12px;">لا توجد نسخ احتياطية بعد — ستُحفظ تلقائياً عند كل عملية رفع واستبدال.</div>`;
-    } else {
-      list.innerHTML = bkps.map(b => {
-        const dStr = new Date(Number(b.ts || 0)).toLocaleString("ar-SA");
-        const kb = Math.round(Number(b.sizeBytes || 0) / 1024);
-        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;margin-top:6px;flex-wrap:wrap;">
-          <div>
-            <strong style="color:#0f2942;">${b.label || b.id}</strong>
-            <div style="font-size:11px;color:#64748b;">${dStr} • ${Number(b.count || 0).toLocaleString("en-US")} صنف • ${kb.toLocaleString("en-US")} KB</div>
-          </div>
-          <button type="button" class="btn btn-light" style="padding:4px 10px;font-size:11.5px;border:1px solid #94a3b8;" onclick="restoreInvBackupNow('${b.id}')">↩️ استرجاع</button>
-        </div>`;
-      }).join("");
-    }
-  } catch (_) {
-    grid.innerHTML = `<div style="background:#fff;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;font-size:12px;color:#b91c1c;">تعذر الاتصال بالسيرفر</div>`;
-  }
-}
-
-async function restoreInvBackupNow(id) {
-  if (!confirm("هل تريد استرجاع هذه النسخة الاحتياطية واستبدال المخزون الحالي بها؟")) return;
-  try {
-    const res = await fetch(`${WORKER_URL}/admin-inv-restore`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken || "", "X-Device-Id": pcOwnerId || "" },
-      body: JSON.stringify({ id })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) {
-      alert(data.error || "فشل الاسترجاع");
-      return;
-    }
-    alert("✅ تم استرجاع النسخة الاحتياطية بنجاح — اضغط تحديث في الجوالات لتحميلها.");
-    loadInvSyncAndBackups();
-  } catch (_) {
-    alert("تعذر الاتصال بالسيرفر");
-  }
-}
-
-
-// === Executive Suite (Supplier Command Card + #13 + #14 + #16 + #23) ===
-let _execSuppliers = [];
-let _execAbcFilter = "ALL";
-let _execRetailBranches = [];
-let _execNewItems = [];
-const EXEC_WEEKLY_KEY = "exec_weekly_snap_v1";
-
-function _execDaysAgo(dateStr) {
-  if (!dateStr) return 9999;
-  const d = Date.parse(String(dateStr).trim().replace(/\//g, "-"));
-  if (!Number.isFinite(d)) return 9999;
-  return Math.max(0, Math.floor((Date.now() - d) / 86400000));
-}
-function _execEsc(s) {
-  return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-}
-function _execFmt(n) { return Math.round(Number(n || 0)).toLocaleString("en-US"); }
-
-function switchExecTab(name, btn) {
-  document.querySelectorAll(".exec-pane").forEach(p => p.classList.add("hidden"));
-  document.getElementById("execPane-" + name)?.classList.remove("hidden");
-  document.querySelectorAll(".exec-tab").forEach(b => {
-    b.classList.remove("btn-blue");
-    b.classList.add("btn-light");
-  });
-  if (btn) { btn.classList.remove("btn-light"); btn.classList.add("btn-blue"); }
-}
-
-function runExecSuite() {
-  if (!Array.isArray(inventory) || !inventory.length) {
-    document.getElementById("execSupCardOut").textContent = "المخزون غير محمّل بعد — اضغط تحديث المخزون أولاً.";
-    return;
-  }
-  const supMap = new Map();
-  const brSet = new Set();
-  const newItems = [];
-  const curBalMap = {};
-
-  for (let i = 0; i < inventory.length; i++) {
-    const it = inventory[i];
-    const no = String(it.itemNumber || it.barcode || "").trim();
-    const name = String(it.name || "").trim();
-    const sup = String(it.supplier || "").trim() || "غير محدد";
-    const supCode = String(it.supplierCode || "").trim();
-    const cost = parseFloat(it.cost) || 0;
-    const price = parseFloat(it.price) || 0;
-    const bal = parseFloat(it.balance) || 0;
-    const purAge = _execDaysAgo(it.lastPurchaseDate);
-    const saleAge = _execDaysAgo(it.lastSaleDate);
-    const isActive = saleAge <= 60;
-    const isDead = saleAge >= 120;
-    const margin = (price > 0 && cost > 0) ? ((price - cost) / price) * 100 : 0;
-
-    if (no) curBalMap[no] = (curBalMap[no] || 0) + bal;
-
-    let s = supMap.get(sup);
-    if (!s) {
-      s = { name: sup, code: supCode, items: 0, active: 0, dead: 0, costVal: 0, marginSum: 0, marginCnt: 0, minSaleAge: 9999, brQty: {}, top: [] };
-      supMap.set(sup, s);
-    }
-    if (!s.code && supCode) s.code = supCode;
-    s.items++;
-    if (isActive) s.active++;
-    if (isDead) s.dead++;
-    if (bal > 0 && cost > 0) s.costVal += bal * cost;
-    if (margin > 0) { s.marginSum += margin; s.marginCnt++; }
-    if (saleAge < s.minSaleAge) s.minSaleAge = saleAge;
-    if (bal > 0 && s.top.length < 40) s.top.push({ no, name, bal, cost, price, margin, val: bal * cost, saleAge });
-
-    const hasRetail = [];
-    if (Array.isArray(it.branches)) {
-      for (const b of it.branches) {
-        if (!b || !b[0] || isWarehouseBranch(b[0])) continue;
-        const bn = String(b[0]).trim();
-        const bq = parseFloat(b[1]) || 0;
-        brSet.add(bn);
-        if (bq > 0) { hasRetail.push(bn); s.brQty[bn] = (s.brQty[bn] || 0) + bq; }
-      }
-    }
-    if (purAge <= 14 && newItems.length < 300) {
-      newItems.push({ no, name, sup, hasRetail, purAge });
-    }
-  }
-
-  _execRetailBranches = Array.from(brSet);
-  _execNewItems = newItems;
-  _execSuppliers = Array.from(supMap.values()).map(s => {
-    const activePct = s.items ? (s.active / s.items) * 100 : 0;
-    const deadPct = s.items ? (s.dead / s.items) * 100 : 0;
-    const avgMargin = s.marginCnt ? s.marginSum / s.marginCnt : 0;
-    const grade = (activePct >= 45 && avgMargin >= 20) ? "A" : (activePct >= 18 ? "B" : "C");
-    let bestBr = "—", bestQ = -1;
-    for (const [bn, q] of Object.entries(s.brQty)) { if (q > bestQ) { bestQ = q; bestBr = bn; } }
-    s.top.sort((a, b) => b.val - a.val);
-    return { ...s, activePct, deadPct, avgMargin, grade, bestBr };
-  });
-
-  filterExecAbc(_execAbcFilter);
-  renderExecDeadSuppliers();
-  renderExecNewItems();
-  renderExecWeekly(curBalMap);
-}
-
-function renderExecSupplierCard(preset) {
-  const inp = document.getElementById("execSupSearch");
-  const q = String(preset !== undefined ? preset : (inp ? inp.value : "")).trim().toLowerCase();
-  if (preset !== undefined && inp) inp.value = preset;
-  const out = document.getElementById("execSupCardOut");
-  if (!out) return;
-  if (!_execSuppliers.length) runExecSuite();
-  const hit = _execSuppliers.find(s => s.name.toLowerCase().includes(q) || (s.code && s.code.toLowerCase() === q));
-  if (!q || !hit) {
-    out.innerHTML = '<div style="color:#b91c1c;">لم يتم العثور على تاجر مطابق — اكتب جزءاً من الاسم أو رقم المورد.</div>';
-    return;
-  }
-  const rowsHtml = hit.top.slice(0, 10).map(it => `<tr><td>${_execEsc(it.no)}</td><td>${_execEsc(it.name)}</td><td>${_execFmt(it.bal)}</td><td>${it.cost.toFixed(2)}</td><td>${it.price.toFixed(2)}</td><td>${_execFmt(it.val)} ر.س</td></tr>`).join("");
-  out.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px;">
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">التصنيف</div><div style="font-size:18px;font-weight:800;">فئة ${hit.grade}</div></div>
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">عدد الأصناف</div><div style="font-size:18px;font-weight:800;">${_execFmt(hit.items)}</div></div>
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">القيمة بالتكلفة</div><div style="font-size:18px;font-weight:800;">${_execFmt(hit.costVal)} ر.س</div></div>
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">نسبة الراكد</div><div style="font-size:18px;font-weight:800;">${hit.deadPct.toFixed(0)}%</div></div>
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">متوسط الهامش</div><div style="font-size:18px;font-weight:800;">${hit.avgMargin.toFixed(1)}%</div></div>
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">أفضل فرع</div><div style="font-size:16px;font-weight:800;">${_execEsc(hit.bestBr)}</div></div>
-    </div>
-    <div style="font-weight:800;margin-bottom:6px;">أعلى 10 أصناف قيمة بالتكلفة — ${_execEsc(hit.name)} ${hit.code ? "(" + _execEsc(hit.code) + ")" : ""}</div>
-    <div style="overflow-x:auto;"><table><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الرصيد</th><th>التكلفة</th><th>البيع</th><th>القيمة</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
-}
-
-function filterExecAbc(grade) {
-  _execAbcFilter = grade;
-  const aCnt = _execSuppliers.filter(s => s.grade === "A").length;
-  const bCnt = _execSuppliers.filter(s => s.grade === "B").length;
-  const cCnt = _execSuppliers.filter(s => s.grade === "C").length;
-  const sumEl = document.getElementById("execAbcSummary");
-  if (sumEl) sumEl.innerHTML = `<strong>A:</strong> ${aCnt} تاجر &nbsp;•&nbsp; <strong>B:</strong> ${bCnt} تاجر &nbsp;•&nbsp; <strong>C:</strong> ${cCnt} تاجر`;
-  const list = _execSuppliers.filter(s => grade === "ALL" || s.grade === grade).sort((a, b) => b.costVal - a.costVal).slice(0, 100);
-  const tb = document.getElementById("execAbcBody");
-  if (tb) tb.innerHTML = list.map(s => `<tr><td><strong>${s.grade}</strong></td><td><a href="#" onclick="switchExecTab('card',document.querySelector('[data-etab=card]'));renderExecSupplierCard('${_execEsc(s.name).replace(/'/g,"")}');return false;">${_execEsc(s.name)}</a></td><td>${_execFmt(s.items)}</td><td>${s.activePct.toFixed(0)}%</td><td>${s.deadPct.toFixed(0)}%</td><td>${s.avgMargin.toFixed(1)}%</td><td>${_execFmt(s.costVal)} ر.س</td><td>${_execEsc(s.bestBr)}</td></tr>`).join("");
-}
-
-function renderExecDeadSuppliers() {
-  const dead = _execSuppliers.filter(s => s.items >= 5 && s.minSaleAge >= 120 && s.costVal > 0).sort((a, b) => b.costVal - a.costVal);
-  const totVal = dead.reduce((acc, s) => acc + s.costVal, 0);
-  const sumEl = document.getElementById("execDeadSummary");
-  if (sumEl) sumEl.textContent = `إجمالي تجار النقد الميت (+120 يوم): ${dead.length} تاجر — قيمة محجوزة: ${_execFmt(totVal)} ر.س`;
-  const tb = document.getElementById("execDeadBody");
-  if (tb) tb.innerHTML = dead.slice(0, 100).map(s => `<tr><td>${_execEsc(s.name)}</td><td>${_execFmt(s.items)}</td><td>${_execFmt(s.minSaleAge)} يوم</td><td>${_execFmt(s.costVal)} ر.س</td><td><button type="button" class="btn btn-light" style="padding:3px 8px;font-size:11px;" onclick="switchExecTab('card',document.querySelector('[data-etab=card]'));renderExecSupplierCard('${_execEsc(s.name).replace(/'/g,"")}')">عرض البطاقة</button></td></tr>`).join("") || '<tr><td colspan="5">لا يوجد تجار نقد ميت</td></tr>';
-}
-
-function renderExecNewItems() {
-  const incomplete = _execNewItems.filter(it => it.hasRetail.length < _execRetailBranches.length);
-  const sumEl = document.getElementById("execNewSummary");
-  if (sumEl) sumEl.textContent = `أصناف مشتراة آخر 14 يوم: ${_execNewItems.length} صنف — لم تصل لكل الفروع: ${incomplete.length} صنف`;
-  const tb = document.getElementById("execNewBody");
-  if (tb) tb.innerHTML = incomplete.slice(0, 120).map(it => {
-    const miss = _execRetailBranches.filter(b => !it.hasRetail.includes(b));
-    return `<tr><td>${_execEsc(it.no)}</td><td>${_execEsc(it.name)}</td><td>${_execEsc(it.hasRetail.join("، ") || "الإدارة فقط")}</td><td style="color:#b45309;font-weight:700;">${_execEsc(miss.join("، "))}</td><td>${_execEsc(it.sup)}</td></tr>`;
-  }).join("") || '<tr><td colspan="5">جميع الأصناف الجديدة موزعة على الفروع</td></tr>';
-}
-
-function resetExecWeeklyBaseline() {
-  const map = {};
-  for (let i = 0; i < inventory.length; i++) {
-    const it = inventory[i];
-    const no = String(it.itemNumber || it.barcode || "").trim();
-    if (no) map[no] = (map[no] || 0) + (parseFloat(it.balance) || 0);
-  }
-  localStorage.setItem(EXEC_WEEKLY_KEY, JSON.stringify({ ts: Date.now(), map }));
-  renderExecWeekly(map);
-}
-
-function renderExecWeekly(curBalMap) {
-  let snap = null;
-  try { snap = JSON.parse(localStorage.getItem(EXEC_WEEKLY_KEY) || "null"); } catch (_) {}
-  if (!snap || !snap.map) {
-    snap = { ts: Date.now(), map: curBalMap };
-    try { localStorage.setItem(EXEC_WEEKLY_KEY, JSON.stringify(snap)); } catch (_) {}
-  }
-  const sumEl = document.getElementById("execWeeklySummary");
-  if (sumEl) sumEl.textContent = `المقارنة بخط أساس محفوظ بتاريخ: ${new Date(snap.ts).toLocaleString("ar-SA")}`;
-  const diffs = [];
-  for (let i = 0; i < inventory.length; i++) {
-    const it = inventory[i];
-    const no = String(it.itemNumber || it.barcode || "").trim();
-    if (!no || !(no in snap.map)) continue;
-    const prevB = Number(snap.map[no] || 0);
-    const curB = parseFloat(it.balance) || 0;
-    const delta = curB - prevB;
-    if (delta < 0) diffs.push({ no, name: String(it.name || ""), prevB, curB, delta, sup: String(it.supplier || "") });
-  }
-  diffs.sort((a, b) => a.delta - b.delta);
-  const tb = document.getElementById("execWeeklyBody");
-  if (tb) tb.innerHTML = diffs.slice(0, 50).map(d => `<tr><td>${_execEsc(d.no)}</td><td>${_execEsc(d.name)}</td><td>${_execFmt(d.prevB)}</td><td>${_execFmt(d.curB)}</td><td style="color:#047857;font-weight:800;">${_execFmt(d.delta)}</td><td>${_execEsc(d.sup)}</td></tr>`).join("") || '<tr><td colspan="6">تم حفظ خط أساس اليوم — ستظهر أسرع 50 صنف حركة بعد التحديثات القادمة.</td></tr>';
-}
-
-</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     :root {
       --bg: #f1f5f9; --card: #ffffff; --navy: #0f2942; --navy2: #1e3a5f;
@@ -1148,7 +863,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
           <button id="btnBranchVoucherReports" class="sb-item" data-view="viewBranchVoucherReports" data-admin-only="1" onclick="openView('viewBranchVoucherReports', this); loadBranchVoucherReports()">تقارير سندات تحويلات الفروع</button>
           <button id="btnWarehouseSupply" class="sb-item" data-view="viewWarehouseSupply" data-admin-only="1" onclick="openView('viewWarehouseSupply', this); runWarehouseSupply()">خطة التموين من مستودع الإدارة</button>
           <button id="btnAutoInvAudit" class="sb-item" data-view="viewAutoInvAudit" data-admin-only="1" onclick="openView('viewAutoInvAudit', this); runAutoInvAudit()">فحص تلقائي للمخزون</button>
-          <button id="btnExecSuite" class="sb-item" data-view="viewExecSuite" data-admin-only="1" onclick="openView('viewExecSuite', this); runExecSuite()">📺 لوحة القيادة والتجار</button>
+          <button id="btnExecSuite" class="sb-item" data-view="viewExecSuite" data-admin-only="1" onclick="openView('viewExecSuite', this); runExecSuite()">📊 لوحة القيادة والتجار</button>
         </div>
       </div>
     </aside>
@@ -1903,12 +1618,12 @@ body.adm-has-dock { padding-bottom: 62px !important; }
         <div class="card" style="margin-bottom:12px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <div>
-              <h3 style="color:var(--navy); margin:0;">📺 لوحة القيادة والتجار (بطاقة التاجر • A/B/C • النقد الميت • الجديدة • الأسبوع)</h3>
+              <h3 style="color:var(--navy); margin:0;">📊 لوحة القيادة والتجار (بطاقة التاجر • A/B/C • النقد الميت • الجديدة • الأسبوع)</h3>
               <div style="font-size:12px; color:#64748b; margin-top:2px;">مستودع <strong>مركز السعر المنافس الإدارة</strong> مستبعد تلقائياً من مقارنة الفروع.</div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" class="btn btn-light" onclick="runExecSuite()">🔄 تحديث البيانات</button>
-              <a href="wallboard.html" target="_blank" class="btn btn-primary" style="text-decoration:none;">📺 فتح شاشة التلفزيون ↗</a>
+              <a href="wallboard.html" target="_blank" class="btn btn-primary" style="text-decoration:none;">📊 عرض حي لبيانات المخزون ↗</a>
             </div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid #e2e8f0; padding-bottom:10px; margin-bottom:12px;">
@@ -5691,6 +5406,293 @@ document.addEventListener("DOMContentLoaded", () => {
     if (ls && !ls.classList.contains("hidden")) startPrinterQrLogin();
   }, 450);
 });
+
+
+
+// === Inventory Sync Status & Last-3 Backups (v286) ===
+function _fmtSyncAge(ts) {
+  const n = Number(ts || 0);
+  if (!n) return { text: "لم يُرفع بعد", stale: true };
+  const diffH = Math.max(0, (Date.now() - n) / 3600000);
+  const dt = new Date(n).toLocaleString("ar-SA", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const ageTxt = diffH < 1 ? "الآن" : (diffH < 24 ? `قبل ${Math.floor(diffH)} ساعة` : `قبل ${Math.floor(diffH / 24)} يوم`);
+  return { text: `${dt} (${ageTxt})`, stale: diffH >= 24 };
+}
+
+async function loadInvSyncAndBackups() {
+  const grid = document.getElementById("invSyncStatusGrid");
+  const list = document.getElementById("invBackupsList");
+  if (!grid || !list) return;
+  if (typeof pcRole !== "undefined" && pcRole !== "admin") {
+    const card = document.getElementById("invSyncAndBackupsCard");
+    if (card) card.classList.add("hidden");
+    return;
+  }
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-inv-backups?t=${Date.now()}`, {
+      headers: { "X-Admin-Session": adminSessionToken || "", "X-Device-Id": pcOwnerId || "" }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      grid.innerHTML = `<div style="background:#fff;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;font-size:12px;color:#b91c1c;">${data.error || "تعذر قراءة حالة المزامنة"}</div>`;
+      return;
+    }
+    const st = data.syncStatus || {};
+    const bc = _fmtSyncAge(st.lastBarcodesAt);
+    const it = _fmtSyncAge(st.lastItemsAt);
+    const up = _fmtSyncAge(st.lastUploadAt);
+    grid.innerHTML = `
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;">
+        <div style="font-size:11px;color:#64748b;">آخر رفع للباركودات</div>
+        <div style="font-size:12.5px;font-weight:800;color:#0f2942;margin-top:2px;">${bc.text}</div>
+      </div>
+      <div style="background:${it.stale ? "#fef9c3" : "#fff"};border:1px solid ${it.stale ? "#eab308" : "#e2e8f0"};border-radius:8px;padding:8px 10px;">
+        <div style="font-size:11px;color:#64748b;">آخر رفع للحركة اليومية ${it.stale ? "⚠️ تأخر > 24س" : ""}</div>
+        <div style="font-size:12.5px;font-weight:800;color:${it.stale ? "#854d0e" : "#0f2942"};margin-top:2px;">${it.text}</div>
+      </div>
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;">
+        <div style="font-size:11px;color:#64748b;">إجمالي الأصناف المنشورة</div>
+        <div style="font-size:14px;font-weight:800;color:#0f766e;margin-top:2px;">${Number(st.totalItems || 0).toLocaleString("en-US")} صنف</div>
+        <div style="font-size:10.5px;color:#64748b;">${up.text}</div>
+      </div>`;
+    const bkps = Array.isArray(data.backups) ? data.backups : [];
+    if (!bkps.length) {
+      list.innerHTML = `<div style="color:#64748b;font-size:12px;">لا توجد نسخ احتياطية بعد — ستُحفظ تلقائياً عند كل عملية رفع واستبدال.</div>`;
+    } else {
+      list.innerHTML = bkps.map(b => {
+        const dStr = new Date(Number(b.ts || 0)).toLocaleString("ar-SA");
+        const kb = Math.round(Number(b.sizeBytes || 0) / 1024);
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;margin-top:6px;flex-wrap:wrap;">
+          <div>
+            <strong style="color:#0f2942;">${b.label || b.id}</strong>
+            <div style="font-size:11px;color:#64748b;">${dStr} • ${Number(b.count || 0).toLocaleString("en-US")} صنف • ${kb.toLocaleString("en-US")} KB</div>
+          </div>
+          <button type="button" class="btn btn-light" style="padding:4px 10px;font-size:11.5px;border:1px solid #94a3b8;" onclick="restoreInvBackupNow('${b.id}')">↩️ استرجاع</button>
+        </div>`;
+      }).join("");
+    }
+  } catch (_) {
+    grid.innerHTML = `<div style="background:#fff;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;font-size:12px;color:#b91c1c;">تعذر الاتصال بالسيرفر</div>`;
+  }
+}
+
+async function restoreInvBackupNow(id) {
+  if (!confirm("هل تريد استرجاع هذه النسخة الاحتياطية واستبدال المخزون الحالي بها؟")) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-inv-restore`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken || "", "X-Device-Id": pcOwnerId || "" },
+      body: JSON.stringify({ id })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      alert(data.error || "فشل الاسترجاع");
+      return;
+    }
+    alert("✅ تم استرجاع النسخة الاحتياطية بنجاح — اضغط تحديث في الجوالات لتحميلها.");
+    loadInvSyncAndBackups();
+  } catch (_) {
+    alert("تعذر الاتصال بالسيرفر");
+  }
+}
+
+
+// === Executive Suite (Supplier Command Card + #13 + #14 + #16 + #23) ===
+let _execSuppliers = [];
+let _execAbcFilter = "ALL";
+let _execRetailBranches = [];
+let _execNewItems = [];
+const EXEC_WEEKLY_KEY = "exec_weekly_snap_v1";
+
+function _execDaysAgo(dateStr) {
+  if (!dateStr) return 9999;
+  const d = Date.parse(String(dateStr).trim().replace(/\//g, "-"));
+  if (!Number.isFinite(d)) return 9999;
+  return Math.max(0, Math.floor((Date.now() - d) / 86400000));
+}
+function _execEsc(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+function _execFmt(n) { return Math.round(Number(n || 0)).toLocaleString("en-US"); }
+
+function switchExecTab(name, btn) {
+  document.querySelectorAll(".exec-pane").forEach(p => p.classList.add("hidden"));
+  document.getElementById("execPane-" + name)?.classList.remove("hidden");
+  document.querySelectorAll(".exec-tab").forEach(b => {
+    b.classList.remove("btn-blue");
+    b.classList.add("btn-light");
+  });
+  if (btn) { btn.classList.remove("btn-light"); btn.classList.add("btn-blue"); }
+}
+
+function runExecSuite() {
+  if (!Array.isArray(inventory) || !inventory.length) {
+    document.getElementById("execSupCardOut").textContent = "المخزون غير محمّل بعد — اضغط تحديث المخزون أولاً.";
+    return;
+  }
+  const supMap = new Map();
+  const brSet = new Set();
+  const newItems = [];
+  const curBalMap = {};
+
+  for (let i = 0; i < inventory.length; i++) {
+    const it = inventory[i];
+    const no = String(it.itemNumber || it.barcode || "").trim();
+    const name = String(it.name || "").trim();
+    const sup = String(it.supplier || "").trim() || "غير محدد";
+    const supCode = String(it.supplierCode || "").trim();
+    const cost = parseFloat(it.cost) || 0;
+    const price = parseFloat(it.price) || 0;
+    const bal = parseFloat(it.balance) || 0;
+    const purAge = _execDaysAgo(it.lastPurchaseDate);
+    const saleAge = _execDaysAgo(it.lastSaleDate);
+    const isActive = saleAge <= 60;
+    const isDead = saleAge >= 120;
+    const margin = (price > 0 && cost > 0) ? ((price - cost) / price) * 100 : 0;
+
+    if (no) curBalMap[no] = (curBalMap[no] || 0) + bal;
+
+    let s = supMap.get(sup);
+    if (!s) {
+      s = { name: sup, code: supCode, items: 0, active: 0, dead: 0, costVal: 0, marginSum: 0, marginCnt: 0, minSaleAge: 9999, brQty: {}, top: [] };
+      supMap.set(sup, s);
+    }
+    if (!s.code && supCode) s.code = supCode;
+    s.items++;
+    if (isActive) s.active++;
+    if (isDead) s.dead++;
+    if (bal > 0 && cost > 0) s.costVal += bal * cost;
+    if (margin > 0) { s.marginSum += margin; s.marginCnt++; }
+    if (saleAge < s.minSaleAge) s.minSaleAge = saleAge;
+    if (bal > 0 && s.top.length < 40) s.top.push({ no, name, bal, cost, price, margin, val: bal * cost, saleAge });
+
+    const hasRetail = [];
+    if (Array.isArray(it.branches)) {
+      for (const b of it.branches) {
+        if (!b || !b[0] || isWarehouseBranch(b[0])) continue;
+        const bn = String(b[0]).trim();
+        const bq = parseFloat(b[1]) || 0;
+        brSet.add(bn);
+        if (bq > 0) { hasRetail.push(bn); s.brQty[bn] = (s.brQty[bn] || 0) + bq; }
+      }
+    }
+    if (purAge <= 14 && newItems.length < 300) {
+      newItems.push({ no, name, sup, hasRetail, purAge });
+    }
+  }
+
+  _execRetailBranches = Array.from(brSet);
+  _execNewItems = newItems;
+  _execSuppliers = Array.from(supMap.values()).map(s => {
+    const activePct = s.items ? (s.active / s.items) * 100 : 0;
+    const deadPct = s.items ? (s.dead / s.items) * 100 : 0;
+    const avgMargin = s.marginCnt ? s.marginSum / s.marginCnt : 0;
+    const grade = (activePct >= 45 && avgMargin >= 20) ? "A" : (activePct >= 18 ? "B" : "C");
+    let bestBr = "—", bestQ = -1;
+    for (const [bn, q] of Object.entries(s.brQty)) { if (q > bestQ) { bestQ = q; bestBr = bn; } }
+    s.top.sort((a, b) => b.val - a.val);
+    return { ...s, activePct, deadPct, avgMargin, grade, bestBr };
+  });
+
+  filterExecAbc(_execAbcFilter);
+  renderExecDeadSuppliers();
+  renderExecNewItems();
+  renderExecWeekly(curBalMap);
+}
+
+function renderExecSupplierCard(preset) {
+  const inp = document.getElementById("execSupSearch");
+  const q = String(preset !== undefined ? preset : (inp ? inp.value : "")).trim().toLowerCase();
+  if (preset !== undefined && inp) inp.value = preset;
+  const out = document.getElementById("execSupCardOut");
+  if (!out) return;
+  if (!_execSuppliers.length) runExecSuite();
+  const hit = _execSuppliers.find(s => s.name.toLowerCase().includes(q) || (s.code && s.code.toLowerCase() === q));
+  if (!q || !hit) {
+    out.innerHTML = '<div style="color:#b91c1c;">لم يتم العثور على تاجر مطابق — اكتب جزءاً من الاسم أو رقم المورد.</div>';
+    return;
+  }
+  const rowsHtml = hit.top.slice(0, 10).map(it => `<tr><td>${_execEsc(it.no)}</td><td>${_execEsc(it.name)}</td><td>${_execFmt(it.bal)}</td><td>${it.cost.toFixed(2)}</td><td>${it.price.toFixed(2)}</td><td>${_execFmt(it.val)} ر.س</td></tr>`).join("");
+  out.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px;">
+      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">التصنيف</div><div style="font-size:18px;font-weight:800;">فئة ${hit.grade}</div></div>
+      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">عدد الأصناف</div><div style="font-size:18px;font-weight:800;">${_execFmt(hit.items)}</div></div>
+      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">القيمة بالتكلفة</div><div style="font-size:18px;font-weight:800;">${_execFmt(hit.costVal)} ر.س</div></div>
+      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">نسبة الراكد</div><div style="font-size:18px;font-weight:800;">${hit.deadPct.toFixed(0)}%</div></div>
+      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">متوسط الهامش</div><div style="font-size:18px;font-weight:800;">${hit.avgMargin.toFixed(1)}%</div></div>
+      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#64748b;">أفضل فرع</div><div style="font-size:16px;font-weight:800;">${_execEsc(hit.bestBr)}</div></div>
+    </div>
+    <div style="font-weight:800;margin-bottom:6px;">أعلى 10 أصناف قيمة بالتكلفة — ${_execEsc(hit.name)} ${hit.code ? "(" + _execEsc(hit.code) + ")" : ""}</div>
+    <div style="overflow-x:auto;"><table><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الرصيد</th><th>التكلفة</th><th>البيع</th><th>القيمة</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+}
+
+function filterExecAbc(grade) {
+  _execAbcFilter = grade;
+  const aCnt = _execSuppliers.filter(s => s.grade === "A").length;
+  const bCnt = _execSuppliers.filter(s => s.grade === "B").length;
+  const cCnt = _execSuppliers.filter(s => s.grade === "C").length;
+  const sumEl = document.getElementById("execAbcSummary");
+  if (sumEl) sumEl.innerHTML = `<strong>A:</strong> ${aCnt} تاجر &nbsp;•&nbsp; <strong>B:</strong> ${bCnt} تاجر &nbsp;•&nbsp; <strong>C:</strong> ${cCnt} تاجر`;
+  const list = _execSuppliers.filter(s => grade === "ALL" || s.grade === grade).sort((a, b) => b.costVal - a.costVal).slice(0, 100);
+  const tb = document.getElementById("execAbcBody");
+  if (tb) tb.innerHTML = list.map(s => `<tr><td><strong>${s.grade}</strong></td><td><a href="#" onclick="switchExecTab('card',document.querySelector('[data-etab=card]'));renderExecSupplierCard('${_execEsc(s.name).replace(/'/g,"")}');return false;">${_execEsc(s.name)}</a></td><td>${_execFmt(s.items)}</td><td>${s.activePct.toFixed(0)}%</td><td>${s.deadPct.toFixed(0)}%</td><td>${s.avgMargin.toFixed(1)}%</td><td>${_execFmt(s.costVal)} ر.س</td><td>${_execEsc(s.bestBr)}</td></tr>`).join("");
+}
+
+function renderExecDeadSuppliers() {
+  const dead = _execSuppliers.filter(s => s.items >= 5 && s.minSaleAge >= 120 && s.costVal > 0).sort((a, b) => b.costVal - a.costVal);
+  const totVal = dead.reduce((acc, s) => acc + s.costVal, 0);
+  const sumEl = document.getElementById("execDeadSummary");
+  if (sumEl) sumEl.textContent = `إجمالي تجار النقد الميت (+120 يوم): ${dead.length} تاجر — قيمة محجوزة: ${_execFmt(totVal)} ر.س`;
+  const tb = document.getElementById("execDeadBody");
+  if (tb) tb.innerHTML = dead.slice(0, 100).map(s => `<tr><td>${_execEsc(s.name)}</td><td>${_execFmt(s.items)}</td><td>${_execFmt(s.minSaleAge)} يوم</td><td>${_execFmt(s.costVal)} ر.س</td><td><button type="button" class="btn btn-light" style="padding:3px 8px;font-size:11px;" onclick="switchExecTab('card',document.querySelector('[data-etab=card]'));renderExecSupplierCard('${_execEsc(s.name).replace(/'/g,"")}')">عرض البطاقة</button></td></tr>`).join("") || '<tr><td colspan="5">لا يوجد تجار نقد ميت</td></tr>';
+}
+
+function renderExecNewItems() {
+  const incomplete = _execNewItems.filter(it => it.hasRetail.length < _execRetailBranches.length);
+  const sumEl = document.getElementById("execNewSummary");
+  if (sumEl) sumEl.textContent = `أصناف مشتراة آخر 14 يوم: ${_execNewItems.length} صنف — لم تصل لكل الفروع: ${incomplete.length} صنف`;
+  const tb = document.getElementById("execNewBody");
+  if (tb) tb.innerHTML = incomplete.slice(0, 120).map(it => {
+    const miss = _execRetailBranches.filter(b => !it.hasRetail.includes(b));
+    return `<tr><td>${_execEsc(it.no)}</td><td>${_execEsc(it.name)}</td><td>${_execEsc(it.hasRetail.join("، ") || "الإدارة فقط")}</td><td style="color:#b45309;font-weight:700;">${_execEsc(miss.join("، "))}</td><td>${_execEsc(it.sup)}</td></tr>`;
+  }).join("") || '<tr><td colspan="5">جميع الأصناف الجديدة موزعة على الفروع</td></tr>';
+}
+
+function resetExecWeeklyBaseline() {
+  const map = {};
+  for (let i = 0; i < inventory.length; i++) {
+    const it = inventory[i];
+    const no = String(it.itemNumber || it.barcode || "").trim();
+    if (no) map[no] = (map[no] || 0) + (parseFloat(it.balance) || 0);
+  }
+  try { localStorage.setItem(EXEC_WEEKLY_KEY, JSON.stringify({ ts: Date.now(), map })); } catch (_) {}
+  renderExecWeekly(map);
+}
+
+function renderExecWeekly(curBalMap) {
+  let snap = null;
+  try { snap = JSON.parse(localStorage.getItem(EXEC_WEEKLY_KEY) || "null"); } catch (_) {}
+  if (!snap || !snap.map) {
+    snap = { ts: Date.now(), map: curBalMap };
+    try { localStorage.setItem(EXEC_WEEKLY_KEY, JSON.stringify(snap)); } catch (_) {}
+  }
+  const sumEl = document.getElementById("execWeeklySummary");
+  if (sumEl) sumEl.textContent = `المقارنة بخط أساس محفوظ بتاريخ: ${new Date(snap.ts).toLocaleString("ar-SA")}`;
+  const diffs = [];
+  for (let i = 0; i < inventory.length; i++) {
+    const it = inventory[i];
+    const no = String(it.itemNumber || it.barcode || "").trim();
+    if (!no || !(no in snap.map)) continue;
+    const prevB = Number(snap.map[no] || 0);
+    const curB = parseFloat(it.balance) || 0;
+    const delta = curB - prevB;
+    if (delta < 0) diffs.push({ no, name: String(it.name || ""), prevB, curB, delta, sup: String(it.supplier || "") });
+  }
+  diffs.sort((a, b) => a.delta - b.delta);
+  const tb = document.getElementById("execWeeklyBody");
+  if (tb) tb.innerHTML = diffs.slice(0, 50).map(d => `<tr><td>${_execEsc(d.no)}</td><td>${_execEsc(d.name)}</td><td>${_execFmt(d.prevB)}</td><td>${_execFmt(d.curB)}</td><td style="color:#047857;font-weight:800;">${_execFmt(d.delta)}</td><td>${_execEsc(d.sup)}</td></tr>`).join("") || '<tr><td colspan="6">تم حفظ خط أساس اليوم — ستظهر أسرع 50 صنف حركة بعد التحديثات القادمة.</td></tr>';
+}
+
 
 </script>
 
