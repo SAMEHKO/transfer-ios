@@ -5311,17 +5311,19 @@ async function startPrinterQrLogin() {
       if (rem <= 0) {
         clearInterval(_prQrPollTimer);
         _prQrPollTimer = null;
-        if (st) st.textContent = "انتهى الباركود — اضغط تجديد الباركود";
+        startPrinterQrLogin();
         return;
       }
       try {
-        const pr = await fetch(`${WORKER_URL}/pc-qr-poll?challengeId=${encodeURIComponent(_prQrChallengeId)}&t=${Date.now()}`);
+        const pr = await fetch(`${WORKER_URL}/pc-qr-poll?id=${encodeURIComponent(_prQrChallengeId)}&t=${Date.now()}`);
         const pd = await pr.json().catch(() => ({}));
         if (pd && pd.status === "approved" && pd.token) {
           _prCompleteLoginAndOpen(pd.token, pd.role, pd.ownerId);
+        } else if (pd && pd.status === "expired") {
+          startPrinterQrLogin();
         }
       } catch (_) {}
-    }, 2500);
+    }, 2000);
   } catch (_) {
     if (st) st.textContent = "تعذر الاتصال بالسيرفر";
   }
