@@ -1033,7 +1033,11 @@ function sanitizePcHwListForClient(cfg) {
 
 // Auto-compact & deduplicate delta chunks so only the latest row per item is kept (prevents R2 bloat)
 async function maybeCompactDeltaChunks(env, kept, toDelete, seq, now, rawLabel) {
-  if (!hasR2(env) || !Array.isArray(kept) || kept.length < 5) {
+  if (!hasR2(env) || !Array.isArray(kept) || kept.length < 8) {
+    return { kept, toDelete, didCompact: false };
+  }
+  const estTotal = kept.reduce((acc, c) => acc + Number(c?.count || 0), 0);
+  if (estTotal > 30000) {
     return { kept, toDelete, didCompact: false };
   }
   try {
@@ -3790,39 +3794,52 @@ export default {
       let updatedCount = Number(body.count || 0);
 
       if (gzipB64 && hasR2(env)) {
-        const manifest = await readDeltaManifest(env);
-        const now = Date.now();
-        const seq = Math.max(now, (manifest.latestSeq || 0) + 1);
-        const fileName = `inventory_deltas/delta_${seq}.json.gz`;
-        await env.R2.put(fileName, base64ToBytes(gzipB64), {
-          httpMetadata: { contentType: "application/gzip" }
-        });
-        const cutoff = now - DELTA_RETENTION_MS;
-        const kept = [];
-        const toDelete = [];
-        for (const c of (manifest.chunks || [])) {
-          if (Number(c.ts || 0) >= cutoff) kept.push(c);
-          else if (c.fileName) toDelete.push(c.fileName);
-        }
-        kept.push({ seq, ts: now, count: updatedCount || 1, fileName, label: rawLabel });
-        while (kept.length > MAX_DELTA_CHUNKS) {
-          const removed = kept.shift();
-          if (removed?.fileName) toDelete.push(removed.fileName);
-        }
-        const _cmp = await maybeCompactDeltaChunks(env, kept, toDelete, seq, now, rawLabel);
-        const finalKept = _cmp.kept;
-        const finalToDelete = _cmp.toDelete;
-        for (const fn of finalToDelete) {
-          await env.R2.delete(fn).catch(() => {});
-        }
-        const minSeq = finalKept.length > 0 ? Math.max(manifest.minSeq || 0, finalKept[0].seq - 1) : seq;
-        const baseSeq = Number(manifest.baseSeq || 0);
-        await writeDeltaManifest(env, { latestSeq: seq, minSeq, baseSeq, chunks: finalKept });
-        latestSeq = seq;
         try {
-          const parsedDelta = await gunzipToJson(base64ToBytes(gzipB64)).catch(() => []);
-          await clearDeletedItemsForRows(env, parsedDelta);
-        } catch (_) {}
+          const gzBytes = base64ToBytes(gzipB64);
+          const manifest = await readDeltaManifest(env);
+          const now = Date.now();
+          const seq = Math.max(now, (manifest.latestSeq || 0) + 1);
+          const fileName = `inventory_deltas/delta_${seq}.json.gz`;
+          await env.R2.put(fileName, gzBytes, {
+            httpMetadata: { contentType: "application/gzip" }
+          });
+          const cutoff = now - DELTA_RETENTION_MS;
+          const kept = [];
+          const toDelete = [];
+          for (const c of (manifest.chunks || [])) {
+            if (Number(c.ts || 0) >= cutoff) kept.push(c);
+            else if (c.fileName) toDelete.push(c.fileName);
+          }
+          kept.push({ seq, ts: now, count: updatedCount || 1, fileName, label: rawLabel });
+          while (kept.length > MAX_DELTA_CHUNKS) {
+            const removed = kept.shift();
+            if (removed?.fileName) toDelete.push(removed.fileName);
+          }
+          const _cmp = await maybeCompactDeltaChunks(env, kept, toDelete, seq, now, rawLabel);
+          const finalKept = _cmp.kept;
+          const finalToDelete = _cmp.toDelete;
+          for (const fn of finalToDelete) {
+            await env.R2.delete(fn).catch(() => {});
+          }
+          const minSeq = finalKept.length > 0 ? Math.max(manifest.minSeq || 0, finalKept[0].seq - 1) : seq;
+          const baseSeq = Number(manifest.baseSeq || 0);
+          await writeDeltaManifest(env, { latestSeq: seq, minSeq, baseSeq, chunks: finalKept });
+          latestSeq = seq;
+          if (updatedCount <= 5000) {
+            try {
+              const delList = await readDeletedItems(env).catch(() => []);
+              if (Array.isArray(delList) && delList.length > 0) {
+                const parsedDelta = await gunzipToJson(gzBytes).catch(() => []);
+                await clearDeletedItemsForRows(env, parsedDelta);
+              }
+            } catch (_) {}
+          }
+        } catch (err) {
+          return new Response(JSON.stringify({ error: `خطأ حفظ التحديث التفاضلي: ${String(err?.message || err).slice(0, 140)}` }), {
+            status: 500,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
       } else if (Array.isArray(body.items) && body.items.length > 0 && hasR2(env)) {
         await clearDeletedItemsForRows(env, body.items);
         latestSeq = await appendDeltaChunk(env, body.items, rawLabel);
