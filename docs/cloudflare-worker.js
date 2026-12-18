@@ -1077,6 +1077,83 @@ async function maybeCompactDeltaChunks(env, kept, toDelete, seq, now, rawLabel) 
   }
 }
 
+
+// === Inventory Sync Status & Last-3 Backups (v286) ===
+const INV_BACKUPS_KEY = "_system/inventory_backups.json";
+const INV_SYNC_STATUS_KEY = "_system/sync_status.json";
+const MAX_INV_BACKUPS = 3;
+
+async function readJsonFromR2(env, key, fallback) {
+  if (!hasR2(env)) return fallback;
+  try {
+    const obj = await env.R2.get(key);
+    if (!obj) return fallback;
+    return JSON.parse(await obj.text());
+  } catch (_) {
+    return fallback;
+  }
+}
+
+async function writeJsonToR2(env, key, data) {
+  if (!hasR2(env)) return;
+  try {
+    await env.R2.put(key, JSON.stringify(data), {
+      httpMetadata: { contentType: "application/json; charset=utf-8" }
+    });
+  } catch (_) {}
+}
+
+async function snapshotInventoryBeforeReplace(env, now) {
+  if (!hasR2(env)) return;
+  try {
+    const curObj = await env.R2.get("inventory_fast.json.gz");
+    if (!curObj) return;
+    const prevBytes = new Uint8Array(await curObj.arrayBuffer());
+    if (!prevBytes.byteLength) return;
+    const prevStatus = await readJsonFromR2(env, INV_SYNC_STATUS_KEY, {});
+    const backupId = `bkp_${now}`;
+    const backupFile = `inventory_backups/${backupId}.json.gz`;
+    await env.R2.put(backupFile, prevBytes, {
+      httpMetadata: { contentType: "application/gzip" }
+    });
+    const list = await readJsonFromR2(env, INV_BACKUPS_KEY, []);
+    const arr = Array.isArray(list) ? list : [];
+    arr.unshift({
+      id: backupId,
+      ts: now,
+      fileName: backupFile,
+      sizeBytes: prevBytes.byteLength,
+      count: Number(prevStatus.totalItems || 0),
+      label: String(prevStatus.lastUploadLabel || "نسخة سابقة")
+    });
+    const keep = arr.slice(0, MAX_INV_BACKUPS);
+    const drop = arr.slice(MAX_INV_BACKUPS);
+    for (const d of drop) {
+      if (d?.fileName) await env.R2.delete(d.fileName).catch(() => {});
+    }
+    await writeJsonToR2(env, INV_BACKUPS_KEY, keep);
+  } catch (_) {}
+}
+
+async function updateInvSyncStatus(env, now, totalCount, rawLabel) {
+  if (!hasR2(env)) return;
+  try {
+    const prev = await readJsonFromR2(env, INV_SYNC_STATUS_KEY, {});
+    const lbl = String(rawLabel || "");
+    const next = {
+      lastUploadAt: now,
+      lastUploadLabel: lbl,
+      totalItems: Number(totalCount || prev.totalItems || 0),
+      lastBarcodesAt: prev.lastBarcodesAt || 0,
+      lastItemsAt: prev.lastItemsAt || 0
+    };
+    if (lbl.includes("باركود") || lbl.includes("بركود")) next.lastBarcodesAt = now;
+    if (lbl.includes("حركة") || lbl.includes("أصناف") || lbl.includes("اصناف")) next.lastItemsAt = now;
+    if (!next.lastBarcodesAt && !next.lastItemsAt) next.lastItemsAt = now;
+    await writeJsonToR2(env, INV_SYNC_STATUS_KEY, next);
+  } catch (_) {}
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -3732,6 +3809,9 @@ export default {
         } catch (_) {}
       }
 
+      if (mergeMode === "replace" && hasR2(env)) {
+        await snapshotInventoryBeforeReplace(env, now);
+      }
       const histJsonStr = JSON.stringify(allBatches, null, 2);
       const [upBatchRes, upHistRes, upFastRes] = await Promise.all([
         putStorageBytes(env, batchFile, base64ToBytes(gzipBase64), gzipBase64, `Upload batch ${rawLabel} from iPhone Web`, "application/gzip"),
@@ -3744,6 +3824,7 @@ export default {
       let latestSeq = 0;
       if (ok && hasR2(env)) {
         await env.R2.delete("suppliers_index.json").catch(() => {});
+        await updateInvSyncStatus(env, now, totalCount, rawLabel);
         try {
           if (mergeMode === "replace") {
             await resetDeltaManifest(env, now);
@@ -3771,6 +3852,66 @@ export default {
         batches: [...allBatches].sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0))
       }), {
         status: ok ? 200 : 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+
+    if (url.pathname === "/admin-inv-backups" && request.method === "GET") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      const isAdm = Boolean(isAdminSessionValid) || devId.startsWith("ADM-") || devId === "DEV-A3E6DF49" || auth.device.deviceRole === "admin";
+      if (!isAdm) {
+        return new Response(JSON.stringify({ error: "للمشرف الرئيسي فقط" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const [backups, syncStatus] = await Promise.all([
+        readJsonFromR2(env, INV_BACKUPS_KEY, []),
+        readJsonFromR2(env, INV_SYNC_STATUS_KEY, {})
+      ]);
+      return new Response(JSON.stringify({ ok: true, backups: Array.isArray(backups) ? backups : [], syncStatus: syncStatus || {} }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (url.pathname === "/admin-inv-restore" && request.method === "POST") {
+      const devId = (auth.device.deviceId || "").trim().toUpperCase();
+      const isAdm = Boolean(isAdminSessionValid) || devId.startsWith("ADM-") || devId === "DEV-A3E6DF49" || auth.device.deviceRole === "admin";
+      if (!isAdm) {
+        return new Response(JSON.stringify({ error: "للمشرف الرئيسي فقط" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const body = await request.json().catch(() => ({}));
+      const targetId = String(body.id || "").trim();
+      const backups = await readJsonFromR2(env, INV_BACKUPS_KEY, []);
+      const hit = (Array.isArray(backups) ? backups : []).find(b => b && b.id === targetId);
+      if (!hit || !hit.fileName) {
+        return new Response(JSON.stringify({ error: "النسخة الاحتياطية غير موجودة" }), {
+          status: 404,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const obj = await env.R2.get(hit.fileName);
+      if (!obj) {
+        return new Response(JSON.stringify({ error: "ملف النسخة الاحتياطية غير متاح في التخزين" }), {
+          status: 404,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      const restoreBytes = new Uint8Array(await obj.arrayBuffer());
+      await env.R2.put("inventory_fast.json.gz", restoreBytes, {
+        httpMetadata: { contentType: "application/gzip" }
+      });
+      await env.R2.delete("suppliers_index.json").catch(() => {});
+      const nowR = Date.now();
+      await resetDeltaManifest(env, nowR);
+      await updateInvSyncStatus(env, nowR, Number(hit.count || 0), `استرجاع نسخة • ${hit.label || hit.id}`);
+      return new Response(JSON.stringify({ ok: true, restored: hit }), {
+        status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
       });
     }

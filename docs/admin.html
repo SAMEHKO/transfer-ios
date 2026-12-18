@@ -8,7 +8,95 @@
   <link rel="manifest" href="manifest-admin.json" />
   <link rel="icon" type="image/png" href="admin-icon.png" />
   <meta name="theme-color" content="#262b33" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js">
+// === Inventory Sync Status & Last-3 Backups (v286) ===
+function _fmtSyncAge(ts) {
+  const n = Number(ts || 0);
+  if (!n) return { text: "لم يُرفع بعد", stale: true };
+  const diffH = Math.max(0, (Date.now() - n) / 3600000);
+  const dt = new Date(n).toLocaleString("ar-SA", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const ageTxt = diffH < 1 ? "الآن" : (diffH < 24 ? `قبل ${Math.floor(diffH)} ساعة` : `قبل ${Math.floor(diffH / 24)} يوم`);
+  return { text: `${dt} (${ageTxt})`, stale: diffH >= 24 };
+}
+
+async function loadInvSyncAndBackups() {
+  const grid = document.getElementById("invSyncStatusGrid");
+  const list = document.getElementById("invBackupsList");
+  if (!grid || !list) return;
+  if (typeof pcRole !== "undefined" && pcRole !== "admin") {
+    const card = document.getElementById("invSyncAndBackupsCard");
+    if (card) card.classList.add("hidden");
+    return;
+  }
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-inv-backups?t=${Date.now()}`, {
+      headers: { "X-Admin-Session": adminSessionToken || "", "X-Device-Id": pcOwnerId || "" }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      grid.innerHTML = `<div style="background:#fff;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;font-size:12px;color:#b91c1c;">${data.error || "تعذر قراءة حالة المزامنة"}</div>`;
+      return;
+    }
+    const st = data.syncStatus || {};
+    const bc = _fmtSyncAge(st.lastBarcodesAt);
+    const it = _fmtSyncAge(st.lastItemsAt);
+    const up = _fmtSyncAge(st.lastUploadAt);
+    grid.innerHTML = `
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;">
+        <div style="font-size:11px;color:#64748b;">آخر رفع للباركودات</div>
+        <div style="font-size:12.5px;font-weight:800;color:#0f2942;margin-top:2px;">${bc.text}</div>
+      </div>
+      <div style="background:${it.stale ? "#fef9c3" : "#fff"};border:1px solid ${it.stale ? "#eab308" : "#e2e8f0"};border-radius:8px;padding:8px 10px;">
+        <div style="font-size:11px;color:#64748b;">آخر رفع للحركة اليومية ${it.stale ? "⚠️ تأخر > 24س" : ""}</div>
+        <div style="font-size:12.5px;font-weight:800;color:${it.stale ? "#854d0e" : "#0f2942"};margin-top:2px;">${it.text}</div>
+      </div>
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;">
+        <div style="font-size:11px;color:#64748b;">إجمالي الأصناف المنشورة</div>
+        <div style="font-size:14px;font-weight:800;color:#0f766e;margin-top:2px;">${Number(st.totalItems || 0).toLocaleString("en-US")} صنف</div>
+        <div style="font-size:10.5px;color:#64748b;">${up.text}</div>
+      </div>`;
+    const bkps = Array.isArray(data.backups) ? data.backups : [];
+    if (!bkps.length) {
+      list.innerHTML = `<div style="color:#64748b;font-size:12px;">لا توجد نسخ احتياطية بعد — ستُحفظ تلقائياً عند كل عملية رفع واستبدال.</div>`;
+    } else {
+      list.innerHTML = bkps.map(b => {
+        const dStr = new Date(Number(b.ts || 0)).toLocaleString("ar-SA");
+        const kb = Math.round(Number(b.sizeBytes || 0) / 1024);
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;margin-top:6px;flex-wrap:wrap;">
+          <div>
+            <strong style="color:#0f2942;">${b.label || b.id}</strong>
+            <div style="font-size:11px;color:#64748b;">${dStr} • ${Number(b.count || 0).toLocaleString("en-US")} صنف • ${kb.toLocaleString("en-US")} KB</div>
+          </div>
+          <button type="button" class="btn btn-light" style="padding:4px 10px;font-size:11.5px;border:1px solid #94a3b8;" onclick="restoreInvBackupNow('${b.id}')">↩️ استرجاع</button>
+        </div>`;
+      }).join("");
+    }
+  } catch (_) {
+    grid.innerHTML = `<div style="background:#fff;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;font-size:12px;color:#b91c1c;">تعذر الاتصال بالسيرفر</div>`;
+  }
+}
+
+async function restoreInvBackupNow(id) {
+  if (!confirm("هل تريد استرجاع هذه النسخة الاحتياطية واستبدال المخزون الحالي بها؟")) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-inv-restore`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken || "", "X-Device-Id": pcOwnerId || "" },
+      body: JSON.stringify({ id })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      alert(data.error || "فشل الاسترجاع");
+      return;
+    }
+    alert("✅ تم استرجاع النسخة الاحتياطية بنجاح — اضغط تحديث في الجوالات لتحميلها.");
+    loadInvSyncAndBackups();
+  } catch (_) {
+    alert("تعذر الاتصال بالسيرفر");
+  }
+}
+
+</script>
   <style>
     :root {
       --bg: #f1f5f9; --card: #ffffff; --navy: #0f2942; --navy2: #1e3a5f;
@@ -841,7 +929,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
       <div class="sb-group">
         <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpAdmin')"><span id="box_grpAdmin" class="tv-box"><svg width="9" height="9" viewBox="0 0 9 9" style="display:block"><path d="M4.5 1v7M1 4.5h7" stroke="#000000" stroke-width="1.6" stroke-linecap="square"/></svg></span><span class="tv-label">الإدارة والصلاحيات والتقارير</span></button>
         <div id="grpAdmin" class="sb-items hidden">
-          <button class="sb-item" data-view="viewInvUpload" onclick="openView('viewInvUpload', this); if(vaultUnlocked) loadBatches()">☁️ رفع / دمج ونشر المخزون</button>
+          <button class="sb-item" data-view="viewInvUpload" onclick="openView('viewInvUpload', this); if(vaultUnlocked) { loadBatches(); loadInvSyncAndBackups(); }">☁️ رفع / دمج ونشر المخزون</button>
           <button class="sb-item" data-view="viewDevices" onclick="openView('viewDevices', this); if(vaultUnlocked) loadDevices()">👥 الأجهزة والصلاحيات</button>
           <button class="sb-item" data-view="viewInbox" onclick="openView('viewInbox', this); loadInboxSheets()">📥 أوراق العمل المجمعة</button>
           <button class="sb-item" data-view="viewReports" onclick="openView('viewReports', this); loadReportsAndHelp()">التقارير والإحصاء (الأجهزة المرتبطة)</button>
@@ -1199,6 +1287,16 @@ body.adm-has-dock { padding-bottom: 62px !important; }
 
       <!-- 15. VIEW: INVENTORY UPLOAD & MERGE -->
       <section id="viewInvUpload" class="view-pane hidden">
+        <div id="invSyncAndBackupsCard" class="card" style="margin-bottom:12px; border:1px solid #cbd5e1; background:#f8fafc;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h3 style="color:var(--navy); margin:0;">🛡️ حالة المزامنة اليومية والنسخ الاحتياطية (آخر 3 نسخ)</h3>
+            <button type="button" class="btn btn-light" style="padding:5px 12px; font-size:12px;" onclick="loadInvSyncAndBackups()">🔄 تحديث الحالة</button>
+          </div>
+          <div id="invSyncStatusGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:8px; margin-bottom:10px;">
+            <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px; font-size:12px; color:#64748b;">جاري تحميل حالة المزامنة...</div>
+          </div>
+          <div id="invBackupsList" style="font-size:12px; color:#475569;"></div>
+        </div>
         <div class="grid-2">
           <div class="card">
             <h3 style="color:var(--navy); margin-bottom:10px;">📤 رفع مخزون واحد (Excel -> R2)</h3>
@@ -1886,7 +1984,7 @@ async function submitVaultGate() {
   const dest = pendingVaultView || "viewInvUpload";
   pendingVaultView = "";
   openView(dest);
-  if (dest === "viewInvUpload") loadBatches();
+  if (dest === "viewInvUpload") { loadBatches(); loadInvSyncAndBackups(); }
   if (dest === "viewDevices") { loadDevices(); if (typeof loadLinkedSessionsStats === "function") loadLinkedSessionsStats(); }
 }
 
