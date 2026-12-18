@@ -832,14 +832,15 @@ async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC
   const sig = await hmacSign(getAdminSigningSecret(env), payload);
   const ownerName = String((deviceObj && deviceObj.label) || (safeRole === "admin" ? "المشرف الرئيسي" : safeOwner)).trim().slice(0, 60);
   const existingList = await readActivePcSessions(env);
-  // Keep up to 2 active sessions per account (e.g., PC page + Printer page). Revoke duplicate same pcId or oldest excess.
+  // Allow up to 10 concurrent PC/browser sessions per account (secured by PC hardware auth gate). Revoke duplicate same pcId or oldest excess.
+  const MAX_SESSIONS_PER_ACCOUNT = 10;
   const sameAcc = existingList.filter(item => item.role === safeRole && String(item.ownerId || "").toUpperCase() === safeOwner);
   const others = existingList.filter(item => !(item.role === safeRole && String(item.ownerId || "").toUpperCase() === safeOwner));
   const nonDup = cleanPcId ? sameAcc.filter(item => String(item.pcId || "") !== cleanPcId) : sameAcc;
   const dupToRevoke = cleanPcId ? sameAcc.filter(item => String(item.pcId || "") === cleanPcId) : [];
   nonDup.sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
   const toRevoke = [...dupToRevoke];
-  while (nonDup.length >= 2) {
+  while (nonDup.length >= MAX_SESSIONS_PER_ACCOUNT) {
     toRevoke.push(nonDup.shift());
   }
   if (env.LOCKS) {
