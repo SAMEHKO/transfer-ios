@@ -1,0 +1,5 @@
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+persist = true
