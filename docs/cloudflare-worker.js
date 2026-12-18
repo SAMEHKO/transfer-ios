@@ -1,7 +1,7 @@
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-Device-Id, X-Client-Key, X-Inv-Admin-Pass, X-Admin-Token, X-Admin-Session, X-Pc-Hw-Code, X-Pc-Hw-Secret",
+  "Access-Control-Allow-Headers": "Content-Type, X-Device-Id, X-Client-Key, X-Inv-Admin-Pass, X-Admin-Token, X-Admin-Session, X-Pc-Hw-Code, X-Pc-Hw-Secret, X-Sync-Upload-Key",
   "Access-Control-Expose-Headers": "ETag, X-Inventory-Seq",
 };
 
@@ -2545,9 +2545,14 @@ export default {
 
     const deviceId = request.headers.get("X-Device-Id") || url.searchParams.get("deviceId") || "";
     const clientKey = request.headers.get("X-Client-Key") || "";
-    const auth = pcSession
-      ? { ok: true, device: pcSession.role === "admin" ? ADMIN_PC_DEVICE : (pcSession.device || { deviceId: pcSession.ownerId, deviceRole: "accountant", allowInventory: true, allowCost: true, allowSupplier: true, allowInventoryUpload: false, allowInventoryDelete: false }) }
-      : await verifyDevice(env, deviceId, clientKey);
+    const _expectedSyncKey = String(env.INFOSOFT_SYNC_KEY || "tsync_up_4_ECKhViTnxoYHJdHEaI9Z6sjHgw8cWS").trim();
+    const _givenSyncKey = String(request.headers.get("X-Sync-Upload-Key") || "").trim();
+    const syncUploadKeyValid = (url.pathname === "/upload-inventory" && request.method === "POST" && Boolean(_expectedSyncKey) && _givenSyncKey === _expectedSyncKey);
+    const auth = syncUploadKeyValid
+      ? { ok: true, device: { deviceId: "SYNC-UPLOAD-ONLY", label: "InfoSoft Auto Sync", deviceRole: "uploader", allowInventory: false, allowInventoryUpload: true, allowInventoryDelete: false, allowDevicesManage: false } }
+      : (pcSession
+        ? { ok: true, device: pcSession.role === "admin" ? ADMIN_PC_DEVICE : (pcSession.device || { deviceId: pcSession.ownerId, deviceRole: "accountant", allowInventory: true, allowCost: true, allowSupplier: true, allowInventoryUpload: false, allowInventoryDelete: false }) }
+        : await verifyDevice(env, deviceId, clientKey));
 
     if (url.pathname === "/transfer-sheets") {
       let devId = (auth.ok && auth.device ? (auth.device.deviceId || "") : "").trim().toUpperCase();
@@ -3683,7 +3688,7 @@ export default {
         });
       }
       const reqInvPass = String(auth.device.invAdminPassword || "").trim();
-      if (reqInvPass && !isAdminCaller) {
+      if (reqInvPass && !isAdminCaller && !syncUploadKeyValid) {
         const givenPass = String(request.headers.get("X-Inv-Admin-Pass") || "").trim();
         if (givenPass !== reqInvPass) {
           return new Response(JSON.stringify({ error: "🔐 كلمة مرور المشرف غير صحيحة — يلزم إذن المشرف للرفع" }), {
