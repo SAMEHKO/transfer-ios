@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة عرض التلفزيون — مراكز السعر المنافس</title>
+  <style>
+    :root {
+      --bg: #07111f;
+      --card: rgba(15, 31, 53, 0.92);
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --gold: #f5b942;
+      --teal: #2dd4bf;
+      --blue: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Tajawal", "Segoe UI", Tahoma, Arial, sans-serif;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.12), transparent 36%),
+        radial-gradient(circle at 88% 85%, rgba(245, 185, 66, 0.10), transparent 38%),
+        linear-gradient(160deg, var(--bg) 0%, #050c16 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; padding: 15px 24px;
+      background: rgba(7, 17, 31, 0.92);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .logo-ring {
+      width: 46px; height: 46px; border-radius: 14px;
+      background: linear-gradient(135deg, #163357, #0b1c33);
+      border: 1.5px solid rgba(245, 185, 66, 0.65);
+      display: grid; place-items: center;
+      font-size: 20px; font-weight: 900; color: var(--gold);
+    }
+    .brand h1 { font-size: 21px; font-weight: 800; }
+    .brand .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .hdr-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .tabs {
+      display: flex; background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border); border-radius: 12px; padding: 4px; gap: 4px;
+    }
+    .tab-btn {
+      border: 0; background: transparent; color: var(--muted);
+      padding: 7px 14px; border-radius: 9px; font-size: 13px; font-weight: 700;
+      cursor: pointer; font-family: inherit;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #1d4ed8, #0284c7); color: #fff;
+    }
+    .live-badge {
+      display: flex; align-items: center; gap: 8px;
+      padding: 7px 12px; border-radius: 12px;
+      background: rgba(52,211,153,0.1); border: 1px solid rgba(52,211,153,0.35);
+      color: var(--green); font-size: 12px; font-weight: 700;
+    }
+    .dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--green); animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .clock-box { text-align: left; padding: 2px 12px; border-right: 1px solid var(--border); }
+    .clock-time { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .clock-date { font-size: 11px; color: var(--muted); }
+    .fs-btn {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.05);
+      color: var(--text); padding: 7px 12px; border-radius: 10px;
+      font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit;
+    }
+    main { flex: 1; padding: 18px 24px 12px; display: flex; flex-direction: column; gap: 16px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px 16px; position: relative; overflow: hidden;
+    }
+    .kpi::before { content: ""; position: absolute; top: 0; right: 0; left: 0; height: 3px; background: var(--accent, var(--blue)); }
+    .kpi .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .kpi .val { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .kpi .meta { font-size: 11px; color: var(--muted); margin-top: 5px; }
+    .up { color: var(--green); } .warn { color: var(--amber); } .danger { color: var(--red); }
+    .pane { display: none; }
+    .pane.active { display: grid; gap: 14px; }
+    .overview-grid { grid-template-columns: 1.25fr 1fr; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 16px 18px;
+    }
+    .card-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .card-hdr h2 { font-size: 16px; font-weight: 800; }
+    .badge {
+      font-size: 11px; padding: 3px 10px; border-radius: 999px;
+      background: rgba(56,189,248,0.14); color: var(--blue);
+      border: 1px solid rgba(56,189,248,0.35); font-weight: 700;
+    }
+    .badge.amber { background: rgba(251,191,36,0.14); color: var(--amber); border-color: rgba(251,191,36,0.35); }
+    .badge.red { background: rgba(248,113,113,0.14); color: var(--red); border-color: rgba(248,113,113,0.35); }
+    .badge.green { background: rgba(52,211,153,0.14); color: var(--green); border-color: rgba(52,211,153,0.35); }
+    .branches { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; }
+    .branch-card { background: rgba(255,255,255,0.035); border: 1px solid var(--border); border-radius: 14px; padding: 13px; }
+    .branch-name { font-size: 14.5px; font-weight: 800; display: flex; justify-content: space-between; margin-bottom: 8px; }
+    .bar-track { height: 8px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .b-stat { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .b-stat strong { color: var(--text); }
+    .abc-list { display: flex; flex-direction: column; gap: 10px; }
+    .abc-row { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 12px; padding: 10px 13px; }
+    .abc-top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 6px; }
+    .abc-tag { display: inline-grid; place-items: center; width: 25px; height: 25px; border-radius: 8px; font-weight: 900; margin-left: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { text-align: right; color: var(--muted); font-weight: 700; padding: 8px; border-bottom: 1px solid var(--border); font-size: 11.5px; }
+    td { padding: 9px 8px; border-bottom: 1px solid rgba(148,163,184,0.08); }
+    tr:last-child td { border-bottom: 0; }
+    .num { font-variant-numeric: tabular-nums; font-weight: 700; }
+    .stack { display: flex; flex-direction: column; gap: 14px; }
+    .msg-center { text-align: center; padding: 48px 20px; color: var(--muted); font-size: 16px; }
+    footer {
+      border-top: 1px solid var(--border); background: rgba(5,12,22,0.96);
+      padding: 10px 24px; display: flex; align-items: center; gap: 14px; overflow: hidden;
+    }
+    .ticker-label { flex-shrink: 0; padding: 4px 12px; border-radius: 8px; background: var(--gold); color: #0b1628; font-size: 12px; font-weight: 900; }
+    .ticker-text { white-space: nowrap; font-size: 13px; color: #e2e8f0; transition: opacity 0.35s ease; }
+    @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .overview-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo-ring">س</div>
+      <div>
+        <h1>مراكز السعر المنافس — لوحة القيادة المباشرة</h1>
+        <div class="sub" id="subStatus">⏳ جاري تحميل بيانات المخزون المباشرة...</div>
+      </div>
+    </div>
+    <div class="hdr-right">
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchPane('overview', this)">الوضع الشامل</button>
+        <button class="tab-btn" onclick="switchPane('suppliers', this)">تصنيف التجار A/B/C</button>
+        <button class="tab-btn" onclick="switchPane('weekly', this)">حركة الأسبوع</button>
+      </div>
+      <div class="live-badge"><span class="dot"></span><span>تحديث كل 5 دقائق</span></div>
+      <div class="clock-box">
+        <div class="clock-time" id="clockTime">--:--:--</div>
+        <div class="clock-date" id="clockDate">--/--/----</div>
+      </div>
+      <button class="fs-btn" onclick="loadLiveWallboard()">🔄 تحديث</button>
+      <button class="fs-btn" onclick="toggleFS()">⛶ ملء الشاشة</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="wbErrorBox" class="msg-center" style="display:none;"></div>
+    <section id="wbKpis" class="kpi-grid"></section>
+
+    <section id="pane-overview" class="pane overview-grid active">
+      <div class="stack">
+        <div class="card">
+          <div class="card-hdr">
+            <h2>توازن وصحة الفروع (بدون مستودع الإدارة)</h2>
+            <span class="badge green">مباشر</span>
+          </div>
+          <div id="wbBranches" class="branches"></div>
+        </div>
+        <div class="card">
+          <div class="card-hdr">
+            <h2>تصنيف التجار التلقائي (A / B / C)</h2>
+            <span class="badge">فكرة #13</span>
+          </div>
+          <div id="wbAbcBars" class="abc-list"></div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card">
+          <div class="card-hdr">
+            <h2>أصناف جديدة لم تصل لكل الفروع (14 يوم)</h2>
+            <span class="badge amber">فكرة #16</span>
+          </div>
+          <table>
+            <thead><tr><th>الموديل</th><th>اسم الصنف</th><th>وصل</th><th>ناقص في</th></tr></thead>
+            <tbody id="wbNewItemsBody"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-hdr">
+            <h2>تجار النقد الميت (+120 يوم بدون حركة)</h2>
+            <span class="badge red">فكرة #14</span>
+          </div>
+          <table>
+            <thead><tr><th>التاجر</th><th>الأصناف</th><th>آخر حركة</th><th>القيمة بالتكلفة</th></tr></thead>
+            <tbody id="wbDeadSupBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="pane-suppliers" class="pane">
+      <div class="card">
+        <div class="card-hdr">
+          <h2>تصنيف التجار التفصيلي (A / B / C)</h2>
+          <span class="badge">أعلى 25 تاجر</span>
+        </div>
+        <table>
+          <thead><tr><th>الفئة</th><th>التاجر</th><th>الأصناف</th><th>نسبة الراكد</th><th>متوسط الهامش</th><th>القيمة بالتكلفة</th><th>أفضل فرع</th></tr></thead>
+          <tbody id="wbSupTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="pane-weekly" class="pane">
+      <div class="card">
+        <div class="card-hdr">
+          <h2>أسرع الأصناف تحركاً مقارنة بخط أساس الأسبوع</h2>
+          <span class="badge green" id="wbWeeklyMeta">فكرة #23</span>
+        </div>
+        <table>
+          <thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الرصيد السابق</th><th>الرصيد الحالي</th><th>التغيّر</th><th>التاجر</th></tr></thead>
+          <tbody id="wbWeeklyBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span class="ticker-label">تنبيه مباشر</span>
+    <span class="ticker-text" id="tickerText">⏳ جاري تجهيز لوحة القيادة...</span>
+  </footer>
+
+  <script>
+    const WORKER_URL = "https://transfer-api.netflix737477.workers.dev";
+    const SNAP_KEY = "exec_weekly_snap_v1";
+    let _wbAlerts = ["جاري تحميل البيانات..."];
+    let _wbAlertIdx = 0;
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("clockTime").textContent = now.toLocaleTimeString("en-GB", { hour12: false });
+      document.getElementById("clockDate").textContent = now.toLocaleDateString("ar-SA", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    function switchPane(name, btn) {
+      document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("pane-" + name)?.classList.add("active");
+      if (btn) btn.classList.add("active");
+    }
+
+    function toggleFS() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    }
+
+    function isWh(name) {
+      const s = String(name || "").trim();
+      return s.includes("الإدارة") || s.includes("الادارة") || s.includes("مستودع");
+    }
+
+    function daysAgo(dateStr) {
+      if (!dateStr) return 9999;
+      const d = Date.parse(String(dateStr).trim().replace(/\//g, "-"));
+      if (!Number.isFinite(d)) return 9999;
+      return Math.max(0, Math.floor((Date.now() - d) / 86400000));
+    }
+
+    function fmtNum(n) { return Math.round(Number(n || 0)).toLocaleString("en-US"); }
+    function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+
+    async function fetchRawInventory() {
+      const tok = localStorage.getItem("adm_session_token") || "";
+      const dev = localStorage.getItem("adm_owner_id") || "ADM-PC";
+      const res = await fetch(`${WORKER_URL}/inventory?t=${Date.now()}`, {
+        headers: { "X-Admin-Session": tok, "X-Device-Id": dev, "X-Client-Key": "android_app" }
+      });
+      if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? "افتح اللوحة من حساب المشرف في admin.html أولاً" : `HTTP ${res.status}`);
+      const buf = await res.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      if (bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== "undefined") {
+        const ds = new DecompressionStream("gzip");
+        const stream = new Blob([bytes]).stream().pipeThrough(ds);
+        const text = await new Response(stream).text();
+        return JSON.parse(text);
+      }
+      return JSON.parse(new TextDecoder("utf-8").decode(bytes));
+    }
+
+    function renderWallboard(rawRows) {
+      const rows = Array.isArray(rawRows) ? rawRows : [];
+      const supMap = new Map();
+      const brSet = new Set();
+      const brStats = new Map();
+      let whUnits = 0, totalUnits = 0;
+      const newItems = [];
+      const curBalMap = {};
+
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (!Array.isArray(r)) continue;
+        const bc = String(r[0] || "");
+        const no = String(r[1] || bc);
+        const name = String(r[2] || "");
+        const sup = String(r[3] || "").trim() || "غير محدد";
+        const cost = parseFloat(r[6]) || 0;
+        const price = parseFloat(r[7]) || 0;
+        const bal = parseFloat(r[8]) || 0;
+        const lastPur = String(r[10] || "");
+        const lastSale = String(r[11] || "");
+        const branches = Array.isArray(r[12]) ? r[12] : [];
+        const purAge = daysAgo(lastPur);
+        const saleAge = daysAgo(lastSale);
+        const active = saleAge <= 60;
+        const dead = saleAge >= 120;
+        const margin = (price > 0 && cost > 0) ? ((price - cost) / price) * 100 : 0;
+
+        if (no) curBalMap[no] = (curBalMap[no] || 0) + bal;
+
+        let supObj = supMap.get(sup);
+        if (!supObj) {
+          supObj = { name: sup, items: 0, active: 0, dead: 0, costVal: 0, marginSum: 0, marginCnt: 0, minSaleAge: 9999, brQty: {} };
+          supMap.set(sup, supObj);
+        }
+        supObj.items++;
+        if (active) supObj.active++;
+        if (dead) supObj.dead++;
+        if (bal > 0 && cost > 0) supObj.costVal += bal * cost;
+        if (margin > 0) { supObj.marginSum += margin; supObj.marginCnt++; }
+        if (saleAge < supObj.minSaleAge) supObj.minSaleAge = saleAge;
+
+        const hasRetail = [];
+        for (const b of branches) {
+          if (!Array.isArray(b) || !b[0]) continue;
+          const bName = String(b[0]).trim();
+          const bQty = parseFloat(b[1]) || 0;
+          totalUnits += Math.max(0, bQty);
+          if (isWh(bName)) { whUnits += Math.max(0, bQty); continue; }
+          brSet.add(bName);
+          let st = brStats.get(bName);
+          if (!st) { st = { avail: 0, zero: 0, qty: 0 }; brStats.set(bName, st); }
+          st.qty += Math.max(0, bQty);
+          if (bQty > 0) { st.avail++; hasRetail.push(bName); supObj.brQty[bName] = (supObj.brQty[bName] || 0) + bQty; }
+          else st.zero++;
+        }
+
+        if (purAge <= 14 && newItems.length < 250) {
+          newItems.push({ no, name, hasRetail, purAge });
+        }
+      }
+
+      const retailBranches = Array.from(brSet);
+      const incompleteNew = newItems.filter(it => it.hasRetail.length < retailBranches.length);
+      const suppliers = Array.from(supMap.values()).map(s => {
+        const activePct = s.items ? (s.active / s.items) * 100 : 0;
+        const deadPct = s.items ? (s.dead / s.items) * 100 : 0;
+        const avgMargin = s.marginCnt ? s.marginSum / s.marginCnt : 0;
+        const grade = (activePct >= 45 && avgMargin >= 20) ? "A" : (activePct >= 18 ? "B" : "C");
+        let bestBr = "—", bestQ = -1;
+        for (const [bn, q] of Object.entries(s.brQty)) { if (q > bestQ) { bestQ = q; bestBr = bn; } }
+        return { ...s, activePct, deadPct, avgMargin, grade, bestBr };
+      });
+
+      const aSups = suppliers.filter(s => s.grade === "A");
+      const bSups = suppliers.filter(s => s.grade === "B");
+      const cSups = suppliers.filter(s => s.grade === "C");
+      const deadSups = suppliers.filter(s => s.items >= 5 && s.minSaleAge >= 120 && s.costVal > 0).sort((a,b) => b.costVal - a.costVal);
+      const whPct = totalUnits > 0 ? ((whUnits / totalUnits) * 100).toFixed(1) : "0.0";
+
+      document.getElementById("subStatus").textContent = `آخر تحديث: ${new Date().toLocaleTimeString("ar-SA")} • إجمالي ${fmtNum(rows.length)} صنف • مستودع الإدارة معزول عن مقارنة الفروع`;
+      document.getElementById("wbKpis").innerHTML = `
+        <div class="kpi" style="--accent:var(--blue);"><div class="label">إجمالي الأصناف المنشورة</div><div class="val">${fmtNum(rows.length)}</div><div class="meta">مربوطة مباشرة من السيرفر</div></div>
+        <div class="kpi" style="--accent:var(--teal);"><div class="label">حمل مستودع الإدارة</div><div class="val">${whPct}%</div><div class="meta">${fmtNum(whUnits)} قطعة في المستودع</div></div>
+        <div class="kpi" style="--accent:var(--green);"><div class="label">أصناف جديدة (14 يوم)</div><div class="val">${fmtNum(newItems.length)}</div><div class="meta warn">${fmtNum(incompleteNew.length)} لم تصل لكل الفروع</div></div>
+        <div class="kpi" style="--accent:var(--amber);"><div class="label">تجار الفئة A</div><div class="val">${fmtNum(aSups.length)}</div><div class="meta up">سريعي الدوران</div></div>
+        <div class="kpi" style="--accent:var(--red);"><div class="label">تجار النقد الميت (+120 يوم)</div><div class="val">${fmtNum(deadSups.length)}</div><div class="meta danger">بدون حركة بيع</div></div>`;
+
+      document.getElementById("wbBranches").innerHTML = retailBranches.slice(0, 6).map(bn => {
+        const st = brStats.get(bn) || { avail: 0, zero: 0, qty: 0 };
+        const tot = Math.max(1, st.avail + st.zero);
+        const pct = Math.round((st.avail / tot) * 100);
+        const col = pct >= 80 ? "#34d399" : (pct >= 60 ? "#38bdf8" : "#fbbf24");
+        return `<div class="branch-card">
+          <div class="branch-name"><span>${esc(bn)}</span><span class="num" style="color:${col};">${pct}%</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div>
+          <div class="b-stat"><span>متوفر</span><strong>${fmtNum(st.avail)}</strong></div>
+          <div class="b-stat"><span>نفذ</span><strong class="warn">${fmtNum(st.zero)}</strong></div>
+          <div class="b-stat"><span>إجمالي القطع</span><strong>${fmtNum(st.qty)}</strong></div>
+        </div>`;
+      }).join("") || '<div style="color:var(--muted);">لا توجد بيانات فروع</div>';
+
+      const totS = Math.max(1, suppliers.length);
+      const aPct = Math.round((aSups.length / totS) * 100);
+      const bPct = Math.round((bSups.length / totS) * 100);
+      const cPct = Math.max(0, 100 - aPct - bPct);
+      document.getElementById("wbAbcBars").innerHTML = `
+        <div class="abc-row"><div class="abc-top"><div><span class="abc-tag" style="background:rgba(52,211,153,0.18);color:var(--green);">A</span><strong>ممتاز — سريع الدوران</strong></div><span class="num up">${fmtNum(aSups.length)} تاجر (${aPct}%)</span></div><div class="bar-track" style="margin:0;"><div class="bar-fill" style="width:${aPct}%;background:var(--green);"></div></div></div>
+        <div class="abc-row"><div class="abc-top"><div><span class="abc-tag" style="background:rgba(56,189,248,0.18);color:var(--blue);">B</span><strong>متوسط — حركة مستقرة</strong></div><span class="num" style="color:var(--blue);">${fmtNum(bSups.length)} تاجر (${bPct}%)</span></div><div class="bar-track" style="margin:0;"><div class="bar-fill" style="width:${bPct}%;background:var(--blue);"></div></div></div>
+        <div class="abc-row"><div class="abc-top"><div><span class="abc-tag" style="background:rgba(248,113,113,0.18);color:var(--red);">C</span><strong>بطيء / راكد</strong></div><span class="num danger">${fmtNum(cSups.length)} تاجر (${cPct}%)</span></div><div class="bar-track" style="margin:0;"><div class="bar-fill" style="width:${cPct}%;background:var(--red);"></div></div></div>`;
+
+      document.getElementById("wbNewItemsBody").innerHTML = incompleteNew.slice(0, 6).map(it => {
+        const missing = retailBranches.filter(b => !it.hasRetail.includes(b));
+        return `<tr><td class="num">${esc(it.no)}</td><td>${esc(it.name.slice(0, 26))}</td><td>${esc(it.hasRetail.join("، ") || "الإدارة فقط")}</td><td class="warn">${esc(missing.join("، "))}</td></tr>`;
+      }).join("") || '<tr><td colspan="4" style="color:var(--muted);text-align:center;">لا توجد نواقص توزيع للأصناف الجديدة</td></tr>';
+
+      document.getElementById("wbDeadSupBody").innerHTML = deadSups.slice(0, 5).map(s => `
+        <tr><td>${esc(s.name.slice(0, 28))}</td><td class="num">${fmtNum(s.items)}</td><td class="danger">${fmtNum(s.minSaleAge)} يوم</td><td class="num">${fmtNum(s.costVal)} ر.س</td></tr>
+      `).join("") || '<tr><td colspan="4" style="color:var(--muted);text-align:center;">لا يوجد تجار نقد ميت حالياً</td></tr>';
+
+      document.getElementById("wbSupTableBody").innerHTML = [...suppliers].sort((a,b) => b.costVal - a.costVal).slice(0, 25).map(s => {
+        const cls = s.grade === "A" ? "up" : (s.grade === "B" ? "" : "danger");
+        return `<tr><td><strong class="${cls}">${s.grade}</strong></td><td>${esc(s.name)}</td><td class="num">${fmtNum(s.items)}</td><td>${s.deadPct.toFixed(0)}%</td><td>${s.avgMargin.toFixed(1)}%</td><td class="num">${fmtNum(s.costVal)} ر.س</td><td>${esc(s.bestBr)}</td></tr>`;
+      }).join("");
+
+      // Weekly movement snapshot (#23)
+      let snap = null;
+      try { snap = JSON.parse(localStorage.getItem(SNAP_KEY) || "null"); } catch (_) {}
+      if (!snap || !snap.map) {
+        snap = { ts: Date.now(), map: curBalMap };
+        try { localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); } catch (_) {}
+      }
+      document.getElementById("wbWeeklyMeta").textContent = `مقارنة بخط أساس ${new Date(snap.ts).toLocaleDateString("ar-SA")}`;
+      const diffs = [];
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const no = String(r[1] || r[0] || "");
+        if (!no || !(no in snap.map)) continue;
+        const prevB = Number(snap.map[no] || 0);
+        const curB = Number(r[8] || 0);
+        const delta = curB - prevB;
+        if (delta < 0) diffs.push({ no, name: String(r[2] || ""), prevB, curB, delta, sup: String(r[3] || "") });
+      }
+      diffs.sort((a,b) => a.delta - b.delta);
+      document.getElementById("wbWeeklyBody").innerHTML = diffs.slice(0, 20).map(d => `
+        <tr><td class="num">${esc(d.no)}</td><td>${esc(d.name.slice(0,32))}</td><td class="num">${fmtNum(d.prevB)}</td><td class="num">${fmtNum(d.curB)}</td><td class="num up">${fmtNum(d.delta)}</td><td>${esc(d.sup)}</td></tr>
+      `).join("") || '<tr><td colspan="6" style="color:var(--muted);text-align:center;">تم حفظ خط أساس الأسبوع الآن — ستظهر المقارنة مع التحديثات القادمة</td></tr>';
+
+      _wbAlerts = [
+        `إجمالي الأصناف المنشورة: ${fmtNum(rows.length)} صنف • حمل مستودع الإدارة: ${whPct}%`,
+        `أصناف جديدة آخر 14 يوم: ${fmtNum(newItems.length)} (${fmtNum(incompleteNew.length)} لم تصل لكل الفروع)`,
+        `تجار الفئة A: ${fmtNum(aSups.length)} تاجر • تجار النقد الميت (+120 يوم): ${fmtNum(deadSups.length)} تاجر`
+      ];
+    }
+
+    async function loadLiveWallboard() {
+      const errBox = document.getElementById("wbErrorBox");
+      try {
+        errBox.style.display = "none";
+        const rows = await fetchRawInventory();
+        renderWallboard(rows);
+      } catch (e) {
+        errBox.style.display = "block";
+        errBox.textContent = "⚠️ " + (e.message || "تعذر تحميل البيانات المباشرة");
+        document.getElementById("subStatus").textContent = "⚠️ لم يتم تحميل البيانات";
+      }
+    }
+
+    loadLiveWallboard();
+    setInterval(loadLiveWallboard, 300000);
+    setInterval(() => {
+      const el = document.getElementById("tickerText");
+      if (!el || !_wbAlerts.length) return;
+      el.style.opacity = "0";
+      setTimeout(() => {
+        _wbAlertIdx = (_wbAlertIdx + 1) % _wbAlerts.length;
+        el.textContent = _wbAlerts[_wbAlertIdx];
+        el.style.opacity = "1";
+      }, 300);
+    }, 5500);
+  </script>
+</body>
+</html>

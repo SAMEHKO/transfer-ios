@@ -908,7 +908,8 @@ const STATIC_DOCS_ASSETS = {
   "/apple-touch-icon.png": { path: "docs/apple-touch-icon.png", type: "image/png" },
   "/admin.html": { path: "docs/admin.html", type: "text/html; charset=utf-8" },
   "/manifest-admin.json": { path: "docs/manifest-admin.json", type: "application/json; charset=utf-8" },
-  "/admin-icon.png": { path: "docs/admin-icon.png", type: "image/png" }
+  "/admin-icon.png": { path: "docs/admin-icon.png", type: "image/png" },
+  "/wallboard.html": { path: "docs/wallboard.html", type: "text/html; charset=utf-8" }
 };
 
 
