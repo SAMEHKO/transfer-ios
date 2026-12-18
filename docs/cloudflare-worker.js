@@ -192,8 +192,8 @@ async function mergeBatchesToGzipBase64(env, batches, preloadedMap = {}) {
 
 
 const DELTA_MANIFEST_KEY = "_system/inventory_deltas.json";
-const MAX_DELTA_CHUNKS = 40;
-const DELTA_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+const MAX_DELTA_CHUNKS = 10;
+const DELTA_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 async function readDeltaManifest(env) {
   if (!hasR2(env)) return { latestSeq: 0, minSeq: 0, baseSeq: 0, chunks: [] };
@@ -1028,6 +1028,49 @@ function sanitizePcHwListForClient(cfg) {
       requestedAt: x.requestedAt || 0
     }))
   };
+}
+
+
+// Auto-compact & deduplicate delta chunks so only the latest row per item is kept (prevents R2 bloat)
+async function maybeCompactDeltaChunks(env, kept, toDelete, seq, now, rawLabel) {
+  if (!hasR2(env) || !Array.isArray(kept) || kept.length < 5) {
+    return { kept, toDelete, didCompact: false };
+  }
+  try {
+    const mergedMap = new Map();
+    for (const c of kept) {
+      if (!c || !c.fileName) continue;
+      const obj = await env.R2.get(c.fileName).catch(() => null);
+      if (!obj) continue;
+      const arr = await gunzipToJson(new Uint8Array(await obj.arrayBuffer())).catch(() => []);
+      if (!Array.isArray(arr)) continue;
+      for (const row of arr) {
+        if (!Array.isArray(row)) continue;
+        const itemNo = String(row[1] || "").trim().toLowerCase();
+        const firstBc = String(row[0] || "").split(/[,;\s]+/)[0].trim().toLowerCase();
+        const key = itemNo || firstBc;
+        if (!key) continue;
+        mergedMap.set(key, row); // latest chunk overwrites older version of same item
+      }
+    }
+    if (mergedMap.size === 0) return { kept, toDelete, didCompact: false };
+    const compactedRows = Array.from(mergedMap.values());
+    const gzB64 = await gzipJsonToBase64(compactedRows);
+    const compactFile = `inventory_deltas/delta_compact_${seq}.json.gz`;
+    await env.R2.put(compactFile, base64ToBytes(gzB64), {
+      httpMetadata: { contentType: "application/gzip" }
+    });
+    for (const c of kept) {
+      if (c && c.fileName && c.fileName !== compactFile) toDelete.push(c.fileName);
+    }
+    return {
+      kept: [{ seq, ts: now, count: compactedRows.length, fileName: compactFile, label: `مدمج تفاضلي • ${rawLabel}` }],
+      toDelete,
+      didCompact: true
+    };
+  } catch (_) {
+    return { kept, toDelete, didCompact: false };
+  }
 }
 
 export default {
@@ -3766,12 +3809,15 @@ export default {
           const removed = kept.shift();
           if (removed?.fileName) toDelete.push(removed.fileName);
         }
-        for (const fn of toDelete) {
+        const _cmp = await maybeCompactDeltaChunks(env, kept, toDelete, seq, now, rawLabel);
+        const finalKept = _cmp.kept;
+        const finalToDelete = _cmp.toDelete;
+        for (const fn of finalToDelete) {
           await env.R2.delete(fn).catch(() => {});
         }
-        const minSeq = kept.length > 0 ? Math.max(manifest.minSeq || 0, kept[0].seq - 1) : seq;
+        const minSeq = finalKept.length > 0 ? Math.max(manifest.minSeq || 0, finalKept[0].seq - 1) : seq;
         const baseSeq = Number(manifest.baseSeq || 0);
-        await writeDeltaManifest(env, { latestSeq: seq, minSeq, baseSeq, chunks: kept });
+        await writeDeltaManifest(env, { latestSeq: seq, minSeq, baseSeq, chunks: finalKept });
         latestSeq = seq;
         try {
           const parsedDelta = await gunzipToJson(base64ToBytes(gzipB64)).catch(() => []);

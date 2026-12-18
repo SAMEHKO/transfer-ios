@@ -792,7 +792,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
       <button class="btn" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; font-size:12.5px; border-radius:999px;" onclick="loadInventoryFromR2(true)">🔄 تحديث</button>
       <button id="topDotsBtn" class="btn btn-ghost" style="padding:6px 12px; font-size:17px; line-height:1; border-radius:999px;" onclick="toggleDotsMenu(event)" title="المزيد">⋮</button>
       <div id="topDotsMenu" class="dots-menu hidden">
-        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v280)</button>
+        <button class="dots-item" onclick="closeDotsMenu(); hardRefreshPage()">🔄 تحديث الصفحة (v281)</button>
         <a href="vouchers.html" target="_blank" class="dots-item" onclick="closeDotsMenu()">🖨️ الطباعة والواتس</a>
         <button id="installPwaBtn" class="dots-item hidden" onclick="closeDotsMenu(); installWindowsApp()">💻 تثبيت كبرنامج ويندوز</button>
         <button class="dots-item" onclick="closeDotsMenu(); openView('viewSecurity')">🛡️ الأمان والقفل التلقائي</button>
@@ -3289,8 +3289,11 @@ function filterCompactChangedAgainstRam(compact) {
       mergedBr,
       String(r[13] || prev.supplierCode || "").trim()
     ];
-    const prevSig = `${mergeUniqueBarcodes(prev.barcode || "", "")}|${prev.name || ""}|${Number(prev.cost || 0)}|${Number(prev.price || 0)}|${Number(prev.balance || 0)}|${JSON.stringify(mergeBranchMovements(prev.branches || [], []))}`;
-    const newSig = `${mergedBc}|${mergedRow[2]}|${parseFloat(mergedRow[6]) || 0}|${parseFloat(mergedRow[7]) || 0}|${parseFloat(mergedRow[8]) || 0}|${JSON.stringify(mergedBr)}`;
+    const _normTxt = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const _normNum = (v) => { const n = parseFloat(v); return isFinite(n) ? n.toFixed(2) : "0.00"; };
+    const _normBr = (arr) => (Array.isArray(arr) ? arr : []).filter(b => b && b[0]).map(b => `${_normTxt(b[0])}:${_normNum(b[1])}`).sort().join(";");
+    const prevSig = `${_normTxt(mergeUniqueBarcodes(prev.barcode || "", ""))}|${_normTxt(prev.name)}|${_normNum(prev.cost)}|${_normNum(prev.price)}|${_normNum(prev.balance)}|${_normBr(mergeBranchMovements(prev.branches || [], []))}`;
+    const newSig = `${_normTxt(mergedBc)}|${_normTxt(mergedRow[2])}|${_normNum(mergedRow[6])}|${_normNum(mergedRow[7])}|${_normNum(mergedRow[8])}|${_normBr(mergedBr)}`;
     if (prevSig !== newSig) changed.push(mergedRow);
   }
   return changed;
@@ -4049,7 +4052,7 @@ document.addEventListener("DOMContentLoaded", syncAdmInfosoftDock);
 setInterval(syncAdmInfosoftDock, 1200);
 
 
-// === SMART REPORTS & ARCHIVE SUITE (v280) ===
+// === SMART REPORTS & ARCHIVE SUITE (v281) ===
 let ccExportRows = [], brExportRows = [], srExportRows = [], idExportRows = [], mdExportRows = [], ssExportRows = [];
 let _idLastTab = "added";
 
