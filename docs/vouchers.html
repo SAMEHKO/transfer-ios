@@ -2419,8 +2419,8 @@ document.addEventListener("keydown", function (ev) {
 });
 
 function setTab(tab) {
-  const isPopupTab = Object.prototype.hasOwnProperty.call(_spTitles, tab);
-  if (!isPopupTab && (tab === "active" || tab === "archive" || tab === "search")) {
+  const isPopupTab = (tab === "priceReview" || tab === "priceDiff" || tab === "sendMobile");
+  if (!isPopupTab && (tab === "active" || tab === "archive" || tab === "search" || tab === "quick" || tab === "sheets")) {
     _spLastBaseTab = tab;
     _spReturnAll();
     const spm = document.getElementById("sectionPopupModal");
@@ -2471,9 +2471,7 @@ function setTab(tab) {
   if (tab === "priceDiff") initPriceDiffPanel();
   if (tab === "barcode") { loadBarcodeInventory(false); renderBarcodePreview(); }
   if (isPopupTab) {
-    if (tab === "quick") _spMountIntoPopup(_spTitles.quick, ["quickFilterBar", "cardsGrid"]);
-    else if (tab === "sheets") _spMountIntoPopup(_spTitles.sheets, ["sheetsFilterBar", "cardsGrid"]);
-    else if (tab === "priceReview") _spMountIntoPopup(_spTitles.priceReview, ["priceReviewPanel"]);
+    if (tab === "priceReview") _spMountIntoPopup(_spTitles.priceReview, ["priceReviewPanel"]);
     else if (tab === "priceDiff") _spMountIntoPopup(_spTitles.priceDiff, ["priceDiffPanel"]);
     else if (tab === "sendMobile") _spMountIntoPopup(_spTitles.sendMobile, ["sendMobilePanel"]);
   }
@@ -6037,14 +6035,16 @@ function _bindVWinDrag(winId) {
 const _origSetTab = setTab;
 setTab = function(tab) {
   const isGridTab = (tab === "active" || tab === "archive" || tab === "search" || tab === "quick" || tab === "sheets");
-  _vMountGridIntoPopup(isGridTab);
   if (isGridTab) _vMinMap.delete("grid");
   if (tab === "priceDiff") _vMinMap.delete("priceDiffPanel");
   if (tab === "sendMobile") _vMinMap.delete("sendMobilePanel");
   if (tab === "priceReview") _vMinMap.delete("priceReviewPanel");
   _origSetTab(tab);
-  const gridBar = document.getElementById("vGridCloseBar");
-  if (gridBar) gridBar.style.display = "flex";
+  _vMountGridIntoPopup(isGridTab);
+  if (isGridTab) {
+    const gBar = document.getElementById("vGridCloseBar");
+    if (gBar) gBar.style.display = "flex";
+  }
   renderVMinCornerBar();
 };
 
