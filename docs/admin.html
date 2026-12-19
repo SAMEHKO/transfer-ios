@@ -755,11 +755,19 @@ body.adm-has-dock { padding-bottom: 62px !important; }
   border-color: #fff;
 }
 .vp-win-btn.close-x {
-  font-size: 17px;
-}
-.vp-win-btn.close-x:hover {
+  width: 34px;
+  height: 26px;
+  font-size: 20px;
+  font-weight: 900;
   background: #dc2626;
   border-color: #fca5a5;
+  color: #fff;
+  margin-inline-start: 6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+.vp-win-btn.close-x:hover {
+  background: #b91c1c;
+  border-color: #fff;
 }
 .vp-win-body {
   flex: 1 1 auto;
@@ -6379,24 +6387,12 @@ function renderVpMinimizedBar() {
     chip.title = "استعادة النافذة";
     const lbl = document.createElement("span");
     lbl.textContent = _VP_TITLES[id] || "نافذة";
-    const xBtn = document.createElement("span");
-    xBtn.className = "min-x";
-    xBtn.textContent = "×";
-    xBtn.title = "إغلاق النافذة";
-    xBtn.addEventListener("click", ev => {
-      ev.stopPropagation();
-      _vpMinimizedIds.delete(id);
-      const pane = document.getElementById(id);
-      if (pane) pane.classList.add("hidden");
-      renderVpMinimizedBar();
-    });
     chip.addEventListener("click", () => {
       _vpMinimizedIds.delete(id);
       openView(id);
       renderVpMinimizedBar();
     });
     chip.appendChild(lbl);
-    chip.appendChild(xBtn);
     bar.appendChild(chip);
   });
   bar.classList.toggle("has-items", _vpMinimizedIds.size > 0);

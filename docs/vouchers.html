@@ -896,8 +896,18 @@ body::before {
   transition: background 0.14s, border-color 0.14s;
 }
 .vp-win-btn:hover { background: rgba(255, 255, 255, 0.32); border-color: #fff; }
-.vp-win-btn.close-x { font-size: 17px; }
-.vp-win-btn.close-x:hover { background: #dc2626; border-color: #fca5a5; }
+.vp-win-btn.close-x {
+  width: 34px;
+  height: 26px;
+  font-size: 20px;
+  font-weight: 900;
+  background: #dc2626;
+  border-color: #fca5a5;
+  color: #fff;
+  margin-inline-start: 6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+.vp-win-btn.close-x:hover { background: #b91c1c; border-color: #fff; }
 
 /* Hide duplicate inner title bar when mounted inside #sectionPopupBody */
 #sectionPopupBody > * > .vp-close-bar { display: none !important; }
@@ -5933,22 +5943,6 @@ function renderVMinCornerBar() {
     rBtn.className = "mc-btn";
     rBtn.textContent = "❐";
     rBtn.title = "استعادة";
-    const xBtn = document.createElement("span");
-    xBtn.className = "mc-btn mc-x";
-    xBtn.textContent = "×";
-    xBtn.title = "إغلاق";
-    xBtn.addEventListener("click", ev => {
-      ev.stopPropagation();
-      _vMinMap.delete(key);
-      if (key === "addVoucherModal") closeAddVoucherModal();
-      else if (key === "titleLabelModal") closeTitleLabelModal();
-      else if (key === "bcPrintModal") closeBarcodeModal();
-      else if (key === "sectionPopupModal") closeSectionPopup();
-      else if (key === "grid" || key === "priceDiffPanel" || key === "sendMobilePanel" || key === "priceReviewPanel") {
-        if (activeTab === meta.tab) setTab("home");
-      }
-      renderVMinCornerBar();
-    });
     chip.addEventListener("click", () => {
       _vMinMap.delete(key);
       if (key === "addVoucherModal") {
@@ -5970,7 +5964,6 @@ function renderVMinCornerBar() {
     });
     chip.appendChild(lbl);
     chip.appendChild(rBtn);
-    chip.appendChild(xBtn);
     bar.appendChild(chip);
   });
   bar.classList.toggle("has-items", _vMinMap.size > 0);
