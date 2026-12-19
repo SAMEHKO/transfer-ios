@@ -837,6 +837,39 @@ body::before {
   border-color: #fca5a5;
 }
 
+
+#vBlankHome {
+  width: 100%;
+  min-height: calc(100vh - 230px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  box-sizing: border-box;
+  user-select: none;
+}
+#vBlankHome img {
+  width: 115px;
+  height: auto;
+  opacity: 0.2;
+  margin-bottom: 12px;
+  pointer-events: none;
+}
+#vBlankHome .v-blank-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #475569;
+  opacity: 0.72;
+}
+#vBlankHome .v-blank-sub {
+  font-size: 12.5px;
+  color: #64748b;
+  margin-top: 4px;
+  opacity: 0.75;
+}
+
 </style>
 </head>
 <body>
@@ -1104,7 +1137,8 @@ body::before {
       <button id="tabSendMobile" class="tab-btn" onclick="setTab('sendMobile')">إرسال للجوال (<span id="cntPcPdfs">0</span>)</button>
     </div>
 
-    <div id="activeFilterBar" class="filter-bar" style="display:flex; justify-content:space-between;">
+    <div id="vGridCloseBar" class="vp-close-bar" style="display:none;"><span id="vGridCloseTitle" class="vp-close-title">القائمة</span><button type="button" class="vp-close-btn" title="إغلاق القائمة والعودة لشاشة البداية (Esc)" aria-label="إغلاق" onclick="setTab('home')">×</button></div>
+    <div id="activeFilterBar" class="filter-bar" style="display:none; justify-content:space-between;">
       <span>📋 السندات الحالية — يمكنك الإضافة أو الطباعة أو نقل الكشف للأرشيف</span>
       <button class="btn-red" onclick="archiveAllActiveVouchers()">🧹 حذف التقرير الحالي وبدء جديد (حفظ بالأرشيف)</button>
     </div>
@@ -1144,7 +1178,7 @@ body::before {
 
     <!-- === PRICE DIFFERENCE FOR MERCHANT PANEL (v248) === -->
     <div id="priceDiffPanel" style="display:none; background:#f4f3ee; border:1px solid #003399; border-radius:2px; padding:14px; margin-bottom:14px;">
-      <div class="vp-close-bar"><span class="vp-close-title">فروق الأسعار</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('active')">×</button></div>
+      <div class="vp-close-bar"><span class="vp-close-title">فروق الأسعار</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('home')">×</button></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid #c5c0ae; padding-bottom:8px; margin-bottom:10px;">
         <h3 style="margin:0; font-size:15px; color:#0a246a;">فرق سعر للتاجر (مرتبط بالحساب الحالي فقط)</h3>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -1407,7 +1441,7 @@ body::before {
 </div>
 
 <div id="sendMobilePanel" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:16px; margin-bottom:14px;">
-      <div class="vp-close-bar"><span class="vp-close-title">إرسال للجوال / التقاط PDF</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('active')">×</button></div>
+      <div class="vp-close-bar"><span class="vp-close-title">إرسال للجوال / التقاط PDF</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('home')">×</button></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <div>
           <h3 style="margin:0; color:#0f2942;">📤 التقاط الملفات من الحاسوب وإرسالها لبريد الجوال (PDF / صور / إكسل / APK)</h3>
@@ -1444,7 +1478,7 @@ body::before {
     </div>
 
     <div id="priceReviewPanel" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:16px; margin-bottom:14px;">
-      <div class="vp-close-bar"><span class="vp-close-title">مراجعة الأسعار</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('active')">×</button></div>
+      <div class="vp-close-bar"><span class="vp-close-title">مراجعة الأسعار</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('home')">×</button></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
         <h3 style="margin:0; color:#0f2942;">📊 مراجعة الأسعار (لصق مباشر من Excel)</h3>
         <div style="display:flex; gap:7px; flex-wrap:wrap;">
@@ -1511,7 +1545,8 @@ body::before {
       </div>
     </div>
 
-    <div id="cardsGrid" class="grid-cards"></div>
+    <div id="cardsGrid" class="grid-cards" style="display:none;"></div>
+    <div id="vBlankHome" aria-label="شاشة البداية"><img src="logo_watermark.png" alt="مراكز السعر المنافس" /><div class="v-blank-title">مراكز السعر المنافس — الطابعة والسندات</div><div class="v-blank-sub">اختر أي قائمة من الأعلى للبدء</div></div>
       </div>
     </div>
   </div>
@@ -1899,6 +1934,7 @@ function completeVouchPcLogin(token, role, ownerId, hasLockPass) {
   document.getElementById("mainSection").style.display = "block";
   startVouchIdleLoop();
   startVouchSessionHeartbeat();
+  setTab("home");
   refreshAll(true);
   if (!hasLockPass || !localStorage.getItem("vouch_session_lock_hash")) {
     localStorage.removeItem("vouch_has_lock_pass");
@@ -1958,6 +1994,7 @@ async function init() {
     document.getElementById("mainSection").style.display = "block";
     startVouchIdleLoop();
     startVouchSessionHeartbeat();
+    setTab("home");
     refreshAll();
     const hasLockHash = localStorage.getItem("vouch_session_lock_hash") || "";
     if (!hasLockHash) {
@@ -2019,8 +2056,7 @@ function closeSectionPopup() {
   const modal = document.getElementById("sectionPopupModal");
   if (modal) modal.style.display = "none";
   _spReturnAll();
-  const back = (_spLastBaseTab === "archive" || _spLastBaseTab === "search") ? _spLastBaseTab : "active";
-  setTab(back);
+  setTab("home");
 }
 document.addEventListener("keydown", function (ev) {
   if (ev.key !== "Escape") return;
@@ -2066,7 +2102,16 @@ function setTab(tab) {
   if (bPanel) bPanel.style.display = tab === "barcode" ? "block" : "none";
   const sPanel = document.getElementById("sendMobilePanel");
   if (sPanel) sPanel.style.display = tab === "sendMobile" ? "block" : "none";
-  const hideGrid = (tab === "priceReview" || tab === "priceDiff" || tab === "barcode" || tab === "sendMobile");
+  const isHome = (tab === "home");
+  const isGridTab = (tab === "active" || tab === "archive" || tab === "search" || tab === "quick" || tab === "sheets");
+  const gridBar = document.getElementById("vGridCloseBar");
+  const gridTitle = document.getElementById("vGridCloseTitle");
+  const gridTitles = { active: "السندات النشطة", archive: "الأرشيف", search: "البحث", quick: "الطباعة السريعة", sheets: "أوراق التحويل" };
+  if (gridBar) gridBar.style.display = isGridTab ? "flex" : "none";
+  if (gridTitle && isGridTab) gridTitle.textContent = gridTitles[tab] || "القائمة";
+  const blankEl = document.getElementById("vBlankHome");
+  if (blankEl) blankEl.style.display = isHome ? "flex" : "none";
+  const hideGrid = isHome || (tab === "priceReview" || tab === "priceDiff" || tab === "barcode" || tab === "sendMobile");
   document.getElementById("cardsGrid").style.display = hideGrid ? "none" : "grid";
   if (tab === "priceReview") {
     if ((!bcInventoryCache || !bcInventoryCache.length) && typeof loadBarcodeInventory === "function") {
@@ -5486,6 +5531,17 @@ async function bootstrapFirstPcHw() {
   }
 }
 document.addEventListener("DOMContentLoaded", () => { setTimeout(() => verifyPcHwGate(false), 120); });
+
+
+document.addEventListener("keydown", function(ev) {
+  if (ev.key !== "Escape") return;
+  const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : "";
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  const openModal = ["sectionPopupModal", "addVoucherModal", "bcPrintModal", "dailySummaryModal", "titleLabelModal", "pdAddItemModal", "confirmActionModal", "vouchAlertModal"]
+    .some(id => { const el = document.getElementById(id); return el && el.style.display && el.style.display !== "none"; });
+  if (openModal) return;
+  if (typeof activeTab !== "undefined" && activeTab !== "home") setTab("home");
+});
 
 </script>
 
