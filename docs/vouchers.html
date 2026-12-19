@@ -791,6 +791,52 @@ body::before {
   #vSidePanel, #vSidePanel.collapsed { width: 100%; min-width: 0; }
 }
 
+
+/* ===== Unified View-Pane Close (X) Bar — Matching admin.html (v299) ===== */
+.vp-close-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: linear-gradient(180deg, #2c5d82 0%, #1e4260 100%);
+  color: #fff;
+  padding: 6px 10px 6px 6px;
+  border-radius: 6px 6px 0 0;
+  margin-bottom: 8px;
+  box-shadow: 0 2px 6px rgba(15, 41, 66, 0.14);
+  user-select: none;
+}
+.vp-close-title {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vp-close-btn {
+  width: 28px;
+  height: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  transition: background 0.15s, border-color 0.15s;
+}
+.vp-close-btn:hover {
+  background: #dc2626;
+  border-color: #fca5a5;
+}
+
 </style>
 </head>
 <body>
@@ -841,7 +887,7 @@ body::before {
   <div class="lock-card" style="text-align:right;flex:1 1 400px;max-width:480px;max-height:92vh;overflow-y:auto;margin:0;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
       <h3 id="vAddModalTitle" style="margin:0;color:#0f2942;">➕ إضافة سند جديد (تجريبي)</h3>
-      <button type="button" onclick="closeAddVoucherModal()" style="background:#e2e8f0;color:#0f172a;border:0;border-radius:8px;padding:4px 10px;font-weight:800;cursor:pointer;">✕</button>
+      <button type="button" class="vp-close-btn" style="background:#334155;" title="إغلاق" aria-label="إغلاق" onclick="closeAddVoucherModal()">×</button>
     </div>
 
     <label class="v-field-lbl">رقم السند (من إنفوسوفت) *</label>
@@ -1098,6 +1144,7 @@ body::before {
 
     <!-- === PRICE DIFFERENCE FOR MERCHANT PANEL (v248) === -->
     <div id="priceDiffPanel" style="display:none; background:#f4f3ee; border:1px solid #003399; border-radius:2px; padding:14px; margin-bottom:14px;">
+      <div class="vp-close-bar"><span class="vp-close-title">فروق الأسعار</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('active')">×</button></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid #c5c0ae; padding-bottom:8px; margin-bottom:10px;">
         <h3 style="margin:0; font-size:15px; color:#0a246a;">فرق سعر للتاجر (مرتبط بالحساب الحالي فقط)</h3>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -1179,7 +1226,7 @@ body::before {
       <div class="lock-card" style="max-width:440px; text-align:right; background:#f4f3ee; border:2px solid #003399; border-radius:2px;">
         <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #c5c0ae; padding-bottom:8px; margin-bottom:10px;">
           <h3 style="margin:0; font-size:15px; color:#0a246a;">إضافة صنف — فرق سعر</h3>
-          <button type="button" class="btn-light" style="padding:3px 10px; font-size:12px;" onclick="closePdAddItemModal()">إغلاق</button>
+          <button type="button" class="vp-close-btn" style="background:#334155;" title="إغلاق" aria-label="إغلاق" onclick="closePdAddItemModal()">×</button>
         </div>
         <div style="display:flex; flex-direction:column; gap:8px;">
           <div>
@@ -1222,7 +1269,7 @@ body::before {
   <div style="width:100%; max-width:600px; max-height:95vh; overflow-y:auto; background:#f4f3ee; border:2px solid #003399; box-shadow:0 10px 30px rgba(0,0,0,0.45); font-family:Tahoma,Arial,sans-serif;">
     <div style="background:linear-gradient(90deg,#0a246a,#2c5d82); color:#fff; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
       <span style="font-size:13.5px; font-weight:800;">طباعة الباركود (قائمة سريعة + ربط الطابعة)</span>
-      <button type="button" onclick="closeBarcodeModal()" style="background:#c00; color:#fff; border:1px solid #fff; width:24px; height:24px; font-weight:900; font-size:13px; line-height:1; cursor:pointer; padding:0;">×</button>
+      <button type="button" class="vp-close-btn" title="إغلاق" aria-label="إغلاق" onclick="closeBarcodeModal()">×</button>
     </div>
 
     <div style="padding:10px 12px; display:flex; flex-direction:column; gap:8px;">
@@ -1360,6 +1407,7 @@ body::before {
 </div>
 
 <div id="sendMobilePanel" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:16px; margin-bottom:14px;">
+      <div class="vp-close-bar"><span class="vp-close-title">إرسال للجوال / التقاط PDF</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('active')">×</button></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <div>
           <h3 style="margin:0; color:#0f2942;">📤 التقاط الملفات من الحاسوب وإرسالها لبريد الجوال (PDF / صور / إكسل / APK)</h3>
@@ -1396,6 +1444,7 @@ body::before {
     </div>
 
     <div id="priceReviewPanel" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:16px; margin-bottom:14px;">
+      <div class="vp-close-bar"><span class="vp-close-title">مراجعة الأسعار</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('active')">×</button></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
         <h3 style="margin:0; color:#0f2942;">📊 مراجعة الأسعار (لصق مباشر من Excel)</h3>
         <div style="display:flex; gap:7px; flex-wrap:wrap;">
@@ -5452,7 +5501,7 @@ document.addEventListener("DOMContentLoaded", () => { setTimeout(() => verifyPcH
   <div class="lock-card" style="max-width:720px;text-align:right;max-height:90vh;overflow-y:auto;">
     <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #cbd5e1;padding-bottom:8px;margin-bottom:10px;">
       <h3 id="dailySummaryTitle" style="margin:0;color:#0f2942;font-size:16px;">الملخص اليومي للمشرف</h3>
-      <button type="button" class="btn-light" style="padding:4px 10px;font-size:12px;" onclick="closeDailySummaryModal()">إغلاق</button>
+      <button type="button" class="vp-close-btn" style="background:#334155;" title="إغلاق" aria-label="إغلاق" onclick="closeDailySummaryModal()">×</button>
     </div>
     <div id="dailySummaryContent"></div>
     <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end;">
@@ -5534,7 +5583,7 @@ document.addEventListener("DOMContentLoaded", () => { setTimeout(() => verifyPcH
   <div style="width:100%; max-width:520px; max-height:95vh; overflow-y:auto; background:#f4f3ee; border:2px solid #003399; box-shadow:0 10px 30px rgba(0,0,0,0.45); font-family:Tahoma,Arial,sans-serif; direction:rtl;">
     <div style="background:linear-gradient(90deg,#0a246a,#2c5d82); color:#fff; padding:8px 12px; display:flex; align-items:center; justify-content:space-between;">
       <span style="font-size:13px; font-weight:800;">طباعة عنوان على طابعة Zebra (FORMAT1 • 38×28 ملم)</span>
-      <button type="button" onclick="closeTitleLabelModal()" style="background:#b83232; color:#fff; border:1px solid #fff; padding:2px 9px; font-size:12px; font-weight:800; cursor:pointer;">✕</button>
+      <button type="button" class="vp-close-btn" title="إغلاق" aria-label="إغلاق" onclick="closeTitleLabelModal()">×</button>
     </div>
     <div style="padding:12px;">
       <label style="font-size:11.5px; font-weight:800; color:#0f2942; display:block; margin-bottom:4px;">اكتب العنوان أو النص المطلوب طباعته:</label>
@@ -5588,9 +5637,9 @@ document.addEventListener("DOMContentLoaded", () => { setTimeout(() => verifyPcH
 
 <div id="sectionPopupModal" class="lock-overlay" style="display:none; z-index:9200; align-items:center; justify-content:center; padding:14px; background:rgba(15,41,66,0.32);" onclick="if(event.target===this) closeSectionPopup()">
   <div style="width:95%; max-width:900px; max-height:85vh; display:flex; flex-direction:column; background:#ffffff; border:2px solid #7aa6d8; box-shadow:0 0 0 3px #c2d7ef, 0 14px 36px rgba(15,41,66,0.28); border-radius:6px; overflow:hidden; direction:rtl; font-family:Tahoma,Arial,sans-serif;">
-    <div style="background:linear-gradient(180deg,#e8f1fb 0%,#c8dcf3 100%); color:#0f2942; border-bottom:1px solid #7aa6d8; padding:8px 14px; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
-      <span id="sectionPopupTitle" style="font-size:14px; font-weight:800;">نافذة</span>
-      <button type="button" onclick="closeSectionPopup()" style="background:#b83232; color:#fff; border:1px solid #7f1d1d; padding:3px 12px; font-size:12px; font-weight:800; border-radius:4px; cursor:pointer;">✕ إغلاق</button>
+    <div class="vp-close-bar" style="border-radius:0; margin-bottom:0; flex-shrink:0;">
+      <span id="sectionPopupTitle" class="vp-close-title">نافذة</span>
+      <button type="button" class="vp-close-btn" title="إغلاق (Esc)" aria-label="إغلاق" onclick="closeSectionPopup()">×</button>
     </div>
     <div id="sectionPopupBody" style="padding:12px 14px; overflow-y:auto; flex:1; background:#f8fbff;"></div>
   </div>
