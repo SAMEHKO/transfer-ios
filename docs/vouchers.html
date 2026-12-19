@@ -1404,7 +1404,7 @@ body::before {
             </button>
             <div id="vGrpMain" class="v-sb-items">
               <button type="button" class="v-sb-item" onclick="openAddVoucherModal()"><span>إضافة سند جديد</span><span class="v-sb-cnt">F2</span></button>
-              <button type="button" class="v-sb-item active" data-vs-tab="active" onclick="setTab('active')"><span>الحالي</span><span class="v-sb-cnt" id="vsCntActive">0</span></button>
+              <button type="button" class="v-sb-item active" data-vs-tab="active" onclick="setTab('active')"><span>سندات بدون طباعة أو أرشفة</span><span class="v-sb-cnt" id="vsCntActive">0</span></button>
               <button type="button" class="v-sb-item" data-vs-tab="archive" onclick="setTab('archive')"><span>الأرشيف</span><span class="v-sb-cnt" id="vsCntArchive">0</span></button>
               <button type="button" class="v-sb-item" data-vs-tab="search" onclick="setTab('search')"><span>بحث</span></button>
               <button type="button" class="v-sb-item" id="vsDailySummaryBtn" style="display:none;" onclick="openDailySummaryModal()"><span>الملخص اليومي</span></button>
@@ -1478,9 +1478,14 @@ body::before {
       </div>
       <div id="vGridPopupBody"></div>
     </div>
-    <div id="activeFilterBar" class="filter-bar" style="display:none; justify-content:space-between;">
-      <span>📋 السندات الحالية — يمكنك الإضافة أو الطباعة أو نقل الكشف للأرشيف</span>
-      <button class="btn-red" onclick="archiveAllActiveVouchers()">🧹 حذف التقرير الحالي وبدء جديد (حفظ بالأرشيف)</button>
+    <div id="activeFilterBar" class="filter-bar" style="display:none; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
+      <span>📋 سندات بدون طباعة أو أرشفة</span>
+      <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+        <button type="button" class="btn-green" onclick="printAll()" style="padding:6px 12px; font-size:12px;">🖨️ طباعة A4</button>
+        <button type="button" class="btn-light" onclick="exportVouchersExcel()" style="padding:6px 12px; font-size:12px; border-color:#15803d; color:#166534; font-weight:800;">📊 Excel</button>
+        <button type="button" class="btn-light" onclick="printFinalReport()" style="padding:6px 12px; font-size:12px; border-color:#334155; color:#0f2942; font-weight:800;">📄 التقرير</button>
+        <button type="button" class="btn-red" onclick="archiveAllActiveVouchers()">🧹 حذف التقرير الحالي وبدء جديد (حفظ بالأرشيف)</button>
+      </div>
     </div>
 
     <div id="archiveFilterBar" class="filter-bar" style="display:none;">
@@ -2450,7 +2455,7 @@ function setTab(tab) {
   const isGridTab = (tab === "active" || tab === "archive" || tab === "search" || tab === "quick" || tab === "sheets");
   const gridBar = document.getElementById("vGridCloseBar");
   const gridTitle = document.getElementById("vGridCloseTitle");
-  const gridTitles = { active: "السندات النشطة", archive: "الأرشيف", search: "البحث", quick: "الطباعة السريعة", sheets: "أوراق التحويل" };
+  const gridTitles = { active: "سندات بدون طباعة أو أرشفة", archive: "الأرشيف", search: "البحث", quick: "الطباعة السريعة", sheets: "أوراق التحويل" };
   if (gridBar) gridBar.style.display = isGridTab ? "flex" : "none";
   if (gridTitle && isGridTab) gridTitle.textContent = gridTitles[tab] || "القائمة";
   const blankEl = document.getElementById("vBlankHome");
@@ -6155,9 +6160,9 @@ function _bindVDialogDrag(overlayId) {
     <span>الملخص</span>
   </button>
   <div class="is-dock-sep"></div>
-  <button type="button" class="is-dock-btn active" data-dock="active" onclick="setTab('active')" title="السندات الحالية"><span class="dock-badge" id="dockCntActive">0</span>
+  <button type="button" class="is-dock-btn active" data-dock="active" onclick="setTab('active')" title="سندات بدون طباعة أو أرشفة"><span class="dock-badge" id="dockCntActive">0</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="#0f2942" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5" fill="#fff"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>
-    <span>الحالي</span>
+    <span>بدون طباعة</span>
   </button>
   <button type="button" class="is-dock-btn" data-dock="archive" onclick="setTab('archive')" title="الأرشيف"><span class="dock-badge" id="dockCntArchive">0</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="#92400e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" fill="#fef3c7"/><path d="M2 5h20v3H2z" fill="#fde68a"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
@@ -6193,18 +6198,7 @@ function _bindVDialogDrag(overlayId) {
     <span>للجوال</span>
   </button>
   <div class="is-dock-sep"></div>
-  <button type="button" class="is-dock-btn" data-dock="report" onclick="printFinalReport()" title="التقرير النهائي">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="#f1f5f9"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-    <span>التقرير</span>
-  </button>
-  <button type="button" class="is-dock-btn" data-dock="excel" onclick="exportVouchersExcel()" title="تصدير Excel">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" fill="#dcfce7"/><path d="M8 8l8 8M16 8l-8 8"/></svg>
-    <span>Excel</span>
-  </button>
-  <button type="button" class="is-dock-btn" data-dock="print" onclick="printAll()" title="طباعة الكل A4">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#1e293b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" fill="#e2e8f0"/><rect x="6" y="14" width="12" height="8" fill="#ffffff"/></svg>
-    <span>طابعة A4</span>
-  </button>
+
   <button type="button" class="is-dock-btn" data-dock="refresh" onclick="refreshAll()" title="تحديث">
     <svg viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
     <span>تحديث</span>
