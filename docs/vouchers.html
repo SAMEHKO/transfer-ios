@@ -1802,6 +1802,7 @@ async function doVouchPcLogin(withOtp) {
   }
 }
 
+let _vouchFail403Count = 0;
 async function checkVouchSessionNow() {
   if (!vouchSessionToken) return;
   try {
@@ -1809,7 +1810,13 @@ async function checkVouchSessionNow() {
       headers: { "X-Admin-Session": vouchSessionToken }
     });
     if (res.status === 403) {
-      logout(true);
+      _vouchFail403Count++;
+      if (_vouchFail403Count >= 2) {
+        _vouchFail403Count = 0;
+        logout(true);
+      }
+    } else if (res.ok) {
+      _vouchFail403Count = 0;
     }
   } catch (_) {}
 }

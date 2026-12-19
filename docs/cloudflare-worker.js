@@ -1787,7 +1787,7 @@ export default {
           status: 409, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
         });
       }
-      const sess = await createPcSession(env, role, devId || "ADM-ANDROID", 720, `كمبيوتر (${devLabel})`, qrObj.ua || "", permissions, qrObj.pcId || "");
+      const sess = await createPcSession(env, role, devId || "ADM-ANDROID", 525600, `كمبيوتر (${devLabel})`, qrObj.ua || "", permissions, qrObj.pcId || "");
       await env.LOCKS.put(`pc_qr_${cid}`, JSON.stringify({
         status: "approved", token: sess.token, role, ownerId: sess.ownerId, permissions, exp: sess.exp
       }), { expirationTtl: 90 });
