@@ -870,6 +870,221 @@ body::before {
   opacity: 0.75;
 }
 
+
+/* ===== InfoSoft Windows MDI for Printer (v303) ===== */
+.vp-win-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.vp-win-btn {
+  width: 26px;
+  height: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.14s, border-color 0.14s;
+}
+.vp-win-btn:hover { background: rgba(255, 255, 255, 0.32); border-color: #fff; }
+.vp-win-btn.close-x { font-size: 17px; }
+.vp-win-btn.close-x:hover { background: #dc2626; border-color: #fca5a5; }
+
+#vMinCornerBar {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  position: fixed;
+  bottom: 8px;
+  left: 10px;
+  z-index: 9700;
+  max-width: 72vw;
+  pointer-events: auto;
+}
+#vMinCornerBar.has-items { display: flex; }
+.v-min-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #e8f1fb 0%, #c8dcf3 100%);
+  color: #0f2942;
+  border: 2px solid #2c5d82;
+  border-radius: 4px;
+  padding: 3px 6px 3px 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+}
+.v-min-chip:hover { background: #dbeafe; }
+.v-min-chip .mc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid #64748b;
+  background: #f8fafc;
+  color: #0f2942;
+  border-radius: 2px;
+  font-size: 11px;
+  line-height: 1;
+}
+.v-min-chip .mc-btn.mc-x:hover { background: #dc2626; color: #fff; border-color: #991b1b; }
+
+@media (min-width: 720px) {
+  html, body {
+    height: 100vh !important;
+    max-height: 100vh !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+  }
+  #mainSection {
+    height: 100vh !important;
+    max-height: 100vh !important;
+    overflow: hidden !important;
+    display: flex;
+    flex-direction: column;
+  }
+  .topbar { flex: 0 0 auto !important; }
+  .v-shell-row {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    display: flex !important;
+    align-items: stretch !important;
+  }
+  aside#vSidePanel {
+    flex: 0 0 220px !important;
+    width: 220px !important;
+    height: calc(100% - 16px) !important;
+    max-height: calc(100% - 16px) !important;
+    margin: 8px !important;
+    border: 2px solid #2c5d82 !important;
+    border-radius: 4px !important;
+    box-shadow: 0 6px 18px rgba(15, 41, 66, 0.22) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    background: #fff !important;
+  }
+  aside#vSidePanel.collapsed {
+    flex: 0 0 38px !important;
+    width: 38px !important;
+  }
+  .v-sb-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+  .v-main-col {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    overflow: hidden !important;
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  #vBlankHome {
+    position: absolute !important;
+    inset: 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    z-index: 1;
+    pointer-events: none;
+  }
+  #vGridPopupWin {
+    display: none;
+    position: fixed !important;
+    top: 72px;
+    left: 20px;
+    right: 248px;
+    bottom: 48px;
+    z-index: 900;
+    flex-direction: column;
+    background: #f4f6f9;
+    border: 2px solid #2c5d82;
+    border-radius: 6px;
+    box-shadow: 0 18px 46px rgba(10, 26, 46, 0.42);
+    overflow: hidden;
+  }
+  #vGridPopupWin.open { display: flex !important; }
+  #vGridPopupWin.vp-maximized,
+  #priceDiffPanel.vp-maximized,
+  #sendMobilePanel.vp-maximized,
+  #priceReviewPanel.vp-maximized {
+    top: 52px !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 42px !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: none !important;
+    border-radius: 3px !important;
+  }
+  #vGridPopupBody {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: auto;
+    padding: 10px 12px;
+  }
+  #priceDiffPanel,
+  #sendMobilePanel,
+  #priceReviewPanel {
+    position: fixed !important;
+    top: 72px;
+    left: 20px;
+    right: 248px;
+    bottom: 48px;
+    z-index: 905;
+    background: #f4f6f9 !important;
+    border: 2px solid #2c5d82 !important;
+    border-radius: 6px !important;
+    box-shadow: 0 18px 46px rgba(10, 26, 46, 0.42) !important;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+    padding: 0 0 12px !important;
+    margin: 0 !important;
+  }
+  #priceDiffPanel > .vp-close-bar,
+  #sendMobilePanel > .vp-close-bar,
+  #priceReviewPanel > .vp-close-bar,
+  #vGridPopupWin > .vp-close-bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    border-radius: 0 !important;
+    margin-bottom: 8px !important;
+    cursor: move;
+  }
+  #sectionPopupModal.vp-maximized > div {
+    width: calc(100vw - 16px) !important;
+    max-width: none !important;
+    height: calc(100vh - 58px) !important;
+    max-height: none !important;
+  }
+}
+
+@media print {
+  html, body, #mainSection, .v-shell-row, .v-main-col { height: auto !important; overflow: visible !important; display: block !important; }
+  #vMinCornerBar, .vp-close-bar { display: none !important; }
+}
+
 </style>
 </head>
 <body>
@@ -1137,7 +1352,17 @@ body::before {
       <button id="tabSendMobile" class="tab-btn" onclick="setTab('sendMobile')">إرسال للجوال (<span id="cntPcPdfs">0</span>)</button>
     </div>
 
-    <div id="vGridCloseBar" class="vp-close-bar" style="display:none;"><span id="vGridCloseTitle" class="vp-close-title">القائمة</span><button type="button" class="vp-close-btn" title="إغلاق القائمة والعودة لشاشة البداية (Esc)" aria-label="إغلاق" onclick="setTab('home')">×</button></div>
+    <div id="vGridPopupWin">
+      <div id="vGridCloseBar" class="vp-close-bar" ondblclick="if(!event.target.closest('button')) toggleVWinMax('vGridPopupWin', this.querySelector('.v-max-btn'))">
+        <span id="vGridCloseTitle" class="vp-close-title">القائمة</span>
+        <div class="vp-win-controls">
+          <button type="button" class="vp-win-btn" title="تصغير للزاوية السفلية" onclick="minimizeVWin('grid')">−</button>
+          <button type="button" class="vp-win-btn v-max-btn" title="تكبير / استعادة" onclick="toggleVWinMax('vGridPopupWin', this)">□</button>
+          <button type="button" class="vp-win-btn close-x" title="إغلاق (Esc)" onclick="setTab('home')">×</button>
+        </div>
+      </div>
+      <div id="vGridPopupBody"></div>
+    </div>
     <div id="activeFilterBar" class="filter-bar" style="display:none; justify-content:space-between;">
       <span>📋 السندات الحالية — يمكنك الإضافة أو الطباعة أو نقل الكشف للأرشيف</span>
       <button class="btn-red" onclick="archiveAllActiveVouchers()">🧹 حذف التقرير الحالي وبدء جديد (حفظ بالأرشيف)</button>
@@ -1178,7 +1403,7 @@ body::before {
 
     <!-- === PRICE DIFFERENCE FOR MERCHANT PANEL (v248) === -->
     <div id="priceDiffPanel" style="display:none; background:#f4f3ee; border:1px solid #003399; border-radius:2px; padding:14px; margin-bottom:14px;">
-      <div class="vp-close-bar"><span class="vp-close-title">فروق الأسعار</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('home')">×</button></div>
+      <div class="vp-close-bar" ondblclick="if(!event.target.closest('button')) toggleVWinMax('priceDiffPanel', this.querySelector('.v-max-btn'))"><span class="vp-close-title">فروق الأسعار</span><div class="vp-win-controls"><button type="button" class="vp-win-btn" title="تصغير للزاوية السفلية" onclick="minimizeVWin('priceDiffPanel')">−</button><button type="button" class="vp-win-btn v-max-btn" title="تكبير / استعادة" onclick="toggleVWinMax('priceDiffPanel', this)">□</button><button type="button" class="vp-win-btn close-x" title="إغلاق (Esc)" onclick="setTab('home')">×</button></div></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid #c5c0ae; padding-bottom:8px; margin-bottom:10px;">
         <h3 style="margin:0; font-size:15px; color:#0a246a;">فرق سعر للتاجر (مرتبط بالحساب الحالي فقط)</h3>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -1441,7 +1666,7 @@ body::before {
 </div>
 
 <div id="sendMobilePanel" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:16px; margin-bottom:14px;">
-      <div class="vp-close-bar"><span class="vp-close-title">إرسال للجوال / التقاط PDF</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('home')">×</button></div>
+      <div class="vp-close-bar" ondblclick="if(!event.target.closest('button')) toggleVWinMax('sendMobilePanel', this.querySelector('.v-max-btn'))"><span class="vp-close-title">إرسال للجوال / التقاط PDF</span><div class="vp-win-controls"><button type="button" class="vp-win-btn" title="تصغير للزاوية السفلية" onclick="minimizeVWin('sendMobilePanel')">−</button><button type="button" class="vp-win-btn v-max-btn" title="تكبير / استعادة" onclick="toggleVWinMax('sendMobilePanel', this)">□</button><button type="button" class="vp-win-btn close-x" title="إغلاق (Esc)" onclick="setTab('home')">×</button></div></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <div>
           <h3 style="margin:0; color:#0f2942;">📤 التقاط الملفات من الحاسوب وإرسالها لبريد الجوال (PDF / صور / إكسل / APK)</h3>
@@ -1478,7 +1703,7 @@ body::before {
     </div>
 
     <div id="priceReviewPanel" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:16px; margin-bottom:14px;">
-      <div class="vp-close-bar"><span class="vp-close-title">مراجعة الأسعار</span><button type="button" class="vp-close-btn" title="إغلاق والرجوع" aria-label="إغلاق" onclick="setTab('home')">×</button></div>
+      <div class="vp-close-bar" ondblclick="if(!event.target.closest('button')) toggleVWinMax('priceReviewPanel', this.querySelector('.v-max-btn'))"><span class="vp-close-title">مراجعة الأسعار</span><div class="vp-win-controls"><button type="button" class="vp-win-btn" title="تصغير للزاوية السفلية" onclick="minimizeVWin('priceReviewPanel')">−</button><button type="button" class="vp-win-btn v-max-btn" title="تكبير / استعادة" onclick="toggleVWinMax('priceReviewPanel', this)">□</button><button type="button" class="vp-win-btn close-x" title="إغلاق (Esc)" onclick="setTab('home')">×</button></div></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
         <h3 style="margin:0; color:#0f2942;">📊 مراجعة الأسعار (لصق مباشر من Excel)</h3>
         <div style="display:flex; gap:7px; flex-wrap:wrap;">
@@ -5543,6 +5768,156 @@ document.addEventListener("keydown", function(ev) {
   if (typeof activeTab !== "undefined" && activeTab !== "home") setTab("home");
 });
 
+
+// ===== InfoSoft MDI Window Controls (Minimize to Bottom-Left Corner, Maximize/Restore, Drag) (v303) =====
+const _vMinMap = new Map();
+const _vWinTitles = {
+  priceDiffPanel: "فروق الأسعار",
+  sendMobilePanel: "إرسال للجوال",
+  priceReviewPanel: "مراجعة الأسعار",
+  sectionPopupModal: "نافذة فرعية"
+};
+const _vGridOrigParents = new Map();
+
+function _vMountGridIntoPopup(enable) {
+  const win = document.getElementById("vGridPopupWin");
+  const body = document.getElementById("vGridPopupBody");
+  if (!win || !body) return;
+  const ids = ["activeFilterBar", "archiveFilterBar", "searchFilterBar", "quickFilterBar", "sheetsFilterBar", "cardsGrid"];
+  if (enable) {
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (!_vGridOrigParents.has(id)) _vGridOrigParents.set(id, el.parentNode);
+      if (el.parentNode !== body) body.appendChild(el);
+    });
+    win.classList.add("open");
+  } else {
+    win.classList.remove("open");
+    win.classList.remove("vp-maximized");
+    win.style.left = ""; win.style.top = ""; win.style.right = ""; win.style.bottom = ""; win.style.width = ""; win.style.height = "";
+  }
+}
+
+function toggleVWinMax(winId, btn) {
+  const el = document.getElementById(winId);
+  if (!el) return;
+  el.style.left = ""; el.style.top = ""; el.style.right = ""; el.style.bottom = ""; el.style.width = ""; el.style.height = "";
+  const isMax = el.classList.toggle("vp-maximized");
+  if (btn) {
+    btn.textContent = isMax ? "❐" : "□";
+    btn.title = isMax ? "استعادة الحجم" : "تكبير";
+  }
+}
+
+function renderVMinCornerBar() {
+  const bar = document.getElementById("vMinCornerBar");
+  if (!bar) return;
+  bar.innerHTML = "";
+  _vMinMap.forEach((meta, key) => {
+    const chip = document.createElement("div");
+    chip.className = "v-min-chip";
+    chip.title = "استعادة النافذة";
+    const lbl = document.createElement("span");
+    lbl.textContent = meta.title;
+    const rBtn = document.createElement("span");
+    rBtn.className = "mc-btn";
+    rBtn.textContent = "❐";
+    rBtn.title = "استعادة";
+    const xBtn = document.createElement("span");
+    xBtn.className = "mc-btn mc-x";
+    xBtn.textContent = "×";
+    xBtn.title = "إغلاق";
+    xBtn.addEventListener("click", ev => {
+      ev.stopPropagation();
+      _vMinMap.delete(key);
+      if (key === "sectionPopupModal") closeSectionPopup();
+      else if (key === "grid" || key === "priceDiffPanel" || key === "sendMobilePanel" || key === "priceReviewPanel") {
+        if (activeTab === meta.tab) setTab("home");
+      }
+      renderVMinCornerBar();
+    });
+    chip.addEventListener("click", () => {
+      _vMinMap.delete(key);
+      if (key === "sectionPopupModal") {
+        const sp = document.getElementById("sectionPopupModal");
+        if (sp) sp.style.display = "flex";
+      } else {
+        setTab(meta.tab || "active");
+      }
+      renderVMinCornerBar();
+    });
+    chip.appendChild(lbl);
+    chip.appendChild(rBtn);
+    chip.appendChild(xBtn);
+    bar.appendChild(chip);
+  });
+  bar.classList.toggle("has-items", _vMinMap.size > 0);
+}
+
+function minimizeVWin(key) {
+  if (key === "sectionPopupModal") {
+    const sp = document.getElementById("sectionPopupModal");
+    const ttl = document.getElementById("sectionPopupTitle");
+    if (sp) sp.style.display = "none";
+    _vMinMap.set(key, { title: (ttl && ttl.textContent) || "نافذة فرعية", tab: activeTab });
+  } else if (key === "grid") {
+    const gTitle = document.getElementById("vGridCloseTitle");
+    _vMinMap.set(key, { title: (gTitle && gTitle.textContent) || "القائمة", tab: activeTab });
+    _vMountGridIntoPopup(false);
+    setTab("home");
+  } else {
+    const panelTab = key === "priceDiffPanel" ? "priceDiff" : (key === "sendMobilePanel" ? "sendMobile" : "priceReview");
+    _vMinMap.set(key, { title: _vWinTitles[key] || "نافذة", tab: panelTab });
+    setTab("home");
+  }
+  renderVMinCornerBar();
+}
+
+// Drag popup windows by title bar on desktop
+function _bindVWinDrag(winId) {
+  const win = document.getElementById(winId);
+  if (!win) return;
+  const bar = win.querySelector(".vp-close-bar");
+  if (!bar || bar._vDragBound) return;
+  bar._vDragBound = true;
+  bar.addEventListener("pointerdown", function(e) {
+    if (e.target.closest("button") || window.innerWidth < 720 || win.classList.contains("vp-maximized")) return;
+    const rect = win.getBoundingClientRect();
+    win.style.right = "auto";
+    win.style.bottom = "auto";
+    win.style.left = rect.left + "px";
+    win.style.top = rect.top + "px";
+    win.style.width = rect.width + "px";
+    win.style.height = rect.height + "px";
+    const sx = e.clientX, sy = e.clientY, ol = rect.left, ot = rect.top;
+    function mv(ev) {
+      win.style.left = Math.max(0, Math.min(window.innerWidth - 100, ol + ev.clientX - sx)) + "px";
+      win.style.top = Math.max(44, Math.min(window.innerHeight - 60, ot + ev.clientY - sy)) + "px";
+    }
+    function up() { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); }
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", up);
+  });
+}
+
+// Hook into setTab to open/close floating grid popup cleanly
+const _origSetTab = setTab;
+setTab = function(tab) {
+  const isGridTab = (tab === "active" || tab === "archive" || tab === "search" || tab === "quick" || tab === "sheets");
+  _vMountGridIntoPopup(isGridTab);
+  if (isGridTab) _vMinMap.delete("grid");
+  if (tab === "priceDiff") _vMinMap.delete("priceDiffPanel");
+  if (tab === "sendMobile") _vMinMap.delete("sendMobilePanel");
+  if (tab === "priceReview") _vMinMap.delete("priceReviewPanel");
+  _origSetTab(tab);
+  const gridBar = document.getElementById("vGridCloseBar");
+  if (gridBar) gridBar.style.display = "flex";
+  renderVMinCornerBar();
+};
+
+["vGridPopupWin", "priceDiffPanel", "sendMobilePanel", "priceReviewPanel"].forEach(_bindVWinDrag);
+
 </script>
 
 <div id="vouchAlertModal" class="lock-overlay" style="display:none;z-index:99999;" onclick="if(event.target===this) closeVouchAlert()">
@@ -5693,13 +6068,18 @@ document.addEventListener("keydown", function(ev) {
 
 <div id="sectionPopupModal" class="lock-overlay" style="display:none; z-index:9200; align-items:center; justify-content:center; padding:14px; background:rgba(15,41,66,0.32);" onclick="if(event.target===this) closeSectionPopup()">
   <div style="width:95%; max-width:900px; max-height:85vh; display:flex; flex-direction:column; background:#ffffff; border:2px solid #7aa6d8; box-shadow:0 0 0 3px #c2d7ef, 0 14px 36px rgba(15,41,66,0.28); border-radius:6px; overflow:hidden; direction:rtl; font-family:Tahoma,Arial,sans-serif;">
-    <div class="vp-close-bar" style="border-radius:0; margin-bottom:0; flex-shrink:0;">
+    <div class="vp-close-bar" style="border-radius:0; margin-bottom:0; flex-shrink:0;" ondblclick="if(!event.target.closest('button')) toggleVWinMax('sectionPopupModal', this.querySelector('.v-max-btn'))">
       <span id="sectionPopupTitle" class="vp-close-title">نافذة</span>
-      <button type="button" class="vp-close-btn" title="إغلاق (Esc)" aria-label="إغلاق" onclick="closeSectionPopup()">×</button>
+      <div class="vp-win-controls">
+        <button type="button" class="vp-win-btn" title="تصغير للزاوية السفلية" onclick="minimizeVWin('sectionPopupModal')">−</button>
+        <button type="button" class="vp-win-btn v-max-btn" title="تكبير / استعادة" onclick="toggleVWinMax('sectionPopupModal', this)">□</button>
+        <button type="button" class="vp-win-btn close-x" title="إغلاق (Esc)" onclick="closeSectionPopup()">×</button>
+      </div>
     </div>
     <div id="sectionPopupBody" style="padding:12px 14px; overflow-y:auto; flex:1; background:#f8fbff;"></div>
   </div>
 </div>
 
+<div id="vMinCornerBar" aria-label="النوافذ المصغّرة"></div>
 </body>
 </html>
