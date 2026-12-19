@@ -782,7 +782,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
   bottom: 58px;
   left: 0;
   right: 0;
-  z-index: 950;
+  z-index: 12000;
   box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.25);
 }
 #vpMinimizedBar.has-items {
@@ -2359,11 +2359,11 @@ function lockVaultNow() {
   setMsg("vaultSecMsg", "🔒 تم قفل قسم المخزون والموظفين والصلاحيات", "info");
 }
 
-window._vpTopZ = window._vpTopZ || 900;
+window._vpTopZ = window._vpTopZ || 9100;
 window._vpCascadeIdx = window._vpCascadeIdx || 0;
 function bringViewToFront(el) {
   if (!el || el.id === "viewBlankHome") return;
-  window._vpTopZ = (window._vpTopZ || 900) + 1;
+  window._vpTopZ = (window._vpTopZ || 9100) + 1;
   el.style.zIndex = String(window._vpTopZ);
 }
 function openView(id, btn) {
@@ -6562,6 +6562,17 @@ document.addEventListener("keydown", function(ev) {
     closeActiveView();
   }
 });
+
+
+// ===== Capture-Phase Click-to-Front Priority for ALL PC Windows (v309) =====
+(function bindAdminGlobalWindowFocus() {
+  document.addEventListener("pointerdown", function(e) {
+    const pane = e.target && e.target.closest ? e.target.closest("section.view-pane:not(#viewBlankHome):not(.hidden)") : null;
+    if (pane && typeof bringViewToFront === "function") {
+      bringViewToFront(pane);
+    }
+  }, true);
+})();
 
 </script>
 
