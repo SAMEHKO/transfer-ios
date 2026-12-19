@@ -871,7 +871,7 @@ body::before {
 }
 
 
-/* ===== InfoSoft Windows MDI for Printer (v303) ===== */
+/* ===== InfoSoft Windows MDI for Printer (v304 — zero phantom popup, full dock clearance, barcode MDI) ===== */
 .vp-win-controls {
   display: inline-flex;
   align-items: center;
@@ -899,17 +899,35 @@ body::before {
 .vp-win-btn.close-x { font-size: 17px; }
 .vp-win-btn.close-x:hover { background: #dc2626; border-color: #fca5a5; }
 
+/* Hide duplicate inner title bar when mounted inside #sectionPopupBody */
+#sectionPopupBody > * > .vp-close-bar { display: none !important; }
+#sectionPopupBody > #priceDiffPanel,
+#sectionPopupBody > #sendMobilePanel,
+#sectionPopupBody > #priceReviewPanel {
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  overflow: visible !important;
+}
+
 #vMinCornerBar {
   display: none;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
   position: fixed;
-  bottom: 8px;
+  bottom: 66px;
   left: 10px;
   z-index: 9700;
   max-width: 72vw;
-  pointer-events: auto;
 }
 #vMinCornerBar.has-items { display: flex; }
 .v-min-chip {
@@ -949,31 +967,44 @@ body::before {
     max-height: 100vh !important;
     overflow: hidden !important;
     margin: 0 !important;
+    padding: 0 !important;
+  }
+  .container, .wrap, .page-wrap {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
   #mainSection {
-    height: 100vh !important;
-    max-height: 100vh !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: calc(100vh - 60px) !important;
+    max-height: calc(100vh - 60px) !important;
     overflow: hidden !important;
     display: flex;
     flex-direction: column;
+    margin: 0 !important;
+    padding: 0 !important;
   }
-  .topbar { flex: 0 0 auto !important; }
+  .topbar { flex: 0 0 auto !important; border-radius: 0 !important; }
   .v-shell-row {
     flex: 1 1 auto !important;
     min-height: 0 !important;
     overflow: hidden !important;
     display: flex !important;
     align-items: stretch !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
   aside#vSidePanel {
-    flex: 0 0 220px !important;
-    width: 220px !important;
-    height: calc(100% - 16px) !important;
-    max-height: calc(100% - 16px) !important;
-    margin: 8px !important;
+    flex: 0 0 212px !important;
+    width: 212px !important;
+    height: calc(100% - 8px) !important;
+    max-height: calc(100% - 8px) !important;
+    margin: 4px 2px 4px 6px !important;
     border: 2px solid #2c5d82 !important;
     border-radius: 4px !important;
-    box-shadow: 0 6px 18px rgba(15, 41, 66, 0.22) !important;
+    box-shadow: 0 4px 14px rgba(15, 41, 66, 0.2) !important;
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
@@ -988,6 +1019,7 @@ body::before {
     min-height: 0 !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
+    padding-bottom: 24px !important;
   }
   .v-main-col {
     flex: 1 1 auto !important;
@@ -998,6 +1030,7 @@ body::before {
     position: relative !important;
     display: flex !important;
     flex-direction: column !important;
+    padding: 4px 8px 4px 8px !important;
   }
   #vBlankHome {
     position: absolute !important;
@@ -1010,30 +1043,26 @@ body::before {
   #vGridPopupWin {
     display: none;
     position: fixed !important;
-    top: 72px;
-    left: 20px;
-    right: 248px;
-    bottom: 48px;
+    top: 58px;
+    left: 14px;
+    right: 224px;
+    bottom: 68px;
     z-index: 900;
     flex-direction: column;
     background: #f4f6f9;
     border: 2px solid #2c5d82;
     border-radius: 6px;
-    box-shadow: 0 18px 46px rgba(10, 26, 46, 0.42);
+    box-shadow: 0 14px 38px rgba(10, 26, 46, 0.36);
     overflow: hidden;
   }
   #vGridPopupWin.open { display: flex !important; }
-  #vGridPopupWin.vp-maximized,
-  #priceDiffPanel.vp-maximized,
-  #sendMobilePanel.vp-maximized,
-  #priceReviewPanel.vp-maximized {
-    top: 52px !important;
-    left: 8px !important;
-    right: 8px !important;
-    bottom: 42px !important;
+  #vGridPopupWin.vp-maximized {
+    top: 4px !important;
+    left: 4px !important;
+    right: 4px !important;
+    bottom: 62px !important;
     width: auto !important;
     height: auto !important;
-    max-width: none !important;
     border-radius: 3px !important;
   }
   #vGridPopupBody {
@@ -1043,39 +1072,36 @@ body::before {
     overflow-x: auto;
     padding: 10px 12px;
   }
-  #priceDiffPanel,
-  #sendMobilePanel,
-  #priceReviewPanel {
-    position: fixed !important;
-    top: 72px;
-    left: 20px;
-    right: 248px;
-    bottom: 48px;
-    z-index: 905;
-    background: #f4f6f9 !important;
-    border: 2px solid #2c5d82 !important;
-    border-radius: 6px !important;
-    box-shadow: 0 18px 46px rgba(10, 26, 46, 0.42) !important;
-    overflow-y: auto !important;
-    overflow-x: auto !important;
-    padding: 0 0 12px !important;
-    margin: 0 !important;
+  #sectionPopupModal {
+    padding: 8px 14px 66px 14px !important;
+    box-sizing: border-box !important;
   }
-  #priceDiffPanel > .vp-close-bar,
-  #sendMobilePanel > .vp-close-bar,
-  #priceReviewPanel > .vp-close-bar,
-  #vGridPopupWin > .vp-close-bar {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    border-radius: 0 !important;
-    margin-bottom: 8px !important;
-    cursor: move;
+  #sectionPopupModal > div {
+    width: 100% !important;
+    max-width: min(1140px, calc(100vw - 245px)) !important;
+    max-height: calc(100vh - 125px) !important;
+    margin-right: 218px !important;
+    box-sizing: border-box !important;
   }
   #sectionPopupModal.vp-maximized > div {
     width: calc(100vw - 16px) !important;
     max-width: none !important;
-    height: calc(100vh - 58px) !important;
+    height: calc(100vh - 76px) !important;
+    max-height: none !important;
+    margin-right: 0 !important;
+  }
+  #bcPrintModal {
+    padding: 8px 12px 66px 12px !important;
+    box-sizing: border-box !important;
+  }
+  #bcPrintModal > div {
+    max-height: calc(100vh - 82px) !important;
+    max-width: 720px !important;
+    width: 100% !important;
+  }
+  #bcPrintModal.vp-maximized > div {
+    max-width: calc(100vw - 20px) !important;
+    height: calc(100vh - 78px) !important;
     max-height: none !important;
   }
 }
@@ -1526,9 +1552,13 @@ body::before {
     <!-- === COMPACT BARCODE PRINT POPUP MODAL (v249) === -->
 <div id="bcPrintModal" class="lock-overlay" style="display:none; z-index:9500; align-items:center; justify-content:center; padding:12px;" onclick="if(event.target===this) closeBarcodeModal()">
   <div style="width:100%; max-width:600px; max-height:95vh; overflow-y:auto; background:#f4f3ee; border:2px solid #003399; box-shadow:0 10px 30px rgba(0,0,0,0.45); font-family:Tahoma,Arial,sans-serif;">
-    <div style="background:linear-gradient(90deg,#0a246a,#2c5d82); color:#fff; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
-      <span style="font-size:13.5px; font-weight:800;">طباعة الباركود (قائمة سريعة + ربط الطابعة)</span>
-      <button type="button" class="vp-close-btn" title="إغلاق" aria-label="إغلاق" onclick="closeBarcodeModal()">×</button>
+    <div class="vp-close-bar" style="border-radius:0; margin-bottom:0;" ondblclick="if(!event.target.closest('button')) toggleVWinMax('bcPrintModal', this.querySelector('.v-max-btn'))">
+      <span class="vp-close-title">طباعة الباركود (قائمة سريعة + ربط الطابعة)</span>
+      <div class="vp-win-controls">
+        <button type="button" class="vp-win-btn" title="تصغير للزاوية السفلية" onclick="minimizeVWin('bcPrintModal')">−</button>
+        <button type="button" class="vp-win-btn v-max-btn" title="تكبير / استعادة" onclick="toggleVWinMax('bcPrintModal', this)">□</button>
+        <button type="button" class="vp-win-btn close-x" title="إغلاق" onclick="closeBarcodeModal()">×</button>
+      </div>
     </div>
 
     <div style="padding:10px 12px; display:flex; flex-direction:column; gap:8px;">
@@ -5831,7 +5861,8 @@ function renderVMinCornerBar() {
     xBtn.addEventListener("click", ev => {
       ev.stopPropagation();
       _vMinMap.delete(key);
-      if (key === "sectionPopupModal") closeSectionPopup();
+      if (key === "bcPrintModal") closeBarcodeModal();
+      else if (key === "sectionPopupModal") closeSectionPopup();
       else if (key === "grid" || key === "priceDiffPanel" || key === "sendMobilePanel" || key === "priceReviewPanel") {
         if (activeTab === meta.tab) setTab("home");
       }
@@ -5839,7 +5870,10 @@ function renderVMinCornerBar() {
     });
     chip.addEventListener("click", () => {
       _vMinMap.delete(key);
-      if (key === "sectionPopupModal") {
+      if (key === "bcPrintModal") {
+        const bc = document.getElementById("bcPrintModal");
+        if (bc) bc.style.display = "flex";
+      } else if (key === "sectionPopupModal") {
         const sp = document.getElementById("sectionPopupModal");
         if (sp) sp.style.display = "flex";
       } else {
@@ -5856,7 +5890,11 @@ function renderVMinCornerBar() {
 }
 
 function minimizeVWin(key) {
-  if (key === "sectionPopupModal") {
+  if (key === "bcPrintModal") {
+    const bc = document.getElementById("bcPrintModal");
+    if (bc) bc.style.display = "none";
+    _vMinMap.set(key, { title: "طباعة الباركود", tab: activeTab });
+  } else if (key === "sectionPopupModal") {
     const sp = document.getElementById("sectionPopupModal");
     const ttl = document.getElementById("sectionPopupTitle");
     if (sp) sp.style.display = "none";
