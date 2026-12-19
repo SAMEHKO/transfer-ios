@@ -1776,7 +1776,7 @@ async function doVouchPcLogin(withOtp) {
   try {
     const res = await fetch(`${WORKER_URL}/admin-login`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, password, pcId: vouchPcId, ttlMinutes: 720, otpCode, otpOnly: Boolean(withOtp || otpCode) })
+      body: JSON.stringify({ code, password, pcId: vouchPcId, ttlMinutes: 525600, otpCode, otpOnly: Boolean(withOtp || otpCode) })
     });
     const data = await res.json().catch(() => ({}));
     if (data.requiresOtp) {

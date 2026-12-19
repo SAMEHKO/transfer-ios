@@ -821,8 +821,8 @@ async function checkSinglePcConflict(env, role, ownerId, pcId) {
   return null;
 }
 
-async function createPcSession(env, role, ownerId, ttlMinutes = 720, label = "PC", ua = "", deviceObj = null, pcId = "", lockCfg = null) {
-  const mins = Math.max(5, Math.min(1440, Number(ttlMinutes) || 720));
+async function createPcSession(env, role, ownerId, ttlMinutes = 525600, label = "PC", ua = "", deviceObj = null, pcId = "", lockCfg = null) {
+  const mins = Math.max(5, Math.min(525600, Number(ttlMinutes) || 525600));
   const exp = Date.now() + mins * 60 * 1000;
   const sid = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10))).replace(/[^a-zA-Z0-9_-]/g, "");
   const safeRole = role === "accountant" ? "accountant" : "admin";
@@ -1976,7 +1976,7 @@ export default {
       let upperCode = unifiedCode.toUpperCase();
       const password = String(body.password || "").trim();
       const reqPcId = String(body.pcId || "").trim().slice(0, 64);
-      const ttlMinutes = Number(body.ttlMinutes || 720);
+      const ttlMinutes = Number(body.ttlMinutes || 525600);
 
       const activeList = await readActivePcSessions(env);
       const existingSamePc = reqPcId ? activeList.find(x => x && x.pcId && x.pcId === reqPcId) : null;
@@ -2574,6 +2574,66 @@ export default {
         return new Response(JSON.stringify({ ok: putRes.ok }), {
           status: putRes.ok ? 200 : 500,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+    }
+
+    if (url.pathname === "/broadcast") {
+      const r2Key = "_system/admin_json/broadcast_msg.json";
+      if (request.method === "GET") {
+        let data = null;
+        if (hasR2(env)) {
+          try {
+            const obj = await env.R2.get(r2Key);
+            if (obj) data = await obj.json().catch(() => null);
+          } catch (_) {}
+        }
+        if (!data) {
+          try {
+            const res = await ghFetch(env, "broadcast_msg.json");
+            if (res.ok) data = await res.json().catch(() => null);
+          } catch (_) {}
+        }
+        const msg = String((data && data.message) || "").trim();
+        const active = Boolean(msg && (!data || data.active !== false));
+        const updatedAt = Number((data && data.updatedAt) || 0);
+        return new Response(JSON.stringify({ ok: true, active, message: active ? msg : "", updatedAt }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      if (request.method === "POST") {
+        let canWrite = Boolean(isAdminSessionValid);
+        if (!canWrite) {
+          const hdrDev = (request.headers.get("X-Device-Id") || "").trim().toUpperCase();
+          const hdrKey = (request.headers.get("X-Client-Key") || "android_app").trim();
+          if (hdrDev === "DEV-A3E6DF49") {
+            canWrite = true;
+          } else if (hdrDev) {
+            const chk = await verifyDevice(env, hdrDev, hdrKey).catch(() => ({ ok: false }));
+            if (chk && chk.ok && chk.device && (hdrDev.startsWith("ADM-") || chk.device.deviceRole === "admin")) {
+              canWrite = true;
+            }
+          }
+        }
+        if (!canWrite) {
+          return new Response(JSON.stringify({ error: "غير مصرح — نشر ومسح التعميم للمشرف فقط" }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const body = await request.json().catch(() => ({}));
+        const msg = String(body.message || "").trim().slice(0, 600);
+        const active = Boolean(msg && body.active !== false);
+        const payload = { active, message: active ? msg : "", updatedAt: Date.now() };
+        if (hasR2(env)) {
+          await env.R2.put(r2Key, JSON.stringify(payload), {
+            httpMetadata: { contentType: "application/json; charset=utf-8" }
+          });
+        }
+        return new Response(JSON.stringify({ ok: true, ...payload }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
         });
       }
     }

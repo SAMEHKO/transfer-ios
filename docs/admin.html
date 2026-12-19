@@ -953,6 +953,10 @@ body.adm-has-dock { padding-bottom: 62px !important; }
     </aside>
 
     <main class="main">
+      <div id="globalBroadcastBanner" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; background:#fef3c7; border:1px solid #f59e0b; border-radius:6px; padding:5px 10px; margin-bottom:6px; color:#92400e; font-size:12.5px; font-weight:800;">
+        <span id="globalBroadcastText" style="flex:1; line-height:1.4;"></span>
+        <button type="button" id="globalBroadcastClearBtn" class="hidden" onclick="clearBroadcast()" title="مسح التعميم من كل الأجهزة" style="background:#dc2626; color:#fff; border:none; border-radius:4px; padding:2px 8px; font-size:11.5px; font-weight:800; cursor:pointer; flex-shrink:0;">× مسح</button>
+      </div>
       <div class="android-status-bar">
         <span><span id="roleStatusBadge">🟢 المشرف الرئيسي</span> &nbsp;•&nbsp; <span id="invStatusPill">المخزون: جاري التحميل...</span> &nbsp;•&nbsp; <span style="color:#64748b;">v195</span></span>
         <span class="pill" id="idleTimerPill" style="display:none; padding:3px 10px;"></span>
@@ -2509,7 +2513,7 @@ async function doAdminLogin(withOtp) {
   try {
     const res = await fetch(`${WORKER_URL}/admin-login`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, password, pcId: pcDeviceId, ttlMinutes: 720, otpCode })
+      body: JSON.stringify({ code, password, pcId: pcDeviceId, ttlMinutes: 525600, otpCode })
     });
     const data = await res.json().catch(() => ({}));
     if (data.requiresOtp) {
@@ -4104,22 +4108,73 @@ async function loadReportsAndHelp() {
   document.getElementById("helpMsgsList").innerHTML = helps.length ? helps.slice(0, 20).map(x => `<div class="batch-row"><span>${esc(x.senderLabel || "")}: ${esc(x.message || "")}</span></div>`).join("") : "لا توجد رسائل.";
 }
 
+function renderGlobalBroadcastBanner(message, active) {
+  const bar = document.getElementById("globalBroadcastBanner");
+  const txt = document.getElementById("globalBroadcastText");
+  const clr = document.getElementById("globalBroadcastClearBtn");
+  if (!bar || !txt) return;
+  const msg = String(message || "").trim();
+  const show = Boolean(active && msg);
+  bar.classList.toggle("hidden", !show);
+  bar.style.display = show ? "flex" : "none";
+  txt.textContent = show ? `📢 تعميم: ${msg}` : "";
+  if (clr) {
+    const isAdm = (typeof currentRole !== "undefined" && currentRole === "admin");
+    clr.classList.toggle("hidden", !(show && isAdm));
+  }
+}
+async function refreshGlobalBroadcastBanner() {
+  try {
+    const res = await fetch(`${WORKER_URL}/broadcast?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    renderGlobalBroadcastBanner(data.message || "", Boolean(data.active));
+  } catch (_) {}
+}
 async function loadBroadcast() {
-  const res = await fetch(`${WORKER_URL}/admin-json?file=broadcast_msg.json`, { headers: { "X-Admin-Session": adminSessionToken } });
-  const data = await res.json().catch(() => ({}));
-  document.getElementById("broadcastInput").value = (data.data && data.data.message) ? data.data.message : "";
+  try {
+    const res = await fetch(`${WORKER_URL}/broadcast?t=${Date.now()}`, { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    const inp = document.getElementById("broadcastInput");
+    if (inp) inp.value = data.active ? (data.message || "") : "";
+    renderGlobalBroadcastBanner(data.message || "", Boolean(data.active));
+  } catch (_) {}
 }
 async function saveBroadcast() {
-  const message = document.getElementById("broadcastInput").value.trim();
-  const res = await fetch(`${WORKER_URL}/admin-json?file=broadcast_msg.json`, {
-    method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
-    body: JSON.stringify({ data: { message, updatedAt: Date.now() } })
+  const inp = document.getElementById("broadcastInput");
+  const message = (inp ? inp.value : "").trim();
+  const active = Boolean(message);
+  const res = await fetch(`${WORKER_URL}/broadcast`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken, "X-Device-Id": localStorage.getItem("adm_owner_id") || "" },
+    body: JSON.stringify({ message, active })
   });
-  setMsg("broadcastStatus", res.ok ? "✅ تم نشر التعميم" : "❌ فشل النشر", res.ok ? "ok" : "err");
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) {
+    renderGlobalBroadcastBanner(data.message || "", Boolean(data.active));
+    setMsg("broadcastStatus", active ? "✅ تم نشر التعميم لجميع الأجهزة" : "🗑️ تم مسح التعميم من جميع الأجهزة", "ok");
+  } else {
+    setMsg("broadcastStatus", data.error || "❌ فشل النشر", "err");
+  }
 }
 async function clearBroadcast() {
-  document.getElementById("broadcastInput").value = "";
-  await saveBroadcast();
+  const inp = document.getElementById("broadcastInput");
+  if (inp) inp.value = "";
+  const res = await fetch(`${WORKER_URL}/broadcast`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken, "X-Device-Id": localStorage.getItem("adm_owner_id") || "" },
+    body: JSON.stringify({ message: "", active: false })
+  });
+  if (res.ok) {
+    renderGlobalBroadcastBanner("", false);
+    setMsg("broadcastStatus", "🗑️ تم مسح التعميم من جميع الأجهزة", "ok");
+  } else {
+    setMsg("broadcastStatus", "❌ فشل مسح التعميم", "err");
+  }
+}
+if (!window._bcPollTimer) {
+  refreshGlobalBroadcastBanner();
+  window._bcPollTimer = setInterval(refreshGlobalBroadcastBanner, 20000);
 }
 async function sendAppMailNote() {
   const target = (document.getElementById("appMailTarget").value || "ALL").trim().toUpperCase();
