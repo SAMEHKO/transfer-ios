@@ -1,6 +1,6 @@
 {
-  "name": "مراكز السعر المنافس (مشرف)",
-  "short_name": "المشرف",
+  "name": "مراكز السعر المنافس",
+  "short_name": "السعر المنافس",
   "start_url": "/admin.html",
   "display": "standalone",
   "background_color": "#0b172a",
