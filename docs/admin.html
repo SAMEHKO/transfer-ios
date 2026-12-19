@@ -1623,6 +1623,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" class="btn btn-light" onclick="runExecSuite()">🔄 تحديث البيانات</button>
+              <button type="button" class="btn btn-green" onclick="exportExecAllExcel()">📥 تصدير الكل Excel</button>
               <a href="wallboard.html" target="_blank" class="btn btn-primary" style="text-decoration:none;">📊 عرض حي لبيانات المخزون ↗</a>
             </div>
           </div>
@@ -1638,6 +1639,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
               <input id="execSupSearch" type="text" placeholder="اكتب اسم التاجر أو رقمه (6 أرقام)..." style="flex:1; min-width:220px;" onkeydown="if(event.key==='Enter') renderExecSupplierCard()" />
               <button type="button" class="btn btn-primary" onclick="renderExecSupplierCard()">عرض بطاقة التاجر</button>
+              <button type="button" class="btn btn-green" onclick="exportExecSupplierCardExcel()">📥 تصدير البطاقة Excel</button>
             </div>
             <div id="execSupCardOut" style="font-size:13px; color:#475569;">ابحث عن أي تاجر لعرض قيمة بضاعته بالتكلفة، نسبة الراكد، متوسط الهامش، أفضل فرع، وأهم 10 أصناف.</div>
           </div>
@@ -1648,25 +1650,35 @@ body.adm-has-dock { padding-bottom: 62px !important; }
               <button type="button" class="btn btn-light" onclick="filterExecAbc('A')">فئة A</button>
               <button type="button" class="btn btn-light" onclick="filterExecAbc('B')">فئة B</button>
               <button type="button" class="btn btn-light" onclick="filterExecAbc('C')">فئة C</button>
+              <button type="button" class="btn btn-green" style="margin-right:auto;" onclick="exportExecAbcExcel()">📥 تصدير Excel</button>
             </div>
             <div id="execAbcSummary" style="margin-bottom:10px; font-size:12.5px;"></div>
             <div style="overflow-x:auto;"><table><thead><tr><th>الفئة</th><th>التاجر</th><th>الأصناف</th><th>النشط %</th><th>الراكد %</th><th>الهامش %</th><th>القيمة بالتكلفة</th><th>أفضل فرع</th></tr></thead><tbody id="execAbcBody"></tbody></table></div>
           </div>
 
           <div id="execPane-dead" class="exec-pane hidden">
-            <div id="execDeadSummary" style="margin-bottom:10px; font-size:12.5px; color:#b91c1c; font-weight:700;"></div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <div id="execDeadSummary" style="font-size:12.5px; color:#b91c1c; font-weight:700;"></div>
+              <button type="button" class="btn btn-green" onclick="exportExecDeadExcel()">📥 تصدير Excel</button>
+            </div>
             <div style="overflow-x:auto;"><table><thead><tr><th>التاجر</th><th>الأصناف</th><th>آخر حركة (أيام)</th><th>القيمة بالتكلفة</th><th>إجراء</th></tr></thead><tbody id="execDeadBody"></tbody></table></div>
           </div>
 
           <div id="execPane-new14" class="exec-pane hidden">
-            <div id="execNewSummary" style="margin-bottom:10px; font-size:12.5px;"></div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <div id="execNewSummary" style="font-size:12.5px;"></div>
+              <button type="button" class="btn btn-green" onclick="exportExecNew14Excel()">📥 تصدير Excel</button>
+            </div>
             <div style="overflow-x:auto;"><table><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>وصل للفروع</th><th>ناقص في</th><th>التاجر</th></tr></thead><tbody id="execNewBody"></tbody></table></div>
           </div>
 
           <div id="execPane-weekly" class="exec-pane hidden">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
               <span id="execWeeklySummary" style="font-size:12.5px;"></span>
-              <button type="button" class="btn btn-light" onclick="resetExecWeeklyBaseline()">📌 تثبيت رصيد اليوم كخط أساس جديد</button>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-light" onclick="resetExecWeeklyBaseline()">📌 تثبيت رصيد اليوم كخط أساس جديد</button>
+                <button type="button" class="btn btn-green" onclick="exportExecWeeklyExcel()">📥 تصدير Excel</button>
+              </div>
             </div>
             <div style="overflow-x:auto;"><table><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الرصيد السابق</th><th>الرصيد الحالي</th><th>التغيّر</th><th>التاجر</th></tr></thead><tbody id="execWeeklyBody"></tbody></table></div>
           </div>
@@ -5608,6 +5620,7 @@ function renderExecSupplierCard(preset) {
   if (!out) return;
   if (!_execSuppliers.length) runExecSuite();
   const hit = _execSuppliers.find(s => s.name.toLowerCase().includes(q) || (s.code && s.code.toLowerCase() === q));
+  window._execLastSupCard = hit || null;
   if (!q || !hit) {
     out.innerHTML = '<div style="color:#b91c1c;">لم يتم العثور على تاجر مطابق — اكتب جزءاً من الاسم أو رقم المورد.</div>';
     return;
@@ -5693,6 +5706,210 @@ function renderExecWeekly(curBalMap) {
   if (tb) tb.innerHTML = diffs.slice(0, 50).map(d => `<tr><td>${_execEsc(d.no)}</td><td>${_execEsc(d.name)}</td><td>${_execFmt(d.prevB)}</td><td>${_execFmt(d.curB)}</td><td style="color:#047857;font-weight:800;">${_execFmt(d.delta)}</td><td>${_execEsc(d.sup)}</td></tr>`).join("") || '<tr><td colspan="6">تم حفظ خط أساس اليوم — ستظهر أسرع 50 صنف حركة بعد التحديثات القادمة.</td></tr>';
 }
 
+
+
+// ===== Exec Suite Excel Exports (v292) =====
+function _execTodayIso() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function _execAutoColWidths(aoa) {
+  const widths = [];
+  for (let r = 0; r < aoa.length; r++) {
+    const row = aoa[r];
+    if (!Array.isArray(row)) continue;
+    for (let c = 0; c < row.length; c++) {
+      const len = String(row[c] ?? "").length;
+      if (!widths[c] || len > widths[c]) widths[c] = len;
+    }
+  }
+  return widths.map(w => ({ wch: Math.min(48, Math.max(11, w + 3)) }));
+}
+
+function _execMakeSheet(aoa) {
+  const ws = window.XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = _execAutoColWidths(aoa);
+  ws["!views"] = [{ rightToLeft: true }];
+  if (aoa.length > 0 && Array.isArray(aoa[0])) {
+    ws["!autofilter"] = { ref: window.XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(0, aoa.length - 1), c: aoa[0].length - 1 } }) };
+  }
+  return ws;
+}
+
+async function _execSaveWorkbook(filename, sheets) {
+  await loadSheetJs();
+  const wb = window.XLSX.utils.book_new();
+  wb.Workbook = { Views: [{ RTL: true }] };
+  for (const s of sheets) {
+    const ws = _execMakeSheet(s.aoa);
+    const safeName = String(s.name || "Sheet").replace(/[\\/?*[\]:]/g, "").slice(0, 31) || "Sheet";
+    window.XLSX.utils.book_append_sheet(wb, ws, safeName);
+  }
+  window.XLSX.writeFile(wb, filename);
+}
+
+function _execEnsureLoaded() {
+  if (!_execSuppliers.length) runExecSuite();
+  if (!_execSuppliers.length) {
+    alert("المخزون غير محمّل بعد — اضغط تحديث المخزون أولاً.");
+    return false;
+  }
+  return true;
+}
+
+function _execBuildAbcAoa(grade) {
+  const list = _execSuppliers
+    .filter(s => !grade || grade === "ALL" || s.grade === grade)
+    .sort((a, b) => b.costVal - a.costVal);
+  const aoa = [["الفئة", "رقم المورد", "التاجر", "عدد الأصناف", "النشط %", "الراكد %", "متوسط الهامش %", "القيمة بالتكلفة (ر.س)", "أفضل فرع"]];
+  let sumItems = 0, sumVal = 0;
+  for (const s of list) {
+    sumItems += s.items;
+    sumVal += s.costVal;
+    aoa.push([
+      s.grade,
+      s.code || "",
+      s.name,
+      s.items,
+      Number(s.activePct.toFixed(1)),
+      Number(s.deadPct.toFixed(1)),
+      Number(s.avgMargin.toFixed(1)),
+      Number(s.costVal.toFixed(2)),
+      s.bestBr || "—"
+    ]);
+  }
+  aoa.push(["الإجمالي", "", `${list.length} تاجر`, sumItems, "", "", "", Number(sumVal.toFixed(2)), ""]);
+  return aoa;
+}
+
+function _execBuildDeadAoa() {
+  const dead = _execSuppliers
+    .filter(s => s.items >= 5 && s.minSaleAge >= 120 && s.costVal > 0)
+    .sort((a, b) => b.costVal - a.costVal);
+  const aoa = [["رقم المورد", "التاجر", "عدد الأصناف", "آخر حركة (أيام)", "القيمة بالتكلفة (ر.س)", "أفضل فرع"]];
+  let sumItems = 0, sumVal = 0;
+  for (const s of dead) {
+    sumItems += s.items;
+    sumVal += s.costVal;
+    aoa.push([s.code || "", s.name, s.items, s.minSaleAge, Number(s.costVal.toFixed(2)), s.bestBr || "—"]);
+  }
+  aoa.push(["الإجمالي", `${dead.length} تاجر`, sumItems, "", Number(sumVal.toFixed(2)), ""]);
+  return aoa;
+}
+
+function _execBuildNew14Aoa() {
+  const incomplete = _execNewItems.filter(it => it.hasRetail.length < _execRetailBranches.length);
+  const aoa = [["رقم الصنف", "اسم الصنف", "عمر الشراء (أيام)", "وصل للفروع", "ناقص في", "التاجر"]];
+  for (const it of incomplete) {
+    const miss = _execRetailBranches.filter(b => !it.hasRetail.includes(b));
+    aoa.push([it.no, it.name, it.purAge, it.hasRetail.join("، ") || "الإدارة فقط", miss.join("، "), it.sup]);
+  }
+  return aoa;
+}
+
+function _execBuildWeeklyAoa() {
+  let snap = null;
+  try { snap = JSON.parse(localStorage.getItem(EXEC_WEEKLY_KEY) || "null"); } catch (_) {}
+  const aoa = [["رقم الصنف", "اسم الصنف", "الرصيد السابق", "الرصيد الحالي", "التغيّر", "التاجر"]];
+  if (!snap || !snap.map) return aoa;
+  const diffs = [];
+  for (let i = 0; i < inventory.length; i++) {
+    const it = inventory[i];
+    const no = String(it.itemNumber || it.barcode || "").trim();
+    if (!no || !(no in snap.map)) continue;
+    const prevB = Number(snap.map[no] || 0);
+    const curB = parseFloat(it.balance) || 0;
+    const delta = curB - prevB;
+    if (delta < 0) diffs.push({ no, name: String(it.name || ""), prevB, curB, delta, sup: String(it.supplier || "") });
+  }
+  diffs.sort((a, b) => a.delta - b.delta);
+  for (const d of diffs.slice(0, 500)) {
+    aoa.push([d.no, d.name, Number(d.prevB.toFixed(2)), Number(d.curB.toFixed(2)), Number(d.delta.toFixed(2)), d.sup]);
+  }
+  return aoa;
+}
+
+async function exportExecAllExcel() {
+  if (!_execEnsureLoaded()) return;
+  await _execSaveWorkbook(`تقرير_لوحة_القيادة_${_execTodayIso()}.xlsx`, [
+    { name: "تصنيف الموردين", aoa: _execBuildAbcAoa("ALL") },
+    { name: "النقد الميت", aoa: _execBuildDeadAoa() },
+    { name: "أصناف جديدة 14 يوم", aoa: _execBuildNew14Aoa() },
+    { name: "أداء الأسبوع", aoa: _execBuildWeeklyAoa() }
+  ]);
+}
+
+async function exportExecAbcExcel() {
+  if (!_execEnsureLoaded()) return;
+  const g = _execAbcFilter || "ALL";
+  const lbl = g === "ALL" ? "الكل" : g;
+  await _execSaveWorkbook(`تصنيف_التجار_${lbl}_${_execTodayIso()}.xlsx`, [
+    { name: `تصنيف_${lbl}`, aoa: _execBuildAbcAoa(g) }
+  ]);
+}
+
+async function exportExecDeadExcel() {
+  if (!_execEnsureLoaded()) return;
+  await _execSaveWorkbook(`تجار_النقد_الميت_${_execTodayIso()}.xlsx`, [
+    { name: "النقد الميت", aoa: _execBuildDeadAoa() }
+  ]);
+}
+
+async function exportExecNew14Excel() {
+  if (!_execEnsureLoaded()) return;
+  await _execSaveWorkbook(`أصناف_جديدة_14_يوم_${_execTodayIso()}.xlsx`, [
+    { name: "أصناف جديدة 14 يوم", aoa: _execBuildNew14Aoa() }
+  ]);
+}
+
+async function exportExecWeeklyExcel() {
+  if (!_execEnsureLoaded()) return;
+  await _execSaveWorkbook(`حركة_الأسبوع_${_execTodayIso()}.xlsx`, [
+    { name: "أداء الأسبوع", aoa: _execBuildWeeklyAoa() }
+  ]);
+}
+
+async function exportExecSupplierCardExcel() {
+  if (!_execEnsureLoaded()) return;
+  const hit = window._execLastSupCard;
+  if (!hit) {
+    alert("ابحث عن تاجر واضغط (عرض بطاقة التاجر) أولاً.");
+    return;
+  }
+  const safeSup = String(hit.name || "تاجر").replace(/[\\/?*[\]:\s]+/g, "_").slice(0, 28);
+  const aoa = [
+    ["تقرير بطاقة قرار التاجر", hit.name, hit.code ? `رقم المورد: ${hit.code}` : "", `التاريخ: ${_execTodayIso()}`],
+    [],
+    ["المؤشر", "القيمة"],
+    ["التصنيف", `فئة ${hit.grade}`],
+    ["عدد الأصناف", hit.items],
+    ["القيمة بالتكلفة (ر.س)", Number(hit.costVal.toFixed(2))],
+    ["نسبة النشط %", Number(hit.activePct.toFixed(1))],
+    ["نسبة الراكد %", Number(hit.deadPct.toFixed(1))],
+    ["متوسط الهامش %", Number(hit.avgMargin.toFixed(1))],
+    ["أفضل فرع", hit.bestBr || "—"],
+    [],
+    ["أعلى الأصناف قيمة بالتكلفة"],
+    ["رقم الصنف", "اسم الصنف", "الرصيد", "التكلفة", "سعر البيع", "الهامش %", "القيمة بالتكلفة (ر.س)", "أيام منذ آخر بيع"]
+  ];
+  for (const it of hit.top) {
+    aoa.push([
+      it.no,
+      it.name,
+      Number(it.bal.toFixed(2)),
+      Number(it.cost.toFixed(2)),
+      Number(it.price.toFixed(2)),
+      Number(it.margin.toFixed(1)),
+      Number(it.val.toFixed(2)),
+      it.saleAge
+    ]);
+  }
+  await _execSaveWorkbook(`بطاقة_تاجر_${safeSup}_${_execTodayIso()}.xlsx`, [
+    { name: "بطاقة التاجر", aoa }
+  ]);
+}
 
 </script>
 

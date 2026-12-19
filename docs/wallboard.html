@@ -155,6 +155,7 @@
         <div class="clock-time" id="clockTime">--:--:--</div>
         <div class="clock-date" id="clockDate">--/--/----</div>
       </div>
+      <button class="fs-btn" onclick="exportWallboardExcel()">📥 Excel</button>
       <button class="fs-btn" onclick="loadLiveWallboard()">🔄 تحديث</button>
       <button class="fs-btn" onclick="toggleFS()">⛶ ملء الشاشة</button>
     </div>
@@ -444,6 +445,7 @@
         <tr><td class="num">${esc(d.no)}</td><td>${esc(d.name.slice(0,32))}</td><td class="num">${fmtNum(d.prevB)}</td><td class="num">${fmtNum(d.curB)}</td><td class="num up">${fmtNum(d.delta)}</td><td>${esc(d.sup)}</td></tr>
       `).join("") || '<tr><td colspan="6" style="color:var(--muted);text-align:center;">تم حفظ خط أساس الأسبوع الآن — ستظهر المقارنة مع التحديثات القادمة</td></tr>';
 
+      window._wbExportData = { retailBranches, brStats, suppliers, deadSups, incompleteNew, diffs, snapTs: snap.ts };
       _wbAlerts = [
         `إجمالي الأصناف المنشورة: ${fmtNum(rows.length)} صنف • حمل مستودع الإدارة: ${whPct}%`,
         `أصناف جديدة آخر 14 يوم: ${fmtNum(newItems.length)} (${fmtNum(incompleteNew.length)} لم تصل لكل الفروع)`,
@@ -476,6 +478,67 @@
         el.style.opacity = "1";
       }, 300);
     }, 5500);
+  
+    function _wbCsvCell(v) {
+      const s = String(v ?? "").replace(/"/g, '""');
+      return /[",\n\r]/.test(s) ? `"${s}"` : s;
+    }
+
+    function exportWallboardExcel() {
+      const d = window._wbExportData;
+      if (!d) { alert("البيانات لم تُحمّل بعد."); return; }
+      const today = new Date().toISOString().slice(0, 10);
+      const isSup = document.getElementById("pane-suppliers")?.classList.contains("active");
+      const isWk = document.getElementById("pane-weekly")?.classList.contains("active");
+      let rows = [];
+      let fname = `لوحة_القيادة_${today}.csv`;
+
+      if (isSup) {
+        fname = `تصنيف_التجار_${today}.csv`;
+        rows.push(["الفئة", "التاجر", "عدد الأصناف", "النشط %", "الراكد %", "متوسط الهامش %", "القيمة بالتكلفة (ر.س)", "أفضل فرع"]);
+        const sorted = [...d.suppliers].sort((a, b) => b.costVal - a.costVal);
+        for (const s of sorted) {
+          rows.push([s.grade, s.name, s.items, s.activePct.toFixed(1), s.deadPct.toFixed(1), s.avgMargin.toFixed(1), s.costVal.toFixed(2), s.bestBr]);
+        }
+      } else if (isWk) {
+        fname = `حركة_الأسبوع_${today}.csv`;
+        rows.push(["رقم الصنف", "اسم الصنف", "الرصيد السابق", "الرصيد الحالي", "التغيّر", "التاجر"]);
+        for (const it of d.diffs.slice(0, 500)) {
+          rows.push([it.no, it.name, it.prevB, it.curB, it.delta, it.sup]);
+        }
+      } else {
+        fname = `ملخص_لوحة_القيادة_${today}.csv`;
+        rows.push(["ملخص الفروع (بدون مستودع الإدارة)"]);
+        rows.push(["الفرع", "متوفر", "نفذ", "إجمالي القطع"]);
+        for (const bn of d.retailBranches) {
+          const st = d.brStats.get(bn) || { avail: 0, zero: 0, qty: 0 };
+          rows.push([bn, st.avail, st.zero, Math.round(st.qty)]);
+        }
+        rows.push([]);
+        rows.push(["تجار النقد الميت (+120 يوم)"]);
+        rows.push(["التاجر", "الأصناف", "آخر حركة (أيام)", "القيمة بالتكلفة (ر.س)"]);
+        for (const s of d.deadSups) {
+          rows.push([s.name, s.items, s.minSaleAge, s.costVal.toFixed(2)]);
+        }
+        rows.push([]);
+        rows.push(["أصناف جديدة لم تصل لكل الفروع (14 يوم)"]);
+        rows.push(["الموديل", "اسم الصنف", "وصل للفروع", "ناقص في"]);
+        for (const it of d.incompleteNew) {
+          const miss = d.retailBranches.filter(b => !it.hasRetail.includes(b));
+          rows.push([it.no, it.name, it.hasRetail.join("، ") || "الإدارة فقط", miss.join("، ")]);
+        }
+      }
+
+      const csv = "\uFEFF" + rows.map(r => r.map(_wbCsvCell).join(",")).join("\r\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+
   </script>
 </body>
 </html>
