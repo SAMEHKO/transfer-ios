@@ -725,6 +725,194 @@ body.adm-has-dock { padding-bottom: 62px !important; }
   }
 }
 
+
+/* ===== InfoSoft Windows MDI Desktop: Fixed Center + Scrollable Sidebar + Floating Popup Windows (v301) ===== */
+.vp-win-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.vp-win-btn {
+  width: 28px;
+  height: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.14s, border-color 0.14s;
+}
+.vp-win-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+  border-color: #fff;
+}
+.vp-win-btn.close-x {
+  font-size: 17px;
+}
+.vp-win-btn.close-x:hover {
+  background: #dc2626;
+  border-color: #fca5a5;
+}
+.vp-win-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: auto;
+  padding: 12px 14px;
+  background: #f4f6f9;
+}
+#vpMinimizedBar {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 4px 8px;
+  background: rgba(15, 41, 66, 0.92);
+  border-top: 1px solid #335c81;
+  border-radius: 4px;
+  margin-top: auto;
+  position: relative;
+  z-index: 40;
+  flex-shrink: 0;
+}
+#vpMinimizedBar.has-items {
+  display: flex;
+}
+.vp-min-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #2c5d82 0%, #1e4260 100%);
+  color: #fff;
+  border: 1px solid #60a5fa;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.vp-min-chip:hover {
+  background: #2563eb;
+}
+.vp-min-chip .min-x {
+  background: rgba(255,255,255,0.18);
+  border-radius: 3px;
+  padding: 0 5px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.vp-min-chip .min-x:hover {
+  background: #dc2626;
+}
+
+@media (min-width: 900px) {
+  html, body {
+    height: 100vh !important;
+    overflow: hidden !important;
+  }
+  body.adm-has-dock {
+    padding-bottom: 0 !important;
+  }
+  .layout {
+    height: calc(100vh - 54px - 58px) !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+  .sidebar {
+    height: 100% !important;
+    max-height: 100% !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding-bottom: 24px !important;
+  }
+  .main {
+    height: 100% !important;
+    max-height: 100% !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 8px 12px 6px !important;
+    position: relative !important;
+  }
+  #globalBroadcastBanner,
+  .android-status-bar {
+    position: relative;
+    z-index: 15;
+    flex-shrink: 0;
+  }
+  #viewBlankHome {
+    position: absolute !important;
+    inset: 0 !important;
+    min-height: 0 !important;
+    display: flex !important;
+    z-index: 1;
+    pointer-events: none;
+    transform: translateX(-60px);
+  }
+  #viewBlankHome.hidden {
+    display: flex !important;
+    opacity: 0.45;
+  }
+  section.view-pane:not(#viewBlankHome) {
+    position: absolute !important;
+    top: 48px;
+    bottom: 42px;
+    left: 20px;
+    right: 20px;
+    z-index: 30;
+    display: flex !important;
+    flex-direction: column !important;
+    background: #ffffff;
+    border: 2px solid #2c5d82;
+    border-radius: 6px;
+    box-shadow: 0 14px 40px rgba(15, 41, 66, 0.34);
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  section.view-pane:not(#viewBlankHome).hidden {
+    display: none !important;
+  }
+  section.view-pane:not(#viewBlankHome).vp-maximized {
+    top: 4px;
+    bottom: 38px;
+    left: 4px;
+    right: 4px;
+    border-radius: 3px;
+  }
+  section.view-pane:not(#viewBlankHome) > .vp-close-bar {
+    border-radius: 0 !important;
+    margin-bottom: 0 !important;
+    padding: 6px 10px 6px 6px;
+    flex-shrink: 0;
+  }
+}
+
+@media print {
+  html, body, .layout, .sidebar, .main {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  #vpMinimizedBar, .vp-close-bar { display: none !important; }
+  section.view-pane:not(#viewBlankHome) {
+    position: static !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .vp-win-body { overflow: visible !important; padding: 0 !important; }
+}
+
 </style>
 </head>
 <body>
@@ -1888,6 +2076,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
           </div>
         </div>
       </section>
+          <div id="vpMinimizedBar" aria-label="النوافذ المصغّرة"></div>
     </main>
   </div>
 </div>
@@ -2130,6 +2319,7 @@ function openView(id, btn) {
     showVaultGate(id);
     return;
   }
+  if (typeof _vpMinimizedIds !== "undefined") { _vpMinimizedIds.delete(id); if (typeof renderVpMinimizedBar === "function") renderVpMinimizedBar(); }
   const target = document.getElementById(id);
   if (target) target.classList.remove("hidden");
   document.querySelectorAll(".adm-dock-btn[data-view]").forEach(b => {
@@ -6097,8 +6287,77 @@ const _VP_TITLES = {
   viewSecurity: "الأمان والقفل التلقائي"
 };
 
-function closeActiveView() {
-  document.querySelectorAll(".view-pane").forEach(el => el.classList.add("hidden"));
+const _vpMinimizedIds = new Set();
+
+function renderVpMinimizedBar() {
+  const bar = document.getElementById("vpMinimizedBar");
+  if (!bar) return;
+  bar.innerHTML = "";
+  _vpMinimizedIds.forEach(id => {
+    const chip = document.createElement("div");
+    chip.className = "vp-min-chip";
+    chip.title = "استعادة النافذة";
+    const lbl = document.createElement("span");
+    lbl.textContent = _VP_TITLES[id] || "نافذة";
+    const xBtn = document.createElement("span");
+    xBtn.className = "min-x";
+    xBtn.textContent = "×";
+    xBtn.title = "إغلاق النافذة";
+    xBtn.addEventListener("click", ev => {
+      ev.stopPropagation();
+      _vpMinimizedIds.delete(id);
+      const pane = document.getElementById(id);
+      if (pane) pane.classList.add("hidden");
+      renderVpMinimizedBar();
+    });
+    chip.addEventListener("click", () => {
+      _vpMinimizedIds.delete(id);
+      openView(id);
+      renderVpMinimizedBar();
+    });
+    chip.appendChild(lbl);
+    chip.appendChild(xBtn);
+    bar.appendChild(chip);
+  });
+  bar.classList.toggle("has-items", _vpMinimizedIds.size > 0);
+}
+
+function minimizeViewPane(paneId) {
+  const pane = document.getElementById(paneId);
+  if (!pane) return;
+  pane.classList.add("hidden");
+  _vpMinimizedIds.add(paneId);
+  document.querySelectorAll(".sb-item").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".adm-dock-btn[data-view]").forEach(b => b.classList.remove("active"));
+  const home = document.getElementById("viewBlankHome");
+  if (home) home.classList.remove("hidden");
+  renderVpMinimizedBar();
+}
+
+function toggleMaximizeViewPane(paneId, btn) {
+  const pane = document.getElementById(paneId);
+  if (!pane) return;
+  const isMax = pane.classList.toggle("vp-maximized");
+  if (btn) {
+    btn.textContent = isMax ? "❐" : "□";
+    btn.title = isMax ? "استعادة الحجم" : "تكبير النافذة";
+  }
+}
+
+function closeActiveView(specificId) {
+  if (specificId) {
+    _vpMinimizedIds.delete(specificId);
+    const pane = document.getElementById(specificId);
+    if (pane) {
+      pane.classList.add("hidden");
+      pane.classList.remove("vp-maximized");
+    }
+    renderVpMinimizedBar();
+  } else {
+    document.querySelectorAll(".view-pane:not(#viewBlankHome)").forEach(el => {
+      el.classList.add("hidden");
+    });
+  }
   document.querySelectorAll(".sb-item").forEach(b => b.classList.remove("active"));
   document.querySelectorAll(".adm-dock-btn[data-view]").forEach(b => b.classList.remove("active"));
   const home = document.getElementById("viewBlankHome");
@@ -6115,21 +6374,59 @@ function initViewPaneCloseBars() {
       const h = pane.querySelector("h2, h3");
       if (h) title = (h.textContent || "").trim().slice(0, 60);
     }
+
+    // Wrap existing content into a scrollable Windows popup body (.vp-win-body)
+    const bodyWrap = document.createElement("div");
+    bodyWrap.className = "vp-win-body";
+    while (pane.firstChild) {
+      bodyWrap.appendChild(pane.firstChild);
+    }
+
+    // Windows-style header bar with Minimize (-), Maximize (□), Close (×)
     const bar = document.createElement("div");
     bar.className = "vp-close-bar";
     const tSpan = document.createElement("span");
     tSpan.className = "vp-close-title";
-    tSpan.textContent = title || "قائمة";
+    tSpan.textContent = title || "نافذة";
+
+    const ctrls = document.createElement("div");
+    ctrls.className = "vp-win-controls";
+
+    const minBtn = document.createElement("button");
+    minBtn.type = "button";
+    minBtn.className = "vp-win-btn";
+    minBtn.title = "تصغير النافذة إلى الشريط السفلي";
+    minBtn.setAttribute("aria-label", "تصغير");
+    minBtn.textContent = "−";
+    minBtn.addEventListener("click", () => minimizeViewPane(pane.id));
+
+    const maxBtn = document.createElement("button");
+    maxBtn.type = "button";
+    maxBtn.className = "vp-win-btn";
+    maxBtn.title = "تكبير النافذة";
+    maxBtn.setAttribute("aria-label", "تكبير");
+    maxBtn.textContent = "□";
+    maxBtn.addEventListener("click", () => toggleMaximizeViewPane(pane.id, maxBtn));
+    bar.addEventListener("dblclick", ev => {
+      if (ev.target.closest("button")) return;
+      toggleMaximizeViewPane(pane.id, maxBtn);
+    });
+
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
-    closeBtn.className = "vp-close-btn";
-    closeBtn.title = "إغلاق القائمة والعودة لشاشة البداية (Esc)";
-    closeBtn.setAttribute("aria-label", "إغلاق القائمة");
+    closeBtn.className = "vp-win-btn close-x";
+    closeBtn.title = "إغلاق النافذة (Esc)";
+    closeBtn.setAttribute("aria-label", "إغلاق");
     closeBtn.textContent = "×";
-    closeBtn.addEventListener("click", closeActiveView);
+    closeBtn.addEventListener("click", () => closeActiveView(pane.id));
+
+    ctrls.appendChild(minBtn);
+    ctrls.appendChild(maxBtn);
+    ctrls.appendChild(closeBtn);
     bar.appendChild(tSpan);
-    bar.appendChild(closeBtn);
-    pane.insertBefore(bar, pane.firstChild);
+    bar.appendChild(ctrls);
+    pane.appendChild(bar);
+    pane.appendChild(bodyWrap);
   });
 }
 
