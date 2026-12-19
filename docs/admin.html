@@ -950,6 +950,23 @@ body.adm-has-dock { padding-bottom: 62px !important; }
   .vp-win-body { overflow: visible !important; padding: 0 !important; }
 }
 
+
+@media (min-width: 720px) {
+  section.view-pane:not(#viewBlankHome) {
+    resize: both !important;
+    min-width: 340px !important;
+    min-height: 220px !important;
+    max-width: calc(100vw - 12px) !important;
+    max-height: calc(100vh - 70px) !important;
+  }
+  section.view-pane:not(#viewBlankHome).vp-maximized {
+    resize: none !important;
+  }
+  section.view-pane:not(#viewBlankHome) > .vp-close-bar {
+    touch-action: none;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -1120,8 +1137,8 @@ body.adm-has-dock { padding-bottom: 62px !important; }
       </div>
       <div class="sb-group">
         <button type="button" class="sb-group-hdr" onclick="toggleSbGroup('grpMain')"><span id="box_grpMain" class="tv-box"><svg width="9" height="9" viewBox="0 0 9 9" style="display:block"><path d="M1 4.5h7" stroke="#000000" stroke-width="1.6" stroke-linecap="square"/></svg></span><span class="tv-label">العمليات الأساسية</span></button>
-        <div id="grpMain" class="sb-items">
-          <button class="sb-item active" data-view="viewCheck" onclick="openView('viewCheck', this)">🔍 التشييك وفحص الفروع</button>
+        <div id="grpMain" class="sb-items hidden">
+          <button class="sb-item" data-view="viewCheck" onclick="openView('viewCheck', this)">🔍 التشييك وفحص الفروع</button>
           <button class="sb-item" data-view="viewTransfer" onclick="openView('viewTransfer', this)">📋 ورقة التحويل (<span id="sbTrCount">0</span>)</button>
           <button class="sb-item" onclick="window.open('vouchers.html', '_blank')">📑 سنداتي وطباعة الواتساب ↗</button>
         </div>
@@ -2342,8 +2359,18 @@ function lockVaultNow() {
   setMsg("vaultSecMsg", "🔒 تم قفل قسم المخزون والموظفين والصلاحيات", "info");
 }
 
+window._vpTopZ = window._vpTopZ || 900;
+window._vpCascadeIdx = window._vpCascadeIdx || 0;
+function bringViewToFront(el) {
+  if (!el || el.id === "viewBlankHome") return;
+  window._vpTopZ = (window._vpTopZ || 900) + 1;
+  el.style.zIndex = String(window._vpTopZ);
+}
 function openView(id, btn) {
-  document.querySelectorAll(".view-pane").forEach(el => el.classList.add("hidden"));
+  const isDesktop = window.innerWidth >= 720;
+  if (!isDesktop) {
+    document.querySelectorAll(".view-pane").forEach(el => el.classList.add("hidden"));
+  }
   if (btn) {
     document.querySelectorAll(".sb-item").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
@@ -2358,7 +2385,23 @@ function openView(id, btn) {
   }
   if (typeof _vpMinimizedIds !== "undefined") { _vpMinimizedIds.delete(id); if (typeof renderVpMinimizedBar === "function") renderVpMinimizedBar(); }
   const target = document.getElementById(id);
-  if (target) target.classList.remove("hidden");
+  if (target) {
+    const wasHidden = target.classList.contains("hidden");
+    target.classList.remove("hidden");
+    bringViewToFront(target);
+    if (isDesktop && wasHidden && !target.style.left && !target.classList.contains("vp-maximized") && id !== "viewBlankHome") {
+      const openCnt = document.querySelectorAll("section.view-pane:not(#viewBlankHome):not(.hidden)").length;
+      if (openCnt > 1) {
+        const step = ((window._vpCascadeIdx++) % 6) * 26;
+        target.style.right = "auto";
+        target.style.bottom = "auto";
+        target.style.width = Math.min(920, Math.max(460, window.innerWidth - 320)) + "px";
+        target.style.height = Math.min(620, Math.max(360, window.innerHeight - 190)) + "px";
+        target.style.left = Math.max(16, 40 + step) + "px";
+        target.style.top = Math.max(60, 72 + step) + "px";
+      }
+    }
+  }
   document.querySelectorAll(".adm-dock-btn[data-view]").forEach(b => {
     b.classList.toggle("active", b.dataset.view === id);
   });
@@ -2475,7 +2518,7 @@ function applyRolePermissions(role, ownerId, perms) {
   // Granular Accountant permissions if explicitly disabled in devices.json
   const allowSup = isAdm || perms.allowSupplier !== false;
   document.querySelectorAll(`.sb-item[data-view="viewSuppliers"]`).forEach(b => b.classList.toggle("hidden", !allowSup));
-  openView("viewCheck", document.querySelector('.sb-item[data-view="viewCheck"]'));
+  closeActiveView();
 }
 
 async function checkAdminSessionNow() {
@@ -6493,6 +6536,7 @@ function initViewPaneCloseBars() {
     bar.appendChild(tSpan);
     bar.appendChild(ctrls);
     pane.appendChild(bar);
+    pane.addEventListener("pointerdown", () => bringViewToFront(pane));
     pane.appendChild(bodyWrap);
   });
 }

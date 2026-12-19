@@ -1111,6 +1111,77 @@ body::before {
   #vMinCornerBar, .vp-close-bar { display: none !important; }
 }
 
+
+@media (min-width: 720px) {
+  #vGridPopupWin,
+  #sectionPopupModal > div,
+  #bcPrintModal > div,
+  #dailySummaryModal > div,
+  #titleLabelModal > div {
+    resize: both !important;
+    min-width: 340px !important;
+    min-height: 220px !important;
+    overflow: hidden !important;
+  }
+  #vGridPopupWin.vp-maximized,
+  #sectionPopupModal.vp-maximized > div,
+  #bcPrintModal.vp-maximized > div {
+    resize: none !important;
+  }
+  #sectionPopupModal,
+  #bcPrintModal {
+    background: transparent !important;
+    pointer-events: none !important;
+  }
+  #sectionPopupModal > div,
+  #bcPrintModal > div {
+    pointer-events: auto !important;
+    box-shadow: 0 18px 46px rgba(10, 26, 46, 0.42) !important;
+    border: 2px solid #2c5d82 !important;
+  }
+  #bcPrintModal > div {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  #bcPrintModal > div > div:nth-child(2) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .vp-close-bar { touch-action: none; cursor: move; }
+}
+
+
+@media (min-width: 720px) {
+  #addVoucherModal,
+  #titleLabelModal,
+  #dailySummaryModal {
+    background: transparent !important;
+    pointer-events: none !important;
+    padding: 8px 12px 66px !important;
+  }
+  #addVoucherModal > div,
+  #titleLabelModal > div,
+  #dailySummaryModal > div {
+    pointer-events: auto !important;
+    resize: both !important;
+    min-width: 340px !important;
+    min-height: 220px !important;
+    overflow: hidden !important;
+    border: 2px solid #2c5d82 !important;
+    box-shadow: 0 18px 46px rgba(10, 26, 46, 0.42) !important;
+  }
+  #addVoucherModal.vp-maximized > div,
+  #titleLabelModal.vp-maximized > div,
+  #dailySummaryModal.vp-maximized > div {
+    resize: none !important;
+    width: calc(100vw - 16px) !important;
+    max-width: none !important;
+    height: calc(100vh - 76px) !important;
+    max-height: none !important;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -1156,13 +1227,18 @@ body::before {
   </div>
 </div>
 
-<div id="addVoucherModal" class="lock-overlay" style="display:none;overflow-y:auto;" onclick="if(event.target===this) closeAddVoucherModal()">
-  <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:stretch; justify-content:center; width:100%; max-width:920px; margin:auto;">
-  <div class="lock-card" style="text-align:right;flex:1 1 400px;max-width:480px;max-height:92vh;overflow-y:auto;margin:0;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-      <h3 id="vAddModalTitle" style="margin:0;color:#0f2942;">➕ إضافة سند جديد (تجريبي)</h3>
-      <button type="button" class="vp-close-btn" style="background:#334155;" title="إغلاق" aria-label="إغلاق" onclick="closeAddVoucherModal()">×</button>
+<div id="addVoucherModal" class="lock-overlay" style="display:none; background:transparent; pointer-events:none; padding:10px 12px 66px;">
+  <div style="display:flex; flex-direction:column; width:min(940px, 95vw); max-height:calc(100vh - 96px); background:#f4f6f9; border:2px solid #2c5d82; border-radius:6px; box-shadow:0 18px 46px rgba(10,26,46,0.42); overflow:hidden; pointer-events:auto;">
+    <div class="vp-close-bar" style="border-radius:0; margin-bottom:0; flex-shrink:0;" ondblclick="if(!event.target.closest('button')) toggleVWinMax('addVoucherModal', this.querySelector('.v-max-btn'))">
+      <span id="vAddModalTitle" class="vp-close-title">إضافة سند جديد</span>
+      <div class="vp-win-controls">
+        <button type="button" class="vp-win-btn" title="تصغير للزاوية السفلية" onclick="minimizeVWin('addVoucherModal')">−</button>
+        <button type="button" class="vp-win-btn v-max-btn" title="تكبير / استعادة" onclick="toggleVWinMax('addVoucherModal', this)">□</button>
+        <button type="button" class="vp-win-btn close-x" title="إغلاق" onclick="closeAddVoucherModal()">×</button>
+      </div>
     </div>
+    <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:stretch; justify-content:center; flex:1 1 auto; min-height:0; overflow-y:auto; padding:10px 12px; box-sizing:border-box;">
+  <div class="lock-card" style="text-align:right;flex:1 1 380px;max-width:480px;max-height:none;overflow:visible;margin:0;box-shadow:none;border:1px solid #cbd5e1;">
 
     <label class="v-field-lbl">رقم السند (من إنفوسوفت) *</label>
     <input type="text" id="vAddNo" class="v-input" placeholder="مثال: 10452" style="margin:0;" onkeydown="handleVoucherFormEnter(event, 'vAddSupCode')">
@@ -1226,7 +1302,10 @@ body::before {
     <div id="vModalPendingList" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:180px;"></div>
   </div>
   </div>
+    </div>
+  </div>
 </div>
+
 
 <div id="confirmActionModal" class="lock-overlay" style="display:none;" onclick="if(event.target===this) closeConfirmModal()">
   <div class="lock-card" style="max-width:360px;">
@@ -5861,7 +5940,9 @@ function renderVMinCornerBar() {
     xBtn.addEventListener("click", ev => {
       ev.stopPropagation();
       _vMinMap.delete(key);
-      if (key === "bcPrintModal") closeBarcodeModal();
+      if (key === "addVoucherModal") closeAddVoucherModal();
+      else if (key === "titleLabelModal") closeTitleLabelModal();
+      else if (key === "bcPrintModal") closeBarcodeModal();
       else if (key === "sectionPopupModal") closeSectionPopup();
       else if (key === "grid" || key === "priceDiffPanel" || key === "sendMobilePanel" || key === "priceReviewPanel") {
         if (activeTab === meta.tab) setTab("home");
@@ -5870,7 +5951,13 @@ function renderVMinCornerBar() {
     });
     chip.addEventListener("click", () => {
       _vMinMap.delete(key);
-      if (key === "bcPrintModal") {
+      if (key === "addVoucherModal") {
+        const av = document.getElementById("addVoucherModal");
+        if (av) av.style.display = "flex";
+      } else if (key === "titleLabelModal") {
+        const tl = document.getElementById("titleLabelModal");
+        if (tl) tl.style.display = "flex";
+      } else if (key === "bcPrintModal") {
         const bc = document.getElementById("bcPrintModal");
         if (bc) bc.style.display = "flex";
       } else if (key === "sectionPopupModal") {
@@ -5890,7 +5977,15 @@ function renderVMinCornerBar() {
 }
 
 function minimizeVWin(key) {
-  if (key === "bcPrintModal") {
+  if (key === "addVoucherModal") {
+    const av = document.getElementById("addVoucherModal");
+    if (av) av.style.display = "none";
+    _vMinMap.set(key, { title: "إضافة سند جديد", tab: activeTab });
+  } else if (key === "titleLabelModal") {
+    const tl = document.getElementById("titleLabelModal");
+    if (tl) tl.style.display = "none";
+    _vMinMap.set(key, { title: "طباعة عنوان", tab: activeTab });
+  } else if (key === "bcPrintModal") {
     const bc = document.getElementById("bcPrintModal");
     if (bc) bc.style.display = "none";
     _vMinMap.set(key, { title: "طباعة الباركود", tab: activeTab });
@@ -5955,6 +6050,47 @@ setTab = function(tab) {
 };
 
 ["vGridPopupWin", "priceDiffPanel", "sendMobilePanel", "priceReviewPanel"].forEach(_bindVWinDrag);
+
+
+// ===== Free drag & Z-index bring-to-front for Printer popups (v306) =====
+window._vTopZ = window._vTopZ || 910;
+function _bringVWinFront(el) {
+  if (!el) return;
+  window._vTopZ = (window._vTopZ || 910) + 1;
+  el.style.zIndex = String(window._vTopZ);
+}
+function _bindVDialogDrag(overlayId) {
+  const ov = document.getElementById(overlayId);
+  if (!ov) return;
+  const dlg = ov.firstElementChild;
+  if (!dlg) return;
+  const bar = dlg.querySelector(".vp-close-bar");
+  if (!bar || bar._vDlgDragBound) return;
+  bar._vDlgDragBound = true;
+  dlg.addEventListener("pointerdown", () => _bringVWinFront(ov));
+  bar.addEventListener("pointerdown", function(e) {
+    if (e.target.closest("button") || window.innerWidth < 720 || ov.classList.contains("vp-maximized")) return;
+    _bringVWinFront(ov);
+    const rect = dlg.getBoundingClientRect();
+    dlg.style.position = "fixed";
+    dlg.style.margin = "0";
+    dlg.style.right = "auto";
+    dlg.style.bottom = "auto";
+    dlg.style.left = rect.left + "px";
+    dlg.style.top = rect.top + "px";
+    dlg.style.width = rect.width + "px";
+    dlg.style.height = rect.height + "px";
+    const sx = e.clientX, sy = e.clientY, ol = rect.left, ot = rect.top;
+    function mv(ev) {
+      dlg.style.left = Math.max(0, Math.min(window.innerWidth - 100, ol + ev.clientX - sx)) + "px";
+      dlg.style.top = Math.max(4, Math.min(window.innerHeight - 90, ot + ev.clientY - sy)) + "px";
+    }
+    function up() { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); }
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", up);
+  });
+}
+["sectionPopupModal", "bcPrintModal", "addVoucherModal", "titleLabelModal"].forEach(_bindVDialogDrag);
 
 </script>
 
@@ -6050,9 +6186,13 @@ setTab = function(tab) {
 
 <div id="titleLabelModal" class="lock-overlay" style="display:none; z-index:9600; align-items:center; justify-content:center; padding:12px;" onclick="if(event.target===this) closeTitleLabelModal()">
   <div style="width:100%; max-width:520px; max-height:95vh; overflow-y:auto; background:#f4f3ee; border:2px solid #003399; box-shadow:0 10px 30px rgba(0,0,0,0.45); font-family:Tahoma,Arial,sans-serif; direction:rtl;">
-    <div style="background:linear-gradient(90deg,#0a246a,#2c5d82); color:#fff; padding:8px 12px; display:flex; align-items:center; justify-content:space-between;">
-      <span style="font-size:13px; font-weight:800;">طباعة عنوان على طابعة Zebra (FORMAT1 • 38×28 ملم)</span>
-      <button type="button" class="vp-close-btn" title="إغلاق" aria-label="إغلاق" onclick="closeTitleLabelModal()">×</button>
+    <div class="vp-close-bar" style="border-radius:0; margin-bottom:0;" ondblclick="if(!event.target.closest('button')) toggleVWinMax('titleLabelModal', this.querySelector('.v-max-btn'))">
+      <span class="vp-close-title">طباعة عنوان على طابعة Zebra (FORMAT1 • 38×28 ملم)</span>
+      <div class="vp-win-controls">
+        <button type="button" class="vp-win-btn" title="تصغير للزاوية السفلية" onclick="minimizeVWin('titleLabelModal')">−</button>
+        <button type="button" class="vp-win-btn v-max-btn" title="تكبير / استعادة" onclick="toggleVWinMax('titleLabelModal', this)">□</button>
+        <button type="button" class="vp-win-btn close-x" title="إغلاق" onclick="closeTitleLabelModal()">×</button>
+      </div>
     </div>
     <div style="padding:12px;">
       <label style="font-size:11.5px; font-weight:800; color:#0f2942; display:block; margin-bottom:4px;">اكتب العنوان أو النص المطلوب طباعته:</label>
