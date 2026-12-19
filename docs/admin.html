@@ -726,7 +726,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
 }
 
 
-/* ===== InfoSoft Windows MDI Desktop: Fixed Center + Scrollable Sidebar + Floating Popup Windows (v301) ===== */
+/* ===== InfoSoft Fixed Desktop + Draggable Floating Popup Windows (v302) ===== */
 .vp-win-controls {
   display: inline-flex;
   align-items: center;
@@ -736,7 +736,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
 .vp-win-btn {
   width: 28px;
   height: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.38);
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.14);
   color: #fff;
@@ -751,7 +751,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
   transition: background 0.14s, border-color 0.14s;
 }
 .vp-win-btn:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.32);
   border-color: #fff;
 }
 .vp-win-btn.close-x {
@@ -775,14 +775,15 @@ body.adm-has-dock { padding-bottom: 62px !important; }
   gap: 6px;
   flex-wrap: nowrap;
   overflow-x: auto;
-  padding: 4px 8px;
-  background: rgba(15, 41, 66, 0.92);
-  border-top: 1px solid #335c81;
-  border-radius: 4px;
-  margin-top: auto;
-  position: relative;
-  z-index: 40;
-  flex-shrink: 0;
+  padding: 4px 10px;
+  background: rgba(11, 30, 51, 0.96);
+  border-top: 2px solid #2c5d82;
+  position: fixed;
+  bottom: 58px;
+  left: 0;
+  right: 0;
+  z-index: 950;
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.25);
 }
 #vpMinimizedBar.has-items {
   display: flex;
@@ -790,12 +791,12 @@ body.adm-has-dock { padding-bottom: 62px !important; }
 .vp-min-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   background: linear-gradient(180deg, #2c5d82 0%, #1e4260 100%);
   color: #fff;
   border: 1px solid #60a5fa;
   border-radius: 4px;
-  padding: 3px 8px;
+  padding: 4px 9px;
   font-size: 11.5px;
   font-weight: 800;
   cursor: pointer;
@@ -806,7 +807,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
   background: #2563eb;
 }
 .vp-min-chip .min-x {
-  background: rgba(255,255,255,0.18);
+  background: rgba(255, 255, 255, 0.2);
   border-radius: 3px;
   padding: 0 5px;
   font-size: 12px;
@@ -816,93 +817,129 @@ body.adm-has-dock { padding-bottom: 62px !important; }
   background: #dc2626;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 720px) {
   html, body {
     height: 100vh !important;
+    max-height: 100vh !important;
     overflow: hidden !important;
+    margin: 0 !important;
   }
   body.adm-has-dock {
     padding-bottom: 0 !important;
   }
-  .layout {
-    height: calc(100vh - 54px - 58px) !important;
-    min-height: 0 !important;
+  #appScreen:not(.hidden) {
+    display: flex !important;
+    flex-direction: column !important;
+    height: calc(100vh - 58px) !important;
+    max-height: calc(100vh - 58px) !important;
     overflow: hidden !important;
+    position: relative !important;
   }
-  .sidebar {
+  .topbar {
+    flex: 0 0 auto !important;
+    position: relative !important;
+    z-index: 60 !important;
+  }
+  .layout {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: hidden !important;
+    display: flex !important;
+  }
+  aside#sidebar.sidebar {
+    flex: 0 0 var(--sidebar-w) !important;
     height: 100% !important;
     max-height: 100% !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
-    padding-bottom: 24px !important;
+    padding-bottom: 18px !important;
   }
-  .main {
+  aside#sidebar.sidebar.collapsed {
+    flex: 0 0 0 !important;
+    width: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+  main.main {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
     height: 100% !important;
-    max-height: 100% !important;
     overflow: hidden !important;
+    position: relative !important;
     display: flex !important;
     flex-direction: column !important;
-    padding: 8px 12px 6px !important;
-    position: relative !important;
+    padding: 8px 12px !important;
   }
   #globalBroadcastBanner,
   .android-status-bar {
-    position: relative;
-    z-index: 15;
-    flex-shrink: 0;
+    flex: 0 0 auto !important;
+    position: relative !important;
+    z-index: 15 !important;
   }
   #viewBlankHome {
     position: absolute !important;
     inset: 0 !important;
     min-height: 0 !important;
+    height: 100% !important;
     display: flex !important;
-    z-index: 1;
-    pointer-events: none;
-    transform: translateX(-60px);
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    z-index: 1 !important;
+    pointer-events: none !important;
+    overflow: hidden !important;
+    transform: translateX(-40px);
   }
   #viewBlankHome.hidden {
     display: flex !important;
-    opacity: 0.45;
+    opacity: 0.4;
   }
   section.view-pane:not(#viewBlankHome) {
-    position: absolute !important;
-    top: 48px;
-    bottom: 42px;
-    left: 20px;
-    right: 20px;
-    z-index: 30;
+    position: fixed !important;
+    top: 66px;
+    left: 24px;
+    right: calc(var(--sidebar-w) + 24px);
+    bottom: 98px;
+    z-index: 900 !important;
     display: flex !important;
     flex-direction: column !important;
-    background: #ffffff;
-    border: 2px solid #2c5d82;
-    border-radius: 6px;
-    box-shadow: 0 14px 40px rgba(15, 41, 66, 0.34);
+    background: #ffffff !important;
+    border: 2px solid #2c5d82 !important;
+    border-radius: 6px !important;
+    box-shadow: 0 18px 48px rgba(10, 26, 46, 0.42) !important;
     overflow: hidden !important;
     margin: 0 !important;
     padding: 0 !important;
+    max-width: none !important;
   }
   section.view-pane:not(#viewBlankHome).hidden {
     display: none !important;
   }
   section.view-pane:not(#viewBlankHome).vp-maximized {
-    top: 4px;
-    bottom: 38px;
-    left: 4px;
-    right: 4px;
-    border-radius: 3px;
+    top: 52px !important;
+    left: 6px !important;
+    right: 6px !important;
+    bottom: 94px !important;
+    width: auto !important;
+    height: auto !important;
+    border-radius: 3px !important;
   }
   section.view-pane:not(#viewBlankHome) > .vp-close-bar {
     border-radius: 0 !important;
     margin-bottom: 0 !important;
-    padding: 6px 10px 6px 6px;
-    flex-shrink: 0;
+    padding: 7px 10px 7px 6px !important;
+    flex: 0 0 auto !important;
+    cursor: move;
   }
 }
 
 @media print {
-  html, body, .layout, .sidebar, .main {
+  html, body, #appScreen, .layout, aside#sidebar.sidebar, main.main {
     height: auto !important;
+    max-height: none !important;
     overflow: visible !important;
+    display: block !important;
   }
   #vpMinimizedBar, .vp-close-bar { display: none !important; }
   section.view-pane:not(#viewBlankHome) {
@@ -6337,6 +6374,7 @@ function minimizeViewPane(paneId) {
 function toggleMaximizeViewPane(paneId, btn) {
   const pane = document.getElementById(paneId);
   if (!pane) return;
+  pane.style.left = ""; pane.style.top = ""; pane.style.right = ""; pane.style.bottom = ""; pane.style.width = ""; pane.style.height = "";
   const isMax = pane.classList.toggle("vp-maximized");
   if (btn) {
     btn.textContent = isMax ? "❐" : "□";
@@ -6423,6 +6461,35 @@ function initViewPaneCloseBars() {
     ctrls.appendChild(minBtn);
     ctrls.appendChild(maxBtn);
     ctrls.appendChild(closeBtn);
+
+    // Allow dragging the floating popup window by its Windows title bar
+    bar.addEventListener("pointerdown", function(e) {
+      if (e.target.closest("button") || window.innerWidth < 720 || pane.classList.contains("vp-maximized")) return;
+      const rect = pane.getBoundingClientRect();
+      pane.style.right = "auto";
+      pane.style.bottom = "auto";
+      pane.style.left = rect.left + "px";
+      pane.style.top = rect.top + "px";
+      pane.style.width = rect.width + "px";
+      pane.style.height = rect.height + "px";
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origLeft = rect.left;
+      const origTop = rect.top;
+      function onMove(ev) {
+        const nx = Math.max(0, Math.min(window.innerWidth - 120, origLeft + (ev.clientX - startX)));
+        const ny = Math.max(46, Math.min(window.innerHeight - 130, origTop + (ev.clientY - startY)));
+        pane.style.left = nx + "px";
+        pane.style.top = ny + "px";
+      }
+      function onUp() {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      }
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    });
+
     bar.appendChild(tSpan);
     bar.appendChild(ctrls);
     pane.appendChild(bar);
