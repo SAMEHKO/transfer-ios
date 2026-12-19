@@ -874,6 +874,13 @@ body.adm-has-dock { padding-bottom: 62px !important; }
         <span class="pill" id="idleTimerPill" style="display:none; padding:3px 10px;"></span>
       </div>
 
+      <!-- CLEAN BLANK START SCREEN (v294) -->
+      <section id="viewBlankHome" class="view-pane" aria-label="شاشة البداية">
+        <img src="logo_watermark.png" alt="مراكز السعر المنافس" />
+        <div class="blank-title">مراكز السعر المنافس</div>
+        <div class="blank-sub">اختر أي قائمة من الجانب أو من الشريط السفلي للبدء</div>
+      </section>
+
       <!-- VAULT LOCK GATE FOR INVENTORY & DEVICES -->
       <section id="viewVaultGate" class="view-pane hidden">
         <div class="card" style="max-width:460px; margin:30px auto; text-align:center;">
@@ -915,7 +922,7 @@ body.adm-has-dock { padding-bottom: 62px !important; }
       </section>
 
       <!-- 1. VIEW: CHECK -->
-      <section id="viewCheck" class="view-pane">
+      <section id="viewCheck" class="view-pane hidden">
         <div class="card">
           <h3 style="color:var(--navy); margin-bottom:10px;">🔍 فحص الفروع (الباركود / رقم الصنف / الاسم)</h3>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -5038,7 +5045,83 @@ function printAutoInvAudit() {
   if (!win) { alert("يرجى السماح بالنوافذ المنبثقة للطباعة"); return; }
   const rowsHtml = list.map(f => `<tr><td>${esc(f.label)}</td><td>${esc(f.no)}</td><td>${esc(f.name)}</td><td>${Number(f.cost||0).toFixed(2)}</td><td>${Number(f.price||0).toFixed(2)}</td><td>${f.bal}</td><td>${esc(f.detail)}</td></tr>`).join("");
   win.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>فحص تلقائي للمخزون</title>
-    <style>body{font-family:Tajawal,Arial,sans-serif;direction:rtl;padding:20px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #475569;padding:5px 7px;text-align:right;font-size:12px}th{background:#e2e8f0}</style>
+    <style>body{font-family:Tajawal,Arial,sans-serif;direction:rtl;padding:20px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #475569;padding:5px 7px;text-align:right;font-size:12px}th{background:#e2e8f0}
+    /* ===== Unified View-Pane Close Bar & Blank Start Screen (v294) ===== */
+    .vp-close-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: linear-gradient(180deg, #2c5d82 0%, #1e4260 100%);
+      color: #fff;
+      padding: 6px 10px 6px 6px;
+      border-radius: 6px 6px 0 0;
+      margin-bottom: 8px;
+      box-shadow: 0 2px 6px rgba(15, 41, 66, 0.14);
+      user-select: none;
+    }
+    .vp-close-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .vp-close-btn {
+      width: 28px;
+      height: 26px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 18px;
+      line-height: 1;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .vp-close-btn:hover {
+      background: #dc2626;
+      border-color: #fca5a5;
+    }
+    #viewBlankHome {
+      min-height: calc(100vh - 200px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      user-select: none;
+    }
+    #viewBlankHome.hidden {
+      display: none !important;
+    }
+    #viewBlankHome img {
+      width: 110px;
+      height: auto;
+      opacity: 0.18;
+      margin-bottom: 12px;
+      pointer-events: none;
+    }
+    #viewBlankHome .blank-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #64748b;
+      opacity: 0.65;
+    }
+    #viewBlankHome .blank-sub {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 4px;
+    }
+
+  </style>
     </head><body>
     <h2 style="margin:0 0 4px;">تقرير فحص تلقائي للمخزون</h2>
     <div style="font-size:12px;margin-bottom:8px;">التاريخ: ${new Date().toLocaleDateString("ar-SA")} • عدد الملاحظات المعروضة: ${list.length}</div>
@@ -5911,6 +5994,103 @@ async function exportExecSupplierCardExcel() {
   ]);
 }
 
+
+// ===== Unified View-Pane Close (X) Bar & Blank Start Screen (v294) =====
+const _VP_TITLES = {
+  viewVaultGate: "قسم محمي بكلمة سر",
+  viewToolsHub: "الأدوات الذكية المتقدمة",
+  viewCheck: "التشييك وفحص الفروع",
+  viewTransfer: "ورقة التحويل بين الفروع",
+  viewCritical: "الأخطاء الحرجة في المخزون",
+  viewBulk: "بحث جماعي",
+  viewDanger: "أصناف الخطر",
+  viewStagnant: "كشف الأصناف الراكدة",
+  viewLowStock: "تنبيه النواقص",
+  viewSmartTransfer: "التحويل الذكي بين الفروع",
+  viewTwoBranch: "مقارنة وتوازن فرعين",
+  viewNewPurchases: "المشتريات الجديدة",
+  viewPriceReview: "مراجعة الأسعار",
+  viewCalc15: "حاسبة +15% والربح",
+  viewBagSplit: "تقسيم الشنط",
+  viewSuppliers: "بيانات الموردين",
+  viewPictured: "كشف الأصناف المصوّرة",
+  viewInvUpload: "إدارة المخزون والنسخ الاحتياطية",
+  viewDevices: "الأجهزة والجلسات والصلاحيات",
+  viewInbox: "أوراق العمل الواردة",
+  viewReports: "التقارير المحفوظة",
+  viewCmdCenter: "غرفة قيادة الفروع والتوازن الذكي",
+  viewBrokenRuns: "كاشف المقاسات المكسورة والتجميع",
+  viewSmartReorder: "مُنشئ طلبية التاجر الذكي",
+  viewInvDiff: "مقارنة تحديثات المخزون",
+  viewMarkdown: "مُصمم عروض التصفية",
+  viewSmartSearch: "البحث الذكي بالعربي",
+  viewDocVault: "أرشيف المستندات الموحّد",
+  viewBranchVoucherReports: "تقارير سندات تحويلات الفروع",
+  viewWarehouseSupply: "خطة التموين من مستودع الإدارة",
+  viewExecSuite: "لوحة القيادة والتجار",
+  viewAutoInvAudit: "فحص تلقائي للمخزون",
+  viewBroadcast: "إرسال تعميم لجميع الأجهزة",
+  viewSecurity: "الأمان والقفل التلقائي"
+};
+
+function closeActiveView() {
+  document.querySelectorAll(".view-pane").forEach(el => el.classList.add("hidden"));
+  document.querySelectorAll(".sb-item").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".adm-dock-btn[data-view]").forEach(b => b.classList.remove("active"));
+  const home = document.getElementById("viewBlankHome");
+  if (home) home.classList.remove("hidden");
+}
+
+function initViewPaneCloseBars() {
+  const panes = document.querySelectorAll("section.view-pane");
+  panes.forEach(pane => {
+    if (!pane.id || pane.id === "viewBlankHome") return;
+    if (pane.querySelector(":scope > .vp-close-bar")) return;
+    let title = _VP_TITLES[pane.id] || "";
+    if (!title) {
+      const h = pane.querySelector("h2, h3");
+      if (h) title = (h.textContent || "").trim().slice(0, 60);
+    }
+    const bar = document.createElement("div");
+    bar.className = "vp-close-bar";
+    const tSpan = document.createElement("span");
+    tSpan.className = "vp-close-title";
+    tSpan.textContent = title || "قائمة";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "vp-close-btn";
+    closeBtn.title = "إغلاق القائمة والعودة لشاشة البداية (Esc)";
+    closeBtn.setAttribute("aria-label", "إغلاق القائمة");
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", closeActiveView);
+    bar.appendChild(tSpan);
+    bar.appendChild(closeBtn);
+    pane.insertBefore(bar, pane.firstChild);
+  });
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initViewPaneCloseBars);
+} else {
+  initViewPaneCloseBars();
+}
+
+document.addEventListener("keydown", function(ev) {
+  if (ev.key !== "Escape") return;
+  const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : "";
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  // Don't close active pane if a modal is visibly open
+  const modals = ["setLockPassModal", "adminPermModal", "adminConfirmDelModal", "admTempLockOverlay", "revokeSessionConfirmModal", "devCategoryModal", "pcHwApproveNameModal"];
+  for (const mid of modals) {
+    const el = document.getElementById(mid);
+    if (el && !el.classList.contains("hidden") && el.style.display !== "none" && el.offsetParent !== null) return;
+  }
+  const home = document.getElementById("viewBlankHome");
+  if (home && home.classList.contains("hidden")) {
+    closeActiveView();
+  }
+});
+
 </script>
 
 <div id="setLockPassModal" class="hidden" style="position:fixed; inset:0; z-index:9999; background:rgba(15,41,66,0.78); display:flex; align-items:center; justify-content:center; padding:16px;">
@@ -5975,7 +6155,7 @@ async function exportExecSupplierCardExcel() {
 </div>
 
 <div id="admInfosoftDock" aria-label="شريط الاختصارات السريع للحاسوب">
-  <button type="button" class="adm-dock-btn active" data-view="viewCheck" onclick="openView('viewCheck')" title="التشييك وفحص الفروع">
+  <button type="button" class="adm-dock-btn" data-view="viewCheck" onclick="openView('viewCheck')" title="التشييك وفحص الفروع">
     <svg viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" fill="#dbeafe"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
     <span>التشييك</span>
   </button>
