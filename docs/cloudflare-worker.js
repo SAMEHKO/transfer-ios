@@ -418,7 +418,7 @@ async function ensureVouchersMigratedToR2(env) {
     if (ghRes.ok) {
       const parsed = await ghRes.json().catch(() => []);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        const prunedAll = pruneOlderThan7Days(parsed);
+        const prunedAll = parsed;
         const byDev = new Map();
         for (const v of prunedAll) {
           const d = String(v?.deviceId || "LEGACY").trim().toUpperCase() || "LEGACY";
@@ -448,11 +448,7 @@ async function readDeviceVouchersR2(env, devId) {
   try {
     const parsed = await obj.json();
     const raw = Array.isArray(parsed) ? parsed : [];
-    const pruned = pruneOlderThan7Days(raw);
-    if (pruned.length < raw.length) {
-      await writeDeviceVouchersR2(env, normId, pruned).catch(() => {});
-    }
-    return pruned;
+    return raw;
   } catch (_) {
     return [];
   }
@@ -460,7 +456,7 @@ async function readDeviceVouchersR2(env, devId) {
 
 async function writeDeviceVouchersR2(env, devId, items) {
   const normId = String(devId || "").trim().toUpperCase();
-  const pruned = pruneOlderThan7Days(Array.isArray(items) ? items : []);
+  const pruned = Array.isArray(items) ? items : [];
   if (pruned.length === 0) {
     await env.R2.delete(`vouchers/${normId}.json`).catch(() => {});
   } else {
@@ -493,7 +489,7 @@ async function readAllVouchersR2(env) {
     for (const arr of contents) all.push(...arr);
     cursor = listed?.truncated ? listed.cursor : undefined;
   } while (cursor);
-  return pruneOlderThan7Days(all).sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+  return all.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
 }
 
 async function readQuickPrintList(env, normId) {
@@ -2509,6 +2505,69 @@ export default {
       });
     }
 
+    if (url.pathname === "/admin-vouchers-archive") {
+      if (!isAdminSessionValid) {
+        return new Response(JSON.stringify({ error: "غير مصرح — أرشيف سندات الفروع للمشرف الرئيسي فقط" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      if (request.method === "GET") {
+        const vouchers = hasR2(env) ? await readAllVouchersR2(env) : [];
+        return new Response(JSON.stringify({ ok: true, vouchers }), {
+          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      if (request.method === "DELETE") {
+        const body = await request.json().catch(() => ({}));
+        const fromDate = String(body.fromDate || "").trim();
+        const toDate = String(body.toDate || "").trim();
+        const branchFilter = String(body.branch || "").trim();
+        if (!fromDate || !toDate) {
+          return new Response(JSON.stringify({ error: "يرجى تحديد تاريخ البداية وتاريخ النهاية" }), {
+            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+          });
+        }
+        const toKsaDate = (ts) => {
+          const n = Number(ts || 0);
+          if (!n) return "";
+          return new Date(n + 3 * 3600 * 1000).toISOString().slice(0, 10);
+        };
+        const shouldRemove = (v) => {
+          const br = String(v?.fromBranch || v?.branch || "").trim();
+          if (branchFilter && br !== branchFilter) return false;
+          const d = toKsaDate(v?.createdAt || v?.updatedAt);
+          if (!d) return false;
+          return d >= fromDate && d <= toDate;
+        };
+        let removed = 0;
+        if (hasR2(env)) {
+          let cursor = undefined;
+          do {
+            const listed = await env.R2.list({ prefix: "vouchers/", cursor });
+            await Promise.all((listed?.objects || []).map(async (o) => {
+              const rawArr = await env.R2.get(o.key).then(r => r ? r.json().catch(() => []) : []).catch(() => []);
+              if (!Array.isArray(rawArr) || rawArr.length === 0) return;
+              const kept = rawArr.filter(x => !shouldRemove(x));
+              const diff = rawArr.length - kept.length;
+              if (diff > 0) {
+                removed += diff;
+                const ownerId = o.key.replace(/^vouchers\//, "").replace(/\.json$/, "");
+                await writeDeviceVouchersR2(env, ownerId, kept);
+              }
+            }));
+            cursor = listed?.truncated ? listed.cursor : undefined;
+          } while (cursor);
+        }
+        const vouchers = hasR2(env) ? await readAllVouchersR2(env) : [];
+        return new Response(JSON.stringify({ ok: true, removed, vouchers }), {
+          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      return new Response(JSON.stringify({ error: "Method not allowed" }), {
+        status: 405, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
     if (url.pathname === "/admin-branch-voucher-reports") {
       if (!isAdminSessionValid) {
         return new Response(JSON.stringify({ error: "غير مصرح — تقارير سندات تحويلات الفروع للمشرف الرئيسي فقط" }), {
@@ -3361,6 +3420,12 @@ export default {
               headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
             });
           } else if (action === "archive_all" || action === "bulk_delete_archive") {
+            if (action === "bulk_delete_archive" && !isAdm) {
+              return new Response(JSON.stringify({ error: "حذف الأرشيف نهائياً من صلاحية المشرف فقط" }), {
+                status: 403,
+                headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+              });
+            }
             const targetIds = new Set(Array.isArray(body.ids) ? body.ids.map(String) : []);
             const applyBulkOp = (arr) => {
               if (action === "archive_all") {
@@ -3419,11 +3484,7 @@ export default {
         let list = [];
         try { list = await vRes.json(); } catch (_) { list = []; }
         const rawList = Array.isArray(list) ? list : [];
-        const pruned = pruneOlderThan7Days(rawList);
-        if (pruned.length < rawList.length) {
-          await ghPutFile(env, "branch_vouchers.json", toBase64Utf8(JSON.stringify(pruned)), "Auto-purge vouchers older than 7 days").catch(() => {});
-        }
-        return new Response(JSON.stringify({ vouchers: pruned }), {
+        return new Response(JSON.stringify({ vouchers: rawList }), {
           status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
         });
@@ -3496,7 +3557,6 @@ export default {
             headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
           });
         }
-        list = pruneOlderThan7Days(list);
         const putRes = await ghPutFile(env, "branch_vouchers.json", toBase64Utf8(JSON.stringify(list)), `Web voucher ${action} by ${devId}`);
         if (!putRes.ok) {
           const errTxt = await putRes.text().catch(() => "");

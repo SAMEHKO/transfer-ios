@@ -1494,8 +1494,8 @@ body::before {
       <span>إلى تاريخ:</span>
       <input type="date" id="toDate" onchange="renderCards()">
       <button class="btn-light" onclick="clearDateFilter()">الكل</button>
-      <span style="color:#64748b;font-size:11px;font-weight:700;">⏳ تُحذف السندات تلقائياً بعد 7 أيام</span>
-      <button class="btn-red" onclick="bulkDeleteArchivedVouchers()" style="margin-right:auto;">🗑️ حذف جماعي للأرشيف</button>
+      <span style="color:#166534;font-size:11px;font-weight:800;">✅ محفوظة في الأرشيف بدون تاريخ انتهاء (التفريغ النهائي للمشرف فقط)</span>
+      <button class="btn-red" id="btnBulkDelArch" onclick="bulkDeleteArchivedVouchers()" style="margin-right:auto; display:none;">🗑️ حذف جماعي للأرشيف</button>
     </div>
 
     <div id="searchFilterBar" class="filter-bar" style="display:none;">

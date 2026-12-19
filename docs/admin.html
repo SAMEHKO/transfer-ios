@@ -1861,6 +1861,55 @@ body.adm-has-dock { padding-bottom: 62px !important; }
       </section>
 
       <section id="viewBranchVoucherReports" class="view-pane hidden">
+        <div class="card" style="margin-bottom:12px; border:2px solid #2c5d82;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0; color:var(--navy);">📦 أرشيف سندات الفروع (بدون تاريخ انتهاء — المشرف فقط)</h3>
+              <div style="font-size:12px; color:#64748b; margin-top:2px;">جميع السندات المرسلة من الفروع محفوظة دائماً بدون حذف تلقائي. اختر أي فرع للتصدير أو قم بتفريغ فترة محددة.</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn" onclick="loadAdminVouchersArchive()">🔄 تحديث السندات</button>
+              <button type="button" class="btn btn-green" onclick="exportAdminVouchersExcel(true)">📊 كل الفروع Excel</button>
+              <button type="button" class="btn btn-primary" onclick="exportAdminVouchersPdf()">📄 تصدير PDF</button>
+            </div>
+          </div>
+
+          <div id="avaBranchBtns" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;"></div>
+
+          <div id="avaKpiStrip" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(115px, 1fr)); gap:8px; margin-bottom:10px;"></div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 10px; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:8px; margin-bottom:10px;">
+            <span style="font-size:12px; font-weight:800; color:#0f2942;">🗑️ تفريغ نهائي حسب الفترة:</span>
+            <select id="avaPurgeBranch" style="padding:5px 8px; border:1px solid #94a3b8; border-radius:6px; font-size:12px;">
+              <option value="">كل الفروع</option>
+            </select>
+            <label style="font-size:12px;">من: <input type="date" id="avaFromDate" style="padding:4px 6px; border:1px solid #94a3b8; border-radius:6px;"></label>
+            <label style="font-size:12px;">إلى: <input type="date" id="avaToDate" style="padding:4px 6px; border:1px solid #94a3b8; border-radius:6px;"></label>
+            <button type="button" class="btn btn-green" style="padding:6px 10px; font-size:12px;" onclick="exportAdminVouchersExcel(false)">📊 Excel للفرع المحدد</button>
+            <button type="button" class="btn btn-red" style="padding:6px 10px; font-size:12px;" onclick="purgeAdminVouchersRange()">حذف نهائي للفترة</button>
+          </div>
+          <div id="avaStatusLine" style="font-size:12px; color:#475569; margin-bottom:6px;"></div>
+          <div style="max-height:320px; overflow:auto; border:1px solid #cbd5e1; border-radius:6px;">
+            <table style="width:100%; border-collapse:collapse; font-size:12px;">
+              <thead style="position:sticky; top:0; background:#1e3a5f; color:#fff;">
+                <tr>
+                  <th style="padding:6px 8px; border:1px solid #334155;">#</th>
+                  <th style="padding:6px 8px; border:1px solid #334155;">التاريخ</th>
+                  <th style="padding:6px 8px; border:1px solid #334155;">الفرع</th>
+                  <th style="padding:6px 8px; border:1px solid #334155;">رقم السند</th>
+                  <th style="padding:6px 8px; border:1px solid #334155;">الوجهة</th>
+                  <th style="padding:6px 8px; border:1px solid #334155;">التاجر</th>
+                  <th style="padding:6px 8px; border:1px solid #334155;">كرتون</th>
+                  <th style="padding:6px 8px; border:1px solid #334155;">كيس</th>
+                  <th style="padding:6px 8px; border:1px solid #334155;">طرد</th>
+                  <th style="padding:6px 8px; border:1px solid #334155;">ملاحظة</th>
+                  <th style="padding:6px 8px; border:1px solid #334155;">الحالة</th>
+                </tr>
+              </thead>
+              <tbody id="avaTableBody"></tbody>
+            </table>
+          </div>
+        </div>
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <div>
@@ -4963,6 +5012,7 @@ function _bvrFormatDateTime(ms) {
 }
 
 async function loadBranchVoucherReports() {
+  if (typeof loadAdminVouchersArchive === 'function') loadAdminVouchersArchive();
   const box = document.getElementById("bvrListBox");
   const st = document.getElementById("bvrStatusLine");
   if (!box) return;
@@ -6569,6 +6619,233 @@ document.addEventListener("keydown", function(ev) {
     }
   }, true);
 })();
+
+
+
+// === Admin Branch Vouchers Archive (No Expiry — Admin Only) ===
+let _avaAllVouchers = [];
+let _avaSelectedBranch = "";
+
+function _avaKsaDate(ts) {
+  const n = Number(ts || 0);
+  if (!n) return "";
+  return new Date(n + 3 * 3600 * 1000).toISOString().slice(0, 10);
+}
+function _avaBranchOf(v) {
+  return String((v && (v.fromBranch || v.branch)) || "غير محدد").trim() || "غير محدد";
+}
+function _avaQtyText(v) {
+  const parts = [];
+  if (Number(v.cartons || 0) > 0) parts.push(`${Number(v.cartons)} كرتون`);
+  if (Number(v.bags || 0) > 0) parts.push(`${Number(v.bags)} كيس`);
+  if (Number(v.parcels || 0) > 0) parts.push(`${Number(v.parcels)} طرد`);
+  return parts.join(" + ") || "—";
+}
+function _avaFiltered(ignoreBranch) {
+  const f = (document.getElementById("avaFromDate")?.value || "").trim();
+  const t = (document.getElementById("avaToDate")?.value || "").trim();
+  return _avaAllVouchers.filter(v => {
+    if (!ignoreBranch && _avaSelectedBranch && _avaBranchOf(v) !== _avaSelectedBranch) return false;
+    const d = _avaKsaDate(v.createdAt || v.updatedAt);
+    if (f && d && d < f) return false;
+    if (t && d && d > t) return false;
+    return true;
+  });
+}
+async function loadAdminVouchersArchive() {
+  const statusEl = document.getElementById("avaStatusLine");
+  if (statusEl) statusEl.textContent = "جاري جلب جميع سندات الفروع...";
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-vouchers-archive`, {
+      headers: { "X-Admin-Session": adminSessionToken }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (statusEl) statusEl.textContent = data.error || "تعذر جلب السندات";
+      return;
+    }
+    _avaAllVouchers = Array.isArray(data.vouchers) ? data.vouchers : [];
+    renderAdminVouchersArchive();
+  } catch (_) {
+    if (statusEl) statusEl.textContent = "تعذر الاتصال بالسيرفر";
+  }
+}
+function selectAvaBranch(br) {
+  _avaSelectedBranch = br || "";
+  const sel = document.getElementById("avaPurgeBranch");
+  if (sel) sel.value = _avaSelectedBranch;
+  renderAdminVouchersArchive();
+}
+function renderAdminVouchersArchive() {
+  const btnsEl = document.getElementById("avaBranchBtns");
+  const kpiEl = document.getElementById("avaKpiStrip");
+  const bodyEl = document.getElementById("avaTableBody");
+  const statusEl = document.getElementById("avaStatusLine");
+  const selEl = document.getElementById("avaPurgeBranch");
+  if (!bodyEl) return;
+
+  const counts = new Map();
+  for (const v of _avaAllVouchers) {
+    const b = _avaBranchOf(v);
+    counts.set(b, (counts.get(b) || 0) + 1);
+  }
+  const branches = Array.from(counts.keys()).sort();
+
+  if (selEl) {
+    const prev = selEl.value || _avaSelectedBranch;
+    selEl.innerHTML = `<option value="">كل الفروع (${_avaAllVouchers.length})</option>` +
+      branches.map(b => `<option value="${_bvrEsc(b)}">${_bvrEsc(b)} (${counts.get(b)})</option>`).join("");
+    selEl.value = branches.includes(prev) ? prev : "";
+  }
+
+  if (btnsEl) {
+    const mkBtn = (label, val, cnt) => {
+      const act = _avaSelectedBranch === val;
+      return `<button type="button" onclick="selectAvaBranch('${_bvrEsc(val).replace(/'/g, "\\'")}')" style="padding:6px 12px; border-radius:6px; border:1.5px solid ${act ? '#0f2942' : '#94a3b8'}; background:${act ? '#0f2942' : '#f8fafc'}; color:${act ? '#fff' : '#0f2942'}; font-weight:800; font-size:12px; cursor:pointer;">${_bvrEsc(label)} <span style="opacity:.85;">(${cnt})</span></button>`;
+    };
+    btnsEl.innerHTML = mkBtn("كل الفروع", "", _avaAllVouchers.length) +
+      branches.map(b => mkBtn(b, b, counts.get(b))).join("");
+  }
+
+  const list = _avaFiltered(false);
+  let totC = 0, totB = 0, totP = 0;
+  for (const v of list) {
+    totC += Number(v.cartons || 0);
+    totB += Number(v.bags || 0);
+    totP += Number(v.parcels || 0);
+  }
+  if (kpiEl) {
+    const card = (lbl, val, bg) => `<div style="background:${bg}; border:1px solid #cbd5e1; border-radius:8px; padding:8px; text-align:center;"><div style="font-size:11px; color:#475569; font-weight:700;">${lbl}</div><div style="font-size:17px; font-weight:900; color:#0f2942;">${val}</div></div>`;
+    kpiEl.innerHTML = card("إجمالي السندات", list.length, "#e0f2fe") +
+      card("عدد الفروع", branches.length, "#f1f5f9") +
+      card("كرتون", totC, "#fef3c7") +
+      card("كيس", totB, "#dcfce7") +
+      card("طرد", totP, "#ede9fe");
+  }
+  if (statusEl) {
+    statusEl.textContent = `المعروض: ${list.length} سند${_avaSelectedBranch ? ` — فرع: ${_avaSelectedBranch}` : " — كل الفروع"} (من أصل ${_avaAllVouchers.length} محفوظة بدون تاريخ انتهاء)`;
+  }
+  if (!list.length) {
+    bodyEl.innerHTML = `<tr><td colspan="11" style="padding:18px; text-align:center; color:#64748b; font-weight:700;">لا توجد سندات مطابقة</td></tr>`;
+    return;
+  }
+  bodyEl.innerHTML = list.map((v, idx) => `
+    <tr style="background:${idx % 2 ? '#f8fafc' : '#fff'};">
+      <td style="padding:5px 7px; border:1px solid #cbd5e1; text-align:center;">${idx + 1}</td>
+      <td style="padding:5px 7px; border:1px solid #cbd5e1; white-space:nowrap;">${_bvrEsc(_avaKsaDate(v.createdAt || v.updatedAt))}</td>
+      <td style="padding:5px 7px; border:1px solid #cbd5e1; font-weight:700;">${_bvrEsc(_avaBranchOf(v))}</td>
+      <td style="padding:5px 7px; border:1px solid #cbd5e1; font-weight:800;">${_bvrEsc(v.voucherNo || "")}</td>
+      <td style="padding:5px 7px; border:1px solid #cbd5e1;">${_bvrEsc(v.toDestination || "—")}</td>
+      <td style="padding:5px 7px; border:1px solid #cbd5e1;">${_bvrEsc(v.merchantName || "—")}</td>
+      <td style="padding:5px 7px; border:1px solid #cbd5e1; text-align:center;">${Number(v.cartons || 0)}</td>
+      <td style="padding:5px 7px; border:1px solid #cbd5e1; text-align:center;">${Number(v.bags || 0)}</td>
+      <td style="padding:5px 7px; border:1px solid #cbd5e1; text-align:center;">${Number(v.parcels || 0)}</td>
+      <td style="padding:5px 7px; border:1px solid #cbd5e1;">${_bvrEsc(v.notes || "—")}</td>
+      <td style="padding:5px 7px; border:1px solid #cbd5e1; text-align:center;">${v.deleted ? "محذوف" : (v.archived ? "مؤرشف" : "نشط")}</td>
+    </tr>`).join("");
+}
+
+async function exportAdminVouchersExcel(allBranches) {
+  const list = _avaFiltered(!!allBranches);
+  if (!list.length) { alert("لا توجد سندات للتصدير"); return; }
+  const headers = ["#", "التاريخ", "الفرع", "رقم السند", "إلى الوجهة", "اسم التاجر", "الكمية", "كرتون", "كيس", "طرد", "ملاحظة", "الحالة", "أضيف بواسطة"];
+  const rows = list.map((v, i) => [
+    i + 1,
+    _avaKsaDate(v.createdAt || v.updatedAt),
+    _avaBranchOf(v),
+    v.voucherNo || "",
+    v.toDestination || "",
+    v.merchantName || "",
+    _avaQtyText(v),
+    Number(v.cartons || 0),
+    Number(v.bags || 0),
+    Number(v.parcels || 0),
+    v.notes || "",
+    v.deleted ? "محذوف" : (v.archived ? "مؤرشف" : "نشط"),
+    v.createdBy || v.deviceId || ""
+  ]);
+  const tag = allBranches ? "all_branches" : (_avaSelectedBranch || "branch");
+  const dateStr = new Date().toISOString().slice(0, 10);
+  try {
+    if (typeof loadSheetJs === "function") {
+      await loadSheetJs();
+      if (window.XLSX) {
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+        ws["!cols"] = [{ wch: 5 }, { wch: 12 }, { wch: 20 }, { wch: 13 }, { wch: 18 }, { wch: 22 }, { wch: 18 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 24 }, { wch: 10 }, { wch: 16 }];
+        if (!wb.Workbook) wb.Workbook = {};
+        if (!wb.Workbook.Views) wb.Workbook.Views = [{}];
+        wb.Workbook.Views[0].RTL = true;
+        XLSX.utils.book_append_sheet(wb, ws, "سندات الفروع");
+        XLSX.writeFile(wb, `سندات_${tag}_${dateStr}.xlsx`);
+        return;
+      }
+    }
+  } catch (_) {}
+  const csv = "\uFEFF" + [headers, ...rows].map(r => r.map(c => `"${String(c == null ? "" : c).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+  a.download = `سندات_${tag}_${dateStr}.csv`;
+  a.click();
+}
+
+function exportAdminVouchersPdf() {
+  const list = _avaFiltered(false);
+  if (!list.length) { alert("لا توجد سندات للتصدير"); return; }
+  let totC = 0, totB = 0, totP = 0;
+  const trs = list.map((v, i) => {
+    totC += Number(v.cartons || 0);
+    totB += Number(v.bags || 0);
+    totP += Number(v.parcels || 0);
+    return `<tr><td>${i + 1}</td><td>${_bvrEsc(_avaKsaDate(v.createdAt || v.updatedAt))}</td><td>${_bvrEsc(_avaBranchOf(v))}</td><td>${_bvrEsc(v.voucherNo || "")}</td><td>${_bvrEsc(v.merchantName || "—")}</td><td>${_bvrEsc(_avaQtyText(v))}</td><td>${_bvrEsc(v.toDestination || "—")}</td><td>${_bvrEsc(v.notes || "—")}</td></tr>`;
+  }).join("");
+  const win = window.open("", "_blank", "width=980,height=740");
+  if (!win) { alert("يرجى السماح بالنوافذ المنبثقة للطباعة وحفظ PDF"); return; }
+  win.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير سندات الفروع</title>
+    <style>body{font-family:Tajawal,Arial,sans-serif;direction:rtl;padding:20px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #475569;padding:6px 8px;text-align:right;font-size:12px}th{background:#e2e8f0}.foot{display:flex;justify-content:space-between;margin-top:14px;font-weight:800;font-size:13px}</style>
+    </head><body>
+    <h2 style="margin:0 0 6px;">تقرير أرشيف سندات الفروع — ${_bvrEsc(_avaSelectedBranch || "كل الفروع")}</h2>
+    <div style="font-size:12px;">تاريخ الإصدار: ${new Date().toLocaleString("ar-SA")} • إجمالي السندات: ${list.length}</div>
+    <table><thead><tr><th>#</th><th>التاريخ</th><th>الفرع</th><th>رقم السند</th><th>اسم التاجر</th><th>الكمية</th><th>إلى الوجهة</th><th>ملاحظة</th></tr></thead><tbody>${trs}</tbody></table>
+    <div class="foot"><span>إجمالي السندات: ${list.length}</span><span>كرتون: ${totC} • كيس: ${totB} • طرد: ${totP}</span></div>
+    <script>window.onload=()=>window.print();<\/script></body></html>`);
+  win.document.close();
+}
+
+async function purgeAdminVouchersRange() {
+  const fromDate = (document.getElementById("avaFromDate")?.value || "").trim();
+  const toDate = (document.getElementById("avaToDate")?.value || "").trim();
+  const branch = (document.getElementById("avaPurgeBranch")?.value || "").trim();
+  if (!fromDate || !toDate) {
+    alert("حدد تاريخ البداية (من) وتاريخ النهاية (إلى) أولاً.");
+    return;
+  }
+  const matchCount = _avaAllVouchers.filter(v => {
+    if (branch && _avaBranchOf(v) !== branch) return false;
+    const d = _avaKsaDate(v.createdAt || v.updatedAt);
+    return d && d >= fromDate && d <= toDate;
+  }).length;
+  if (!matchCount) {
+    alert("لا توجد سندات ضمن هذه الفترة والفرع.");
+    return;
+  }
+  const brLabel = branch || "كل الفروع";
+  if (!confirm(`⚠️ تنبيه: سيتم حذف (${matchCount}) سند بشكل نهائي من (${brLabel}) للفترة من ${fromDate} إلى ${toDate}.\nهل أنت متأكد؟`)) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/admin-vouchers-archive`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json", "X-Admin-Session": adminSessionToken },
+      body: JSON.stringify({ fromDate, toDate, branch })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(data.error || "فشل الحذف النهائي"); return; }
+    _avaAllVouchers = Array.isArray(data.vouchers) ? data.vouchers : [];
+    renderAdminVouchersArchive();
+    alert(`تم الحذف النهائي بنجاح (${Number(data.removed || 0)} سند).`);
+  } catch (_) {
+    alert("تعذر الاتصال بالسيرفر");
+  }
+}
 
 </script>
 
