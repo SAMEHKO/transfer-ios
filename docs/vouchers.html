@@ -926,7 +926,7 @@ body::before {
   position: fixed;
   bottom: 66px;
   left: 10px;
-  z-index: 9700;
+  z-index: 12000;
   max-width: 72vw;
 }
 #vMinCornerBar.has-items { display: flex; }
@@ -6016,6 +6016,7 @@ function _bindVWinDrag(winId) {
   bar._vDragBound = true;
   bar.addEventListener("pointerdown", function(e) {
     if (e.target.closest("button") || window.innerWidth < 720 || win.classList.contains("vp-maximized")) return;
+    if (typeof _bringVWinFront === "function") _bringVWinFront(win);
     const rect = win.getBoundingClientRect();
     win.style.right = "auto";
     win.style.bottom = "auto";
@@ -6053,10 +6054,10 @@ setTab = function(tab) {
 
 
 // ===== Free drag & Z-index bring-to-front for Printer popups (v306) =====
-window._vTopZ = window._vTopZ || 910;
+window._vTopZ = window._vTopZ || 9650;
 function _bringVWinFront(el) {
   if (!el) return;
-  window._vTopZ = (window._vTopZ || 910) + 1;
+  window._vTopZ = (window._vTopZ || 9650) + 1;
   el.style.zIndex = String(window._vTopZ);
 }
 function _bindVDialogDrag(overlayId) {
@@ -6091,6 +6092,39 @@ function _bindVDialogDrag(overlayId) {
   });
 }
 ["sectionPopupModal", "bcPrintModal", "addVoucherModal", "titleLabelModal"].forEach(_bindVDialogDrag);
+
+
+// ===== Click-to-Front Priority for ALL Printer Windows (v308) =====
+(function bindVGlobalWindowFocus() {
+  const winIds = ["vGridPopupWin", "sectionPopupModal", "bcPrintModal", "addVoucherModal", "titleLabelModal", "dailySummaryModal"];
+  document.addEventListener("pointerdown", function(e) {
+    for (const id of winIds) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      if (id === "vGridPopupWin") {
+        if (el.classList.contains("open") && el.contains(e.target)) {
+          _bringVWinFront(el);
+          return;
+        }
+      } else {
+        const dlg = el.firstElementChild;
+        if (el.style.display && el.style.display !== "none" && dlg && dlg.contains(e.target)) {
+          _bringVWinFront(el);
+          return;
+        }
+      }
+    }
+  }, true);
+
+  // Also bring active window to front when switching/opening via sidebar or dock
+  const _prevSetTab = setTab;
+  setTab = function(tab) {
+    _prevSetTab(tab);
+    const isGrid = (tab === "active" || tab === "archive" || tab === "search" || tab === "quick" || tab === "sheets");
+    if (isGrid) _bringVWinFront(document.getElementById("vGridPopupWin"));
+    else if (tab === "priceDiff" || tab === "sendMobile" || tab === "priceReview") _bringVWinFront(document.getElementById("sectionPopupModal"));
+  };
+})();
 
 </script>
 
